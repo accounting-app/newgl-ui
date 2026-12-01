@@ -99,7 +99,7 @@ export function EmployeesPage() {
           <Users className="h-8 w-8" aria-hidden="true" />
         </span>
         <p className="text-lg font-semibold text-[var(--color-text-global)]">Tell us about your team</p>
-        <Button onClick={() => setShowForm(true)}>Add an employee</Button>
+        <Button variant="primary" onClick={() => setShowForm(true)}>Add an employee</Button>
       </div>
     );
   }
@@ -129,7 +129,7 @@ export function EmployeesPage() {
             <div className="w-40">
               <InputField label="Hire date (optional)" type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} />
             </div>
-            <Button type="submit" disabled={name.trim() === ""}>
+            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
               {editingId ? "Save changes" : "Add employee"}
             </Button>
             <Button type="button" variant="secondary" onClick={resetForm}>

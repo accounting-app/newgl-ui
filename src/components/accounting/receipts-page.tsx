@@ -240,10 +240,14 @@ export function ReceiptsPage() {
           const file = e.dataTransfer.files?.[0];
           if (file) handleFileSelected(file);
         }}
-        className={`mb-4 flex flex-col items-center gap-3 rounded-lg border border-dashed py-10 text-center transition-colors ${
-          isDragOver ? "border-[var(--color-ui-primary)]" : "border-[var(--color-divider-tertiary)]"
+        className={`mb-4 flex flex-col items-center gap-3 rounded border border-dashed bg-[var(--color-container-background-accent)] py-6 text-center transition-colors ${
+          isDragOver ? "border-[var(--color-ui-primary)]" : "border-[var(--color-field-border)]"
         }`}
       >
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--color-container-background-secondary)] text-[var(--color-ui-primary)]" aria-hidden="true">
+          <Upload className="h-6 w-6" />
+        </span>
+        <p className="text-sm font-semibold text-[var(--color-text-global)]">Upload from computer</p>
         <p className="text-sm text-[var(--color-text-primary)]">Drag and drop documents anywhere in the dotted lines or select another option</p>
         <Button variant="secondary" onClick={() => inputRef.current?.click()}>
           <Upload className="mr-1.5 h-4 w-4" aria-hidden="true" />
@@ -307,7 +311,7 @@ export function ReceiptsPage() {
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" disabled />
+                <input type="checkbox" className="qbo-checkbox" disabled />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Receipt</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
@@ -344,7 +348,7 @@ export function ReceiptsPage() {
               pageRows.map((receipt) => (
                 <tr key={receipt.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" disabled />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-global)]">
                     <button type="button" onClick={() => handleView(receipt)} className="text-left hover:underline">

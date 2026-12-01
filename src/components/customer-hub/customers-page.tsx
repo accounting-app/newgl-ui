@@ -193,10 +193,10 @@ export function CustomersPage() {
         </h1>
         <div className="relative" ref={newCustomerMenuRef}>
           <div className="flex overflow-hidden rounded-full">
-            <Button className="rounded-r-none" onClick={() => setShowForm(true)}>
+            <Button variant="primary" className="rounded-r-none" onClick={() => setShowForm(true)}>
               New customer
             </Button>
-            <Button className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-customer options" onClick={() => setNewCustomerMenuOpen((v) => !v)}>
+            <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-customer options" onClick={() => setNewCustomerMenuOpen((v) => !v)}>
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
@@ -218,17 +218,17 @@ export function CustomersPage() {
       </div>
 
       {summaryOpen ? (
-        <div className="mb-2 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] sm:grid-cols-4">
+        <div className="mb-2 grid grid-cols-2 gap-x-px rounded bg-[var(--color-container-background-accent)] px-2 py-1 sm:grid-cols-4">
           {[
             { label: `${estimatesOpen.length} estimates`, value: estimatesOpenTotal, bar: "bg-cyan-400" },
             { label: `${overdueInvoices.length} overdue invoices`, value: overdueTotal, bar: "bg-orange-400" },
             { label: `${openInvoices.length} open invoices and credits`, value: openTotal, bar: "bg-[var(--color-icon-secondary)]" },
             { label: `${recentlyPaid.length} recently paid`, value: recentlyPaidTotal, bar: "bg-[var(--color-positive)]" }
           ].map((tile) => (
-            <div key={tile.label} className="bg-[var(--color-container-background-primary)] p-4">
+            <div key={tile.label} className="px-1 py-3">
               <p className="text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(tile.value)}</p>
               <p className="text-xs text-[var(--color-text-primary)]">{tile.label}</p>
-              <div className={`mt-3 h-1.5 rounded-full ${tile.bar}`} />
+              <div className={`mt-4 h-3 ${tile.bar}`} />
             </div>
           ))}
         </div>
@@ -255,7 +255,7 @@ export function CustomersPage() {
             <div className="min-w-[200px] flex-1">
               <InputField label="Address (optional)" value={address} onChange={(e) => setAddress(e.target.value)} />
             </div>
-            <Button type="submit" disabled={name.trim() === ""}>
+            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
               {editingId ? "Save changes" : "Add customer"}
             </Button>
             <Button type="button" variant="secondary" onClick={resetForm}>
@@ -296,7 +296,7 @@ export function CustomersPage() {
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" disabled />
+                <input type="checkbox" className="qbo-checkbox" disabled />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
                 <button type="button" onClick={() => toggleSort("name")} className="flex items-center gap-1 hover:text-[var(--color-text-global)]">
@@ -334,7 +334,7 @@ export function CustomersPage() {
               visibleCustomers.map((customer) => (
                 <tr key={customer.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" disabled />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
                     <button type="button" onClick={() => startEdit(customer.id)} className="font-medium text-[var(--color-text-global)] hover:underline">

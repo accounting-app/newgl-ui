@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
+import { formatUsDate } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, MessageSquarePlus, Printer, Settings, SlidersHorizontal, Share } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -209,7 +212,7 @@ export function ExpenseTransactionsPage() {
   function columnValue(id: ColumnId, row: { txn: Transaction; categoryAccountId?: string }): string {
     switch (id) {
       case "date":
-        return row.txn.transactionDate;
+        return formatUsDate(row.txn.transactionDate);
       case "type":
         return TRANSACTION_TYPE_LABELS[row.txn.type];
       case "no":
@@ -297,10 +300,10 @@ export function ExpenseTransactionsPage() {
           </div>
           <div className="relative" ref={newTxnMenuRef}>
             <div className="flex overflow-hidden rounded-full">
-              <Button className="rounded-r-none" onClick={() => setNewTxnMenuOpen((v) => !v)}>
+              <Button variant="primary" className="rounded-r-none" onClick={() => setNewTxnMenuOpen((v) => !v)}>
                 New transaction
               </Button>
-              <Button className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-transaction options" onClick={() => setNewTxnMenuOpen((v) => !v)}>
+              <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-transaction options" onClick={() => setNewTxnMenuOpen((v) => !v)}>
                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
@@ -387,7 +390,7 @@ export function ExpenseTransactionsPage() {
                   <Button variant="secondary" size="sm" onClick={resetFilters}>
                     Reset
                   </Button>
-                  <Button size="sm" onClick={() => setFilterOpen(false)}>
+                  <Button variant="primary" size="sm" onClick={() => setFilterOpen(false)}>
                     Apply
                   </Button>
                 </div>
@@ -413,7 +416,7 @@ export function ExpenseTransactionsPage() {
                 <div className="flex flex-col gap-2">
                   {COLUMN_ORDER.map((id) => (
                     <label key={id} className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
-                      <input type="checkbox" checked={visibleColumns.includes(id)} onChange={(e) => toggleColumn(id, e.target.checked)} className="h-4 w-4 accent-[var(--color-action-standard)]" />
+                      <input type="checkbox" checked={visibleColumns.includes(id)} onChange={(e) => toggleColumn(id, e.target.checked)} className="qbo-checkbox" />
                       {COLUMN_LABELS[id]}
                     </label>
                   ))}
@@ -435,18 +438,19 @@ export function ExpenseTransactionsPage() {
               ))}
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Amount</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Vendor tag</th>
+              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
             </tr>
           </thead>
           <tbody className="content-table">
             {loading ? (
               <tr>
-                <td colSpan={visibleColumns.length + 2} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
+                <td colSpan={visibleColumns.length + 3} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
                   Loading…
                 </td>
               </tr>
             ) : expenseRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length + 2} className="px-3 py-16 text-center">
+                <td colSpan={visibleColumns.length + 3} className="px-3 py-16 text-center">
                   <p className="text-2xl font-semibold text-[var(--color-text-global)]">No expenses found</p>
                   <p className="mt-2 text-sm text-[var(--color-text-disabled)]">Try to change some filters to see more results.</p>
                 </td>
@@ -472,10 +476,28 @@ export function ExpenseTransactionsPage() {
                       optionSize="sm"
                     />
                   </td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] whitespace-nowrap p-2 align-top text-right text-[13px]">
+                    {FULL_FORM_PATHS[row.txn.type] ? (
+                      <Link href={`${FULL_FORM_PATHS[row.txn.type]}?txnId=${row.txn.id}`} className="font-medium text-[var(--color-link-action)] hover:underline">
+                        View/Edit
+                      </Link>
+                    ) : (
+                      <span className="text-[var(--color-text-disabled)]">--</span>
+                    )}
+                  </td>
                 </tr>
               ))
             )}
           </tbody>
+          {!loading && expenseRows.length > 0 ? (
+            <tfoot>
+              <tr className="border-t border-[var(--color-divider-tertiary)] text-[13px] font-semibold text-[var(--color-text-global)]">
+                <td colSpan={visibleColumns.length} className="p-2">Total</td>
+                <td className="p-2 text-right">{formatMoney(expenseRows.reduce((sum, row) => sum + row.expenseAmount, 0))}</td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          ) : null}
         </table>
       </div>
 

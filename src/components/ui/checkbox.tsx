@@ -35,7 +35,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
       id={id}
       ref={setRefs}
       type="checkbox"
-      className={`h-4 w-4 cursor-pointer accent-[var(--color-action-standard)] disabled:cursor-not-allowed disabled:opacity-60 ${className}`.trim()}
+      className={`qbo-checkbox ${className}`.trim()}
     />
   );
 

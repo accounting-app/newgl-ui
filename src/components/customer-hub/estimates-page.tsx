@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUsDate } from "@/shared/utils/date";
 import { useMemo, useState } from "react";
 import { Handshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -81,7 +82,7 @@ export function EstimatesPage() {
               </li>
             </ul>
             <div className="mt-6">
-              <Button onClick={() => setShowDrawer(true)}>Create an estimate</Button>
+              <Button variant="primary" onClick={() => setShowDrawer(true)}>Create an estimate</Button>
             </div>
           </div>
           <Handshake className="hidden h-28 w-28 shrink-0 text-[var(--color-ui-primary)] lg:block" aria-hidden="true" />
@@ -98,7 +99,7 @@ export function EstimatesPage() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Estimates</h1>
-        <Button onClick={() => setShowDrawer(true)}>Create an estimate</Button>
+        <Button variant="primary" onClick={() => setShowDrawer(true)}>Create an estimate</Button>
       </div>
 
       <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
@@ -119,8 +120,8 @@ export function EstimatesPage() {
               <tr key={estimate.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                 <td className="p-2 align-top text-[13px] font-medium text-[var(--color-text-global)]">{customerNameById.get(estimate.customerId) ?? "Unknown customer"}</td>
                 <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{estimate.estimateNumber || "--"}</td>
-                <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{estimate.estimateDate}</td>
-                <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{estimate.expirationDate || "--"}</td>
+                <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(estimate.estimateDate)}</td>
+                <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(estimate.expirationDate || "--")}</td>
                 <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{formatMoney(estimate.amount)}</td>
                 <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{STATUS_LABEL[estimate.status]}</td>
                 <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">

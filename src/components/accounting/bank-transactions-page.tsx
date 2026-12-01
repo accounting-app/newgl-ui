@@ -909,7 +909,7 @@ export function BankTransactionsPage() {
             <div className="w-32">
               <NumberField label="Amount" currency placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </div>
-            <Button type="submit" disabled={!description.trim() || amount.trim() === ""}>
+            <Button variant="primary" type="submit" disabled={!description.trim() || amount.trim() === ""}>
               Add
             </Button>
           </form>

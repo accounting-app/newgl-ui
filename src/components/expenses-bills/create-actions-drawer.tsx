@@ -79,9 +79,9 @@ export function CreateActionsDrawer({
     <div className="fixed inset-0 z-40 flex justify-end">
       <div className="absolute inset-0 bg-black/20" onClick={onClose} />
       <div ref={panelRef} className="relative flex h-full w-[420px] max-w-full flex-col bg-[var(--color-container-background-primary)] shadow-xl">
-        <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] px-5 py-4">
-          <h2 className="text-lg font-semibold text-[var(--color-text-global)]">Create actions</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
+        <div className="relative flex items-center justify-center border-b border-[var(--color-divider-tertiary)] px-12 py-4">
+          <h2 className="text-base font-semibold text-[var(--color-text-global)]">Create actions</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="absolute right-5 top-1/2 -translate-y-1/2 text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
@@ -152,11 +152,11 @@ export function CreateActionsDrawer({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[var(--color-divider-tertiary)] px-5 py-4">
-          <Button variant="secondary" onClick={onClose}>
+        <div className="flex justify-between gap-2 border-t border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-5 py-3">
+          <Button variant="ghost" className="!text-[var(--color-ui-primary)]" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => onSave(draft)}>Save</Button>
+          <Button variant="primary" onClick={() => onSave(draft)}>Save</Button>
         </div>
       </div>
     </div>

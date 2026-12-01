@@ -17,6 +17,7 @@ import { useBills } from "@/lib/hooks/use-bills";
 import type { Vendor } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
+import { MoneyTile } from "@/components/shared/money-tile";
 import { ImportVendorsModal } from "@/components/expenses-bills/import-vendors-modal";
 
 function formatMoney(value: number): string {
@@ -240,10 +241,10 @@ export function VendorsPage() {
           </div>
           <div className="relative" ref={newVendorMenuRef}>
             <div className="flex overflow-hidden rounded-full">
-              <Button className="rounded-r-none" onClick={startAdd}>
+              <Button variant="primary" className="rounded-r-none" onClick={startAdd}>
                 New vendor
               </Button>
-              <Button className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-vendor options" onClick={() => setNewVendorMenuOpen((v) => !v)}>
+              <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-vendor options" onClick={() => setNewVendorMenuOpen((v) => !v)}>
                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
@@ -271,19 +272,10 @@ export function VendorsPage() {
             <span>Unpaid Last 365 Days</span>
             <span>Paid</span>
           </div>
-          <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg">
-            <div className="bg-[var(--color-negative-subtle-hover)] p-4">
-              <p className="text-2xl font-semibold text-[var(--color-negative)]">{formatMoney(overdueTotal)}</p>
-              <p className="text-xs uppercase tracking-wide text-[var(--color-negative)]">{overdueBills.length} overdue</p>
-            </div>
-            <div className="bg-[var(--color-container-background-accent)] p-4">
-              <p className="text-2xl font-semibold text-[var(--color-text-global)]">{formatMoney(openTotal)}</p>
-              <p className="text-xs uppercase tracking-wide text-[var(--color-icon-secondary)]">{openBills.length} open bills</p>
-            </div>
-            <div className="bg-[var(--color-highlight-badge-background)] p-4">
-              <p className="text-2xl font-semibold text-[var(--color-highlight-badge-text)]">{formatMoney(paidTotal)}</p>
-              <p className="text-xs uppercase tracking-wide text-[var(--color-highlight-badge-text)]">{paidLast30Days.length} paid last 30 days</p>
-            </div>
+          <div className="grid grid-cols-3 gap-px overflow-hidden rounded">
+            <MoneyTile tone="warning" value={overdueTotal} label={`${overdueBills.length} overdue`} />
+            <MoneyTile tone="neutral" value={openTotal} label={`${openBills.length} open bills`} />
+            <MoneyTile tone="positive" value={paidTotal} label={`${paidLast30Days.length} paid last 30 days`} />
           </div>
         </div>
       ) : null}
@@ -310,7 +302,7 @@ export function VendorsPage() {
               <Select label="Default expense account" value={defaultExpenseAccountId} onChange={setDefaultExpenseAccountId} options={expenseAccountOptions} placeholder="None" allowCustomValue={false} />
             </div>
             <Checkbox label="Track for 1099" checked={is1099Contractor} onChange={(e) => setIs1099Contractor(e.target.checked)} />
-            <Button type="submit" disabled={name.trim() === ""}>
+            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
               {editingId ? "Save changes" : "Add vendor"}
             </Button>
             <Button type="button" variant="secondary" onClick={resetForm}>
@@ -366,7 +358,7 @@ export function VendorsPage() {
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" disabled />
+                <input type="checkbox" className="qbo-checkbox" disabled />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
                 <button type="button" onClick={() => toggleSort("name")} className="flex items-center gap-1 hover:text-[var(--color-text-global)]">
@@ -411,7 +403,7 @@ export function VendorsPage() {
               pageRows.map((vendor) => (
                 <tr key={vendor.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" disabled />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
                     <button type="button" onClick={() => startEdit(vendor)} className="font-medium text-[var(--color-text-global)] hover:underline">

@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LogOut } from "lucide-react";
 import { CompanyPicker } from "@/components/layout/company-picker";
@@ -62,8 +64,13 @@ export function TopHeader() {
   const avatarLetter = (userEmail ?? "U").trim().charAt(0).toUpperCase();
 
   return (
-    <header className="top-header flex h-[57px] items-center justify-between gap-3 rounded-t-[var(--radius-x-large)] bg-[var(--color-container-background-primary)] px-5">
-      <CompanyPicker />
+    <header className="top-header relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] pr-4">
+      <div className="flex h-full min-w-0 items-center gap-2">
+        <Link href="/" className="flex h-full w-[72px] shrink-0 items-center justify-center border-r border-[var(--color-divider-tertiary)]" aria-label="Go to home">
+          <Image src="/logo.svg" alt="Quickslike logo" width={26} height={26} priority />
+        </Link>
+        <CompanyPicker />
+      </div>
       <div className="flex items-center gap-3">
       <ThemeToggle />
       <div className="relative" ref={menuRef}>
@@ -73,7 +80,7 @@ export function TopHeader() {
           // signed-in user loads -- not a button yet, since there's no
           // known user to open a menu for.
           <div className="flex items-center gap-3 rounded-full py-1 pl-1 pr-2">
-            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+            <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
             <Skeleton className="h-4 w-32 rounded" />
           </div>
         ) : (
@@ -87,7 +94,7 @@ export function TopHeader() {
           >
             <div
               aria-hidden="true"
-              className="avatar-circle flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-avatar-background)] text-xs font-semibold text-white"
+              className="avatar-circle flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-avatar-background)] text-xs font-semibold text-white"
             >
               {avatarLetter}
             </div>

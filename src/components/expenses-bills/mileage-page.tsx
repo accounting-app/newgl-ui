@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUsDate } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { BarChart3, Car, ChevronDown, Gauge, QrCode, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -186,7 +187,7 @@ function AddTripDrawer({ onSave, onClose }: { onSave: (input: CreateMileageEntry
           </div>
 
           <div className="mt-auto flex justify-end pt-6">
-            <Button type="submit" disabled={distance.trim() === "" || (tripType === "BUSINESS" && purpose.trim() === "")}>
+            <Button variant="primary" type="submit" disabled={distance.trim() === "" || (tripType === "BUSINESS" && purpose.trim() === "")}>
               Save
             </Button>
           </div>
@@ -441,7 +442,7 @@ export function MileagePage() {
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" disabled />
+                <input type="checkbox" className="qbo-checkbox" disabled />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Date</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Location</th>
@@ -470,9 +471,9 @@ export function MileagePage() {
               filteredRows.map((entry) => (
                 <tr key={entry.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" disabled />
                   </td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{entry.date}</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(entry.date)}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{locationLabel(entry)}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{entry.miles.toLocaleString()} mi</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">

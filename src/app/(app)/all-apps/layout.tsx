@@ -75,11 +75,11 @@ export default function AllAppsLayout({ children }: AllAppsLayoutProps) {
       {/* The sidebar stays mounted so it can slide: the wrapper animates its
           width (pushing the content) while the aside inside slides left. */}
       <div
-        className={`shrink-0 overflow-hidden ${motion} ${submenuOpen ? "w-64" : "w-0"}`}
+        className={`shrink-0 overflow-hidden ${motion} ${submenuOpen ? "w-56" : "w-0"}`}
         aria-hidden={!submenuOpen}
         inert={!submenuOpen}
       >
-        <div className={`h-full w-64 ${motion} ${submenuOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className={`h-full w-56 ${motion} ${submenuOpen ? "translate-x-0" : "-translate-x-full"}`}>
           <Suspense fallback={null}>
             <AllAppsSidebar onCollapse={() => setSubmenuOpen(false)} />
           </Suspense>
@@ -127,7 +127,7 @@ function AllAppsSidebar({ onCollapse }: { onCollapse: () => void }) {
   }
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col overflow-y-auto border-r border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-2 py-6">
+    <aside className="flex h-full w-56 shrink-0 flex-col overflow-y-auto border-r border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-2 py-4">
       <div className="mb-4 flex items-center justify-between px-2">
         <h1 className="text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">All apps</h1>
         <button
