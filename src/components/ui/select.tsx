@@ -229,7 +229,7 @@ export function Select({
                       >
                         {showCheckmark ? (
                           isSelected ? (
-                            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <Check className="h-4 w-4 shrink-0 text-[var(--color-ui-primary)]" aria-hidden="true" />
                           ) : (
                             <span className="w-4 shrink-0" aria-hidden="true" />
                           )

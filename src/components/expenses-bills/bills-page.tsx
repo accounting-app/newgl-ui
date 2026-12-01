@@ -1,5 +1,7 @@
 "use client";
 
+import { dueStatus } from "@/lib/accounting/due-status";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, HelpCircle, MessageSquarePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -261,11 +263,11 @@ export function BillsPage() {
       case "billNo":
         return bill.billNumber || "--";
       case "billDate":
-        return bill.billDate;
+        return formatUsDate(bill.billDate);
       case "category":
         return bill.categoryAccountId ? categoryNameById.get(bill.categoryAccountId) ?? "--" : "--";
       case "dueDate":
-        return bill.dueDate;
+        return formatUsDate(bill.dueDate);
       case "billAmount":
         return formatMoney(bill.amount);
     }
@@ -292,10 +294,10 @@ export function BillsPage() {
           </Button>
           <div className="relative" ref={addBillMenuRef}>
             <div className="flex overflow-hidden rounded-full">
-              <Button className="rounded-r-none" onClick={() => setShowNewBillModal(true)}>
+              <Button variant="primary" className="rounded-r-none" onClick={() => setShowNewBillModal(true)}>
                 Add bill
               </Button>
-              <Button className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More add-bill options" onClick={() => setAddBillMenuOpen((v) => !v)}>
+              <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More add-bill options" onClick={() => setAddBillMenuOpen((v) => !v)}>
                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
@@ -358,7 +360,7 @@ export function BillsPage() {
                 <Button variant="secondary" size="sm" onClick={() => setVendorFilter("")}>
                   Reset
                 </Button>
-                <Button size="sm" onClick={() => setFilterOpen(false)}>
+                <Button variant="primary" size="sm" onClick={() => setFilterOpen(false)}>
                   Apply
                 </Button>
               </div>
@@ -399,7 +401,7 @@ export function BillsPage() {
             <div className="min-w-[160px] flex-1">
               <InputField label="Memo (optional)" placeholder="What's this for?" value={memo} onChange={(e) => setMemo(e.target.value)} />
             </div>
-            <Button type="submit" disabled={!vendorId || amount.trim() === ""}>
+            <Button variant="primary" type="submit" disabled={!vendorId || amount.trim() === ""}>
               Save changes
             </Button>
             <Button type="button" variant="secondary" onClick={resetEditForm}>
@@ -414,7 +416,7 @@ export function BillsPage() {
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" disabled />
+                <input type="checkbox" className="qbo-checkbox" disabled />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Bill</th>
               {visibleColumns.map((id) => (
@@ -440,19 +442,25 @@ export function BillsPage() {
                   )}
                 </th>
               ))}
+              {tab === "OPEN" ? (
+                <>
+                  <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Open balance</th>
+                  <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Status</th>
+                </>
+              ) : null}
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
             </tr>
           </thead>
           <tbody className="content-table">
             {!hydrated ? (
               <tr>
-                <td colSpan={visibleColumns.length + 3} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
+                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 5 : 3)} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
                   Loading…
                 </td>
               </tr>
             ) : pageRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length + 3} className="px-3 py-16 text-center">
+                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 5 : 3)} className="px-3 py-16 text-center">
                   <p className="text-lg font-semibold text-[var(--color-text-global)]">No bills found</p>
                   {tab === "DRAFT" ? (
                     <>
@@ -475,7 +483,7 @@ export function BillsPage() {
                   }`}
                 >
                   <td className={`${cellPadding} align-top`}>
-                    <input type="checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" disabled />
                   </td>
                   <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-[13px]`}>
                     <button type="button" onClick={() => startEdit(bill)} className="font-medium text-[var(--color-text-global)] hover:underline">
@@ -492,6 +500,16 @@ export function BillsPage() {
                       {columnValue(id, bill)}
                     </td>
                   ))}
+                  {tab === "OPEN" ? (
+                    <>
+                      <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-right text-[13px] text-[var(--color-text-global)]`}>
+                        {formatMoney(bill.openBalance)}
+                      </td>
+                      <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-[13px] ${dueStatus(bill.dueDate, localTodayIso()).overdue ? "text-[var(--color-negative)]" : "text-[var(--color-text-primary)]"}`}>
+                        {dueStatus(bill.dueDate, localTodayIso()).label}
+                      </td>
+                    </>
+                  ) : null}
                   <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-right`}>
                     <div className="flex justify-end gap-3 text-[13px]">
                       {bill.status !== "PAID" ? (
@@ -512,7 +530,10 @@ export function BillsPage() {
       </div>
 
       {pageRows.length > 0 ? (
-        <div className="mt-1 flex justify-end border-t border-[var(--color-divider-tertiary)] px-3 py-2 text-sm font-semibold text-[var(--color-text-global)]">Total: {formatMoney(total)}</div>
+        <div className="mt-1 flex justify-end border-t border-[var(--color-divider-tertiary)] px-3 py-2 text-sm font-semibold text-[var(--color-text-global)]">
+          Total: {formatMoney(total)}
+          {tab === "OPEN" ? <span className="ml-6">Open balance: {formatMoney(sortedFilteredBills.reduce((sum, b) => sum + b.openBalance, 0))}</span> : null}
+        </div>
       ) : null}
 
       <div className="mt-2 flex items-center justify-end gap-3 text-sm text-[var(--color-text-primary)]">
@@ -724,7 +745,7 @@ function PayBillDialog({
             <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!paymentAccountId || submitting}>
+            <Button variant="primary" type="submit" disabled={!paymentAccountId || submitting}>
               {submitting ? "Marking paid…" : "Mark paid"}
             </Button>
           </div>

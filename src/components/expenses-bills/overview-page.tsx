@@ -50,8 +50,8 @@ function FunnelStage({
   last?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <div className={`min-w-[150px] flex-1 rounded-lg border border-[var(--color-divider-tertiary)] p-4 ${disabledReason ? "bg-[var(--color-container-background-accent)]" : ""}`}>
+    <div className="flex min-w-[120px] flex-1 items-center gap-2">
+      <div className={`min-w-0 flex-1 self-stretch rounded-lg border border-[var(--color-divider-tertiary)] p-3 ${disabledReason ? "bg-[var(--color-container-background-accent)]" : ""}`}>
         <p className="flex items-center gap-1 text-sm text-[var(--color-text-global)]">
           {label}
           {help ? (
@@ -247,9 +247,9 @@ export function ExpensesBillsOverviewPage() {
                         ))}
                       </div>
                     ) : (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center gap-2">
-                          <div className="min-w-[170px] flex-1 rounded-lg border border-[var(--color-divider-tertiary)] p-4">
+                      <div className="flex items-stretch gap-2 overflow-x-auto">
+                        <div className="flex min-w-[170px] flex-[1.3] items-center gap-2">
+                          <div className="min-w-0 flex-1 self-stretch rounded-lg border border-[var(--color-divider-tertiary)] p-4">
                             <p className="font-semibold text-[var(--color-text-global)]">Auto-create bills</p>
                             <p className="mt-1 text-sm text-[var(--color-text-primary)]">Create bills by uploading vendor invoices.</p>
                             <Link href="/all-apps/expenses-bills/bills" className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--color-button-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]">

@@ -479,7 +479,7 @@ export function BankRulesPage() {
           </div>
 
           <div>
-            <Button type="submit" disabled={creating || !name.trim() || !targetAccountId}>
+            <Button variant="primary" type="submit" disabled={creating || !name.trim() || !targetAccountId}>
               {creating ? "Creating…" : "Create rule"}
             </Button>
           </div>

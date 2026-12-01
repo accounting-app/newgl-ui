@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/ui/date-field";
 import { useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -78,9 +79,9 @@ export function EstimateFormDrawer({
     <div className="fixed inset-0 z-40 flex justify-end">
       <div className="absolute inset-0 bg-black/20" onClick={onClose} />
       <div className="relative flex h-full w-[420px] max-w-full flex-col bg-[var(--color-container-background-primary)] shadow-xl">
-        <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] px-5 py-4">
-          <h2 className="text-lg font-semibold text-[var(--color-text-global)]">Create estimate</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
+        <div className="relative flex items-center justify-center border-b border-[var(--color-divider-tertiary)] px-12 py-4">
+          <h2 className="text-base font-semibold text-[var(--color-text-global)]">Create estimate</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="absolute right-5 top-1/2 -translate-y-1/2 text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
@@ -102,10 +103,12 @@ export function EstimateFormDrawer({
 
           <div className="flex gap-3">
             <div className="flex-1">
-              <InputField label="Estimate date" type="date" value={estimateDate} onChange={(e) => setEstimateDate(e.target.value)} />
+              <label htmlFor="drawer-estimate-date" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Estimate date</label>
+              <DateField id="drawer-estimate-date" value={estimateDate} onChange={setEstimateDate} />
             </div>
             <div className="flex-1">
-              <InputField label="Expiration date (optional)" type="date" value={expirationDate} onChange={(e) => setExpirationDate(e.target.value)} />
+              <label htmlFor="drawer-expiration-date-optional" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Expiration date (optional)</label>
+              <DateField id="drawer-expiration-date-optional" value={expirationDate} onChange={setExpirationDate} />
             </div>
           </div>
           <InputField label="Estimate # (optional)" placeholder="EST-1001" value={estimateNumber} onChange={(e) => setEstimateNumber(e.target.value)} />
@@ -114,11 +117,11 @@ export function EstimateFormDrawer({
           <Textarea label="Memo (optional)" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} />
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[var(--color-divider-tertiary)] px-5 py-4">
-          <Button variant="secondary" onClick={onClose}>
+        <div className="flex justify-between gap-2 border-t border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-5 py-3">
+          <Button variant="ghost" className="!text-[var(--color-ui-primary)]" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={customerId.trim() === "" || amount.trim() === ""}>
+          <Button variant="primary" onClick={handleSubmit} disabled={customerId.trim() === "" || amount.trim() === ""}>
             Save estimate
           </Button>
         </div>

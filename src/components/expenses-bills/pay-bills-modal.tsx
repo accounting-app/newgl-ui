@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUsDate } from "@/shared/utils/date";
 import { useMemo, useState } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -165,7 +166,7 @@ export function PayBillsModal({
                           {vendorNameById.get(bill.vendorId) ?? "Unknown vendor"}
                         </td>
                         <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{bill.billNumber || "--"}</td>
-                        <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{bill.dueDate}</td>
+                        <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(bill.dueDate)}</td>
                         <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{formatMoney(bill.openBalance)}</td>
                       </tr>
                     ))}

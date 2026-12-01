@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { AddTransactionForm } from "@/components/bank-register/add-transaction-form";
 import { ActionToolbar } from "@/components/bank-register/action-toolbar";
 import { EditTransactionForm } from "@/components/bank-register/edit-transaction-form";
@@ -121,16 +122,6 @@ const money = (value: number) => MONEY.format(value);
 const displayDate = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : iso);
 
 /** Transaction types whose full form can load and re-save an existing one. */
-const FULL_FORM_PATHS: Partial<Record<RegisterEntry["transactionType"], string>> = {
-  EXPENSE: "/expense",
-  CHECK: "/check",
-  DEPOSIT: "/deposit",
-  SALES_RECEIPT: "/salesreceipt",
-  RECEIVE_PAYMENT: "/recvpayment",
-  BILL_PAYMENT: "/billpayment",
-  JOURNAL_ENTRY: "/journal"
-};
-
 function rowStyle(status: RegisterEntry["status"]): string {
   if (status === "VOIDED" || status === "DELETED") {
     return "line-through text-[var(--color-text-disabled)]";

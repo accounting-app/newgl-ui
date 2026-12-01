@@ -75,7 +75,7 @@ export function ConfirmDialogHost() {
         <Button variant="secondary" onClick={() => settle(false)}>
           {pending?.cancelLabel ?? "Cancel"}
         </Button>
-        <Button onClick={() => settle(true)}>{pending?.confirmLabel ?? "Continue"}</Button>
+        <Button variant="primary" onClick={() => settle(true)}>{pending?.confirmLabel ?? "Continue"}</Button>
       </div>
     </Modal>
   );

@@ -313,7 +313,7 @@ export function DashboardMetrics() {
   return (
     <section className="w-full">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-[var(--color-text-global)]">Business at a glance</h2>
+        <h2 className="text-base font-medium text-[var(--color-text-global)]">Business at a glance</h2>
         <div className="w-44">
           <SelectField
             value={preset}
@@ -355,120 +355,15 @@ export function DashboardMetrics() {
         </Card>
       ) : null}
 
-      <div className="mb-4 grid gap-4 md:grid-cols-3">
-        {/* Cash flow -- in place of QBO's payment-request funnel, since this
-            app has no invoicing/get-paid feature: money in, money out, net,
-            styled the same way (connected step cards). */}
-        {booksLoading ? (
-          <Card className="md:col-span-2">
-            <Skeleton className="mb-1 h-3 w-20 rounded" />
-            <Skeleton className="mb-4 h-5 w-72 max-w-full rounded" />
-            <div className="grid grid-cols-3 gap-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)] p-3">
-                  <Skeleton className="mb-2 h-3 w-14 rounded" />
-                  <Skeleton className="h-6 w-20 rounded" />
-                </div>
-              ))}
-            </div>
-          </Card>
-        ) : (
-          <Card className="md:col-span-2">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">
-              Cash flow
-            </p>
-            <h3 className="mb-4 text-lg font-semibold text-[var(--color-text-global)]">
-              Money in, money out, and your net for {range.label.toLowerCase()}
-            </h3>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)]">
-                <div className="h-1.5 bg-[var(--color-positive)]" style={{ width: `${Math.round((income / maxFlow) * 100)}%` }} />
-                <div className="p-3">
-                  <p className="text-xs text-[var(--color-icon-secondary)]">Money in</p>
-                  <p className="mt-1 text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(income)}</p>
-                </div>
-              </div>
-              <div className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)]">
-                <div className="h-1.5 bg-orange-500" style={{ width: `${Math.round((expenses / maxFlow) * 100)}%` }} />
-                <div className="p-3">
-                  <p className="text-xs text-[var(--color-icon-secondary)]">Money out</p>
-                  <p className="mt-1 text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(expenses)}</p>
-                </div>
-              </div>
-              <div className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)]">
-                <div
-                  className={`h-1.5 ${netIncome >= 0 ? "bg-sky-500" : "bg-[var(--color-negative)]"}`}
-                  style={{ width: `${Math.round((Math.abs(netIncome) / maxFlow) * 100)}%` }}
-                />
-                <div className="p-3">
-                  <p className="text-xs text-[var(--color-icon-secondary)]">Net</p>
-                  <p className="mt-1 text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(netIncome)}</p>
-                </div>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {/* Bank accounts -- reads only `accounts`, not `transactions`, so it
-            genuinely can (and does) resolve independently of the other
-            cards on this row instead of waiting on booksLoading. */}
-        {accountsLoading ? (
-          <Card>
-            <div className="mb-1 flex items-center justify-between">
-              <Skeleton className="h-3 w-24 rounded" />
-              <Skeleton className="h-3 w-14 rounded" />
-            </div>
-            <Skeleton className="mb-3 h-7 w-32 rounded" />
-            <div className="flex flex-col gap-2.5">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="flex items-center justify-between">
-                  <Skeleton className="h-3.5 w-28 rounded" />
-                  <Skeleton className="h-3.5 w-16 rounded" />
-                </div>
-              ))}
-            </div>
-          </Card>
-        ) : (
-          <Card>
-            <div className="mb-1 flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">
-                Bank accounts
-              </p>
-              <span className="text-[11px] text-[var(--color-icon-secondary)]">As of today</span>
-            </div>
-            <p className="mb-3 text-2xl font-semibold text-[var(--color-text-global)]">
-              {formatMoney(totalBankBalance)}
-            </p>
-            <ul className="flex flex-col divide-y divide-[var(--color-container-background-secondary)]">
-              {bankAccounts.slice(0, 4).map((account) => (
-                <li key={account.id} className="flex items-center justify-between py-1.5 text-sm">
-                  <span className="truncate text-[var(--color-text-primary)]">{account.name}</span>
-                  <span className="text-[var(--color-text-global)]">{formatMoney(account.currentBalance)}</span>
-                </li>
-              ))}
-              {creditCardAccounts.slice(0, 2).map((account) => (
-                <li key={account.id} className="flex items-center justify-between py-1.5 text-sm">
-                  <span className="truncate text-[var(--color-text-primary)]">{account.name}</span>
-                  <span className="text-[var(--color-text-global)]">{formatMoney(account.currentBalance)}</span>
-                </li>
-              ))}
-              {bankAccounts.length === 0 && creditCardAccounts.length === 0 ? (
-                <li className="py-1.5 text-sm text-[var(--color-text-disabled)]">No bank accounts yet.</li>
-              ) : null}
-            </ul>
-          </Card>
-        )}
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-3">
         {/* Profit & Loss */}
         {booksLoading ? (
-          <Card>
+          <Card padding="sm" className="!rounded-lg">
             <MetricCardSkeleton />
           </Card>
         ) : (
-          <Card>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">
+          <Card padding="sm" className="!rounded-lg">
+            <p className="mb-1 text-[13px] uppercase text-[var(--color-text-global)]">
               Profit &amp; loss
             </p>
             <p className="mb-1 text-sm text-[var(--color-text-primary)]">Net profit &middot; {range.label}</p>
@@ -501,7 +396,7 @@ export function DashboardMetrics() {
 
         {/* Expenses donut */}
         {booksLoading ? (
-          <Card>
+          <Card padding="sm" className="!rounded-lg">
             <Skeleton className="mb-1 h-3 w-20 rounded" />
             <Skeleton className="mb-1 h-3.5 w-32 rounded" />
             <Skeleton className="mb-1 h-7 w-24 rounded" />
@@ -516,8 +411,8 @@ export function DashboardMetrics() {
             </div>
           </Card>
         ) : (
-          <Card>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">
+          <Card padding="sm" className="!rounded-lg">
+            <p className="mb-1 text-[13px] uppercase text-[var(--color-text-global)]">
               Expenses
             </p>
             <p className="mb-1 text-sm text-[var(--color-text-primary)]">Spending &middot; {range.label}</p>
@@ -553,12 +448,115 @@ export function DashboardMetrics() {
           </Card>
         )}
 
+        {/* Bank accounts -- reads only `accounts`, not `transactions`, so it
+            genuinely can (and does) resolve independently of the other
+            cards on this row instead of waiting on booksLoading. */}
+        {accountsLoading ? (
+          <Card padding="sm" className="!rounded-lg">
+            <div className="mb-1 flex items-center justify-between">
+              <Skeleton className="h-3 w-24 rounded" />
+              <Skeleton className="h-3 w-14 rounded" />
+            </div>
+            <Skeleton className="mb-3 h-7 w-32 rounded" />
+            <div className="flex flex-col gap-2.5">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-28 rounded" />
+                  <Skeleton className="h-3.5 w-16 rounded" />
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : (
+          <Card padding="sm" className="!rounded-lg">
+            <div className="mb-1 flex items-center justify-between">
+              <p className="text-[13px] uppercase text-[var(--color-text-global)]">
+                Bank accounts
+              </p>
+              <span className="text-[11px] text-[var(--color-icon-secondary)]">As of today</span>
+            </div>
+            <p className="mb-3 text-2xl font-semibold text-[var(--color-text-global)]">
+              {formatMoney(totalBankBalance)}
+            </p>
+            <ul className="flex flex-col divide-y divide-[var(--color-container-background-secondary)]">
+              {bankAccounts.slice(0, 4).map((account) => (
+                <li key={account.id} className="flex items-center justify-between py-1.5 text-sm">
+                  <span className="truncate text-[var(--color-text-primary)]">{account.name}</span>
+                  <span className="text-[var(--color-text-global)]">{formatMoney(account.currentBalance)}</span>
+                </li>
+              ))}
+              {creditCardAccounts.slice(0, 2).map((account) => (
+                <li key={account.id} className="flex items-center justify-between py-1.5 text-sm">
+                  <span className="truncate text-[var(--color-text-primary)]">{account.name}</span>
+                  <span className="text-[var(--color-text-global)]">{formatMoney(account.currentBalance)}</span>
+                </li>
+              ))}
+              {bankAccounts.length === 0 && creditCardAccounts.length === 0 ? (
+                <li className="py-1.5 text-sm text-[var(--color-text-disabled)]">No bank accounts yet.</li>
+              ) : null}
+            </ul>
+          </Card>
+        )}
+
+        {/* Cash flow -- in place of QBO's payment-request funnel, since this
+            app has no invoicing/get-paid feature: money in, money out, net,
+            styled the same way (connected step cards). */}
+        {booksLoading ? (
+          <Card padding="sm" className="!rounded-lg md:col-span-2">
+            <Skeleton className="mb-1 h-3 w-20 rounded" />
+            <Skeleton className="mb-4 h-5 w-72 max-w-full rounded" />
+            <div className="grid grid-cols-3 gap-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)] p-3">
+                  <Skeleton className="mb-2 h-3 w-14 rounded" />
+                  <Skeleton className="h-6 w-20 rounded" />
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : (
+          <Card padding="sm" className="!rounded-lg md:col-span-2">
+            <p className="mb-1 text-[13px] uppercase text-[var(--color-text-global)]">
+              Cash flow
+            </p>
+            <h3 className="mb-4 text-lg font-semibold text-[var(--color-text-global)]">
+              Money in, money out, and your net for {range.label.toLowerCase()}
+            </h3>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)]">
+                <div className="h-1.5 bg-[var(--color-positive)]" style={{ width: `${Math.round((income / maxFlow) * 100)}%` }} />
+                <div className="p-3">
+                  <p className="text-xs text-[var(--color-icon-secondary)]">Money in</p>
+                  <p className="mt-1 text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(income)}</p>
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)]">
+                <div className="h-1.5 bg-orange-500" style={{ width: `${Math.round((expenses / maxFlow) * 100)}%` }} />
+                <div className="p-3">
+                  <p className="text-xs text-[var(--color-icon-secondary)]">Money out</p>
+                  <p className="mt-1 text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(expenses)}</p>
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-lg border border-[var(--color-divider-tertiary)]">
+                <div
+                  className={`h-1.5 ${netIncome >= 0 ? "bg-sky-500" : "bg-[var(--color-negative)]"}`}
+                  style={{ width: `${Math.round((Math.abs(netIncome) / maxFlow) * 100)}%` }}
+                />
+                <div className="p-3">
+                  <p className="text-xs text-[var(--color-icon-secondary)]">Net</p>
+                  <p className="mt-1 text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(netIncome)}</p>
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+
         {/* AI usage -- real data, standing in for QBO's lending promo slot.
             Gated on its own usageLoading, independent of booksLoading --
             this card pops in on its own schedule, whichever of the three
             network calls happens to finish first or last. */}
         {usageLoading ? (
-          <Card>
+          <Card padding="sm" className="!rounded-lg">
             <Skeleton className="mb-1 h-3 w-6 rounded" />
             <Skeleton className="mb-3 h-9 w-9 rounded-lg" />
             <Skeleton className="mb-1 h-5 w-full rounded" />
@@ -567,8 +565,8 @@ export function DashboardMetrics() {
             <Skeleton className="mt-4 h-9 w-full rounded-lg" />
           </Card>
         ) : (
-          <Card>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">AI</p>
+          <Card padding="sm" className="!rounded-lg">
+            <p className="mb-1 text-[13px] uppercase text-[var(--color-text-global)]">AI</p>
             <div className="mb-3 inline-flex rounded-lg bg-[var(--color-highlight-badge-background)] p-2 text-[var(--color-highlight-badge-text)]">
               <Sparkles className="h-5 w-5" aria-hidden="true" />
             </div>

@@ -10,6 +10,7 @@
 
 /* Optional app tokens for quick reuse */
 :root {
+  --color-nav-item-active: rgba(107, 108, 114, 0.18);
   --override-focus: #3b82f6;
   --color-text-global: #21262a;
   --color-text-primary: #393A3D;
@@ -679,19 +680,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--radius-large);
 }
 
-.side-nav .group:hover .side-nav-icon-shell {
-  background-color: var(--gbsg-nav-bar-action-color-hover);
-  color: var(--gbsg-nav-bar-icon-color-inverse);
-}
-
+/* QBO marks the hovered and current item with a soft neutral square. */
+.side-nav .group:hover .side-nav-icon-shell,
 .side-nav .side-nav-icon-shell-active {
-  background-color: var(--gbsg-nav-bar-action-color-hover);
-  color: var(--gbsg-nav-bar-icon-color-inverse);
+  background-color: var(--color-nav-item-active);
 }
 
 /* Report print stylesheet (PLAINGL_FEATURES_TO_IMPLEMENT.md addendum #17):

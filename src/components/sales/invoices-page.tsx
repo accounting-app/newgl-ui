@@ -1,5 +1,7 @@
 "use client";
 
+import { dueStatus } from "@/lib/accounting/due-status";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -111,7 +113,7 @@ export function InvoicesPage() {
               </li>
             </ul>
             <div className="mt-6 flex gap-3">
-              <Button onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
+              <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
               <button type="button" disabled title="No payments processor integration yet" className="cursor-not-allowed rounded-full border border-[var(--color-button-border)] px-5 py-2 text-sm font-medium text-[var(--color-text-disabled)]">
                 Compare rates
               </button>
@@ -147,8 +149,10 @@ export function InvoicesPage() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Invoices</h1>
-        <Button onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
+        <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
       </div>
+
+      <InvoiceMoneyBar invoices={invoices} />
 
       <div className="mb-4 inline-flex gap-1 rounded-lg border border-[var(--color-divider-tertiary)] p-1">
         {TABS.map((status) => (
@@ -174,13 +178,14 @@ export function InvoicesPage() {
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Invoice date</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Due date</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Amount</th>
+              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Status</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
             </tr>
           </thead>
           <tbody className="content-table">
             {tabInvoices.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-10 text-center text-sm text-[var(--color-text-disabled)]">
+                <td colSpan={7} className="px-3 py-10 text-center text-sm text-[var(--color-text-disabled)]">
                   No {STATUS_LABEL[tab].toLowerCase()} invoices.
                 </td>
               </tr>
@@ -189,9 +194,12 @@ export function InvoicesPage() {
                 <tr key={invoice.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top text-[13px] font-medium text-[var(--color-text-global)]">{customerNameById.get(invoice.customerId) ?? "Unknown customer"}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{invoice.invoiceNumber || "--"}</td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{invoice.invoiceDate}</td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{invoice.dueDate}</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(invoice.invoiceDate)}</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(invoice.dueDate)}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{formatMoney(invoice.amount)}</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">
+                    <InvoiceStatusText invoice={invoice} />
+                  </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
                     <div className="flex justify-end gap-3 text-[13px]">
                       {invoice.status !== "PAID" ? (
@@ -229,6 +237,59 @@ export function InvoicesPage() {
         />
       ) : null}
     </>
+  );
+}
+
+function InvoiceStatusText({ invoice }: { invoice: Invoice }) {
+  if (invoice.status === "PAID") return <>Paid</>;
+  const { label, overdue } = dueStatus(invoice.dueDate, localTodayIso());
+  return (
+    <span className={overdue ? "text-[var(--color-negative)]" : ""}>
+      {label}
+      {invoice.paidAmount > 0 ? <span className="block text-xs">Partially paid</span> : null}
+    </span>
+  );
+}
+
+// QBO's summary above the invoice list: what's still owed (overdue vs. not
+// due yet) and what has been paid.
+function InvoiceMoneyBar({ invoices }: { invoices: Invoice[] }) {
+  const today = localTodayIso();
+  const unpaid = invoices.filter((i) => i.status === "OPEN");
+  const overdue = unpaid.filter((i) => i.dueDate < today).reduce((sum, i) => sum + i.openBalance, 0);
+  const owed = unpaid.reduce((sum, i) => sum + i.openBalance, 0);
+  const paid = invoices.reduce((sum, i) => sum + i.paidAmount, 0);
+  const overdueShare = owed > 0 ? (overdue / owed) * 100 : 0;
+
+  return (
+    <div className="mb-6 grid gap-6 md:grid-cols-2">
+      <div>
+        <p className="mb-3 text-sm text-[var(--color-text-primary)]">
+          <span className="font-semibold text-[var(--color-text-global)]">{formatMoney(owed)} Unpaid</span>
+        </p>
+        <div className="mb-2 flex justify-between">
+          <p>
+            <span className="block text-lg font-semibold text-[var(--color-text-global)]">{formatMoney(overdue)}</span>
+            <span className="text-xs text-[var(--color-text-primary)]">Overdue</span>
+          </p>
+          <p className="text-right">
+            <span className="block text-lg font-semibold text-[var(--color-text-global)]">{formatMoney(owed - overdue)}</span>
+            <span className="text-xs text-[var(--color-text-primary)]">Not due yet</span>
+          </p>
+        </div>
+        <div className="flex h-5 overflow-hidden rounded-sm bg-[var(--color-container-background-secondary)]">
+          <div className="bg-orange-600" style={{ width: `${overdueShare}%` }} />
+        </div>
+      </div>
+      <div>
+        <p className="mb-3 text-sm font-semibold text-[var(--color-text-global)]">{formatMoney(paid)} Paid</p>
+        <p className="mb-2">
+          <span className="block text-lg font-semibold text-[var(--color-text-global)]">{formatMoney(paid)}</span>
+          <span className="text-xs text-[var(--color-text-primary)]">Received on invoices</span>
+        </p>
+        <div className={`h-5 rounded-sm ${paid > 0 ? "bg-green-700" : "bg-[var(--color-container-background-secondary)]"}`} />
+      </div>
+    </div>
   );
 }
 
@@ -281,7 +342,7 @@ function PayInvoiceDialog({
             <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!depositAccountId || submitting}>
+            <Button variant="primary" type="submit" disabled={!depositAccountId || submitting}>
               {submitting ? "Marking paid…" : "Mark paid"}
             </Button>
           </div>

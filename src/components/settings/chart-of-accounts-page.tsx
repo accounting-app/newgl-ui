@@ -498,7 +498,7 @@ export function ChartOfAccountsPage() {
               placeholder={"Office Supplies\nSoftware Subscriptions\nTravel"}
             />
             <div className="flex gap-2">
-              <Button type="submit" disabled={bulkImporting || bulkText.trim() === ""}>
+              <Button variant="primary" type="submit" disabled={bulkImporting || bulkText.trim() === ""}>
                 {bulkImporting ? "Importing…" : "Import accounts"}
               </Button>
               <Button type="button" variant="secondary" onClick={() => setBulkOpen(false)}>

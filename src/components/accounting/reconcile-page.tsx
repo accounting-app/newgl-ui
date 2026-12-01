@@ -487,7 +487,7 @@ export function ReconcilePage() {
             ) : null}
 
             <div className={setup?.draft ? "hidden" : undefined}>
-              <Button type="submit" disabled={statementEndingBalance.trim() === "" || !statementEndingDate}>
+              <Button variant="primary" type="submit" disabled={statementEndingBalance.trim() === "" || !statementEndingDate}>
                 Start reconciling
               </Button>
             </div>

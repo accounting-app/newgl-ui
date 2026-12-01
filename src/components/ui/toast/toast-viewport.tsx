@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import type { ToastItem, ToastVariant } from "@/components/ui/toast/toast-context";
 
 const VARIANT_ICON: Record<ToastVariant, typeof CheckCircle2> = {
@@ -38,14 +38,14 @@ export function ToastViewport({ toasts, onDismiss }: ToastViewportProps) {
   if (!mounted) return null;
 
   return createPortal(
-    <div className="pointer-events-none fixed right-4 top-4 z-[100] flex w-full max-w-sm flex-col gap-2">
+    <div className="pointer-events-none fixed left-1/2 top-2 z-[100] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2">
       {toasts.map((item) => {
         const Icon = VARIANT_ICON[item.variant];
         return (
           <div
             key={item.id}
             role={VARIANT_ROLE[item.variant]}
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-[var(--color-container-background-primary)] p-3 shadow-lg ${VARIANT_CLASSES[item.variant]}`}
+            className={`pointer-events-auto flex items-start gap-2.5 rounded border bg-[var(--color-container-background-primary)] p-3 shadow-lg ${VARIANT_CLASSES[item.variant]}`}
           >
             <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1">
@@ -56,11 +56,10 @@ export function ToastViewport({ toasts, onDismiss }: ToastViewportProps) {
             </div>
             <button
               type="button"
-              aria-label="Dismiss"
               onClick={() => onDismiss(item.id)}
-              className="shrink-0 text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]"
+              className="shrink-0 text-xs font-semibold text-[var(--color-link-action)] hover:underline"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Close
             </button>
           </div>
         );

@@ -88,7 +88,7 @@ export function ProductsServicesPage() {
             </li>
           </ul>
           <div className="mt-6 flex gap-3">
-            <Button onClick={() => setShowForm(true)}>Create items</Button>
+            <Button variant="primary" onClick={() => setShowForm(true)}>Create items</Button>
             <Button variant="secondary" onClick={() => setShowImport(true)}>
               Import items
             </Button>
@@ -107,7 +107,7 @@ export function ProductsServicesPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Products &amp; Services</h1>
         <div className="flex items-center gap-2">
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "Cancel" : "Create items"}</Button>
+          <Button variant={showForm ? "secondary" : "primary"} onClick={() => setShowForm((v) => !v)}>{showForm ? "Cancel" : "Create items"}</Button>
           <Button variant="secondary" onClick={() => setShowImport(true)}>
             Import items
           </Button>
@@ -140,7 +140,7 @@ export function ProductsServicesPage() {
             <div className="min-w-[160px] flex-1">
               <InputField label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
-            <Button type="submit" disabled={name.trim() === ""}>
+            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
               Add item
             </Button>
           </form>
