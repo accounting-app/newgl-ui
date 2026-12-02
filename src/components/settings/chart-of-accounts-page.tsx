@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Maximize, MessageSquarePlus, Pencil, Printer, Search, Settings, Share, SquareArrowOutUpRight } from "lucide-react";
 import { ReconciliationDashboardPanel } from "@/components/accounting/reconciliation-dashboard-panel";
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
@@ -14,6 +15,11 @@ import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { printHtml } from "@/lib/print/transaction-print";
+import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
 import { ACCOUNT_ROOT_GROUPS } from "@/modules/accounting/domain/accounting-reports";
@@ -88,6 +94,21 @@ const DEFAULT_FILTERS: Record<string, FilterRule> = {
 
 const OUTLINE_BUTTON = QBO_OUTLINE_BUTTON;
 
+type ChartColumn = "type" | "detail" | "balance" | "bank";
+const CHART_COLUMN_LABELS: Record<ChartColumn, string> = {
+  type: "Account type",
+  detail: "Detail type",
+  balance: "QuickBooks balance",
+  bank: "Bank balance"
+};
+// Classes that hide one optional column (cell 1 = checkbox, 2 = name ... 7 = action). Written out in full so Tailwind generates them.
+const CHART_COLUMN_HIDE: Record<ChartColumn, string> = {
+  type: "[&_td:nth-child(3)]:hidden [&_th:nth-child(3)]:hidden [&_col:nth-child(3)]:hidden",
+  detail: "[&_td:nth-child(4)]:hidden [&_th:nth-child(4)]:hidden [&_col:nth-child(4)]:hidden",
+  balance: "[&_td:nth-child(5)]:hidden [&_th:nth-child(5)]:hidden [&_col:nth-child(5)]:hidden",
+  bank: "[&_td:nth-child(6)]:hidden [&_th:nth-child(6)]:hidden [&_col:nth-child(6)]:hidden"
+};
+
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", {
     style: "currency",
@@ -100,6 +121,8 @@ function formatMoney(value: number): string {
 export function ChartOfAccountsPage() {
   const services = useMemo(() => getServiceContainer(), []);
   const { toast } = useToast();
+  const router = useRouter();
+  const { activeCompany } = useCompany();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -231,6 +254,43 @@ export function ChartOfAccountsPage() {
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
+  }
+
+  // Settings: which columns to show (kept per company in this browser).
+  const columnsKey = activeCompany ? companyScopedKey(activeCompany.name, "chart-of-accounts-columns") : "newgl:phase1:pending:chart-of-accounts-columns";
+  const [hiddenColumns, setHiddenColumns] = usePersistedJSON<ChartColumn[]>(columnsKey, []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (settingsRef.current && !settingsRef.current.contains(event.target as Node)) setSettingsOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [settingsOpen]);
+  const showColumn = (id: ChartColumn) => !hiddenColumns.includes(id);
+
+  // Export and Print: ticked accounts if any are ticked, otherwise every account listed.
+  function listData(): ListData {
+    const rows: string[][] = [];
+    for (const section of sections) {
+      for (const row of section.rows) {
+        const account = section.accountByName.get(row.fullName);
+        if (!account) continue;
+        if (selectedIds.size > 0 && !selectedIds.has(account.id)) continue;
+        const cells = [account.name];
+        if (showColumn("type")) cells.push(ACCOUNT_CATEGORY_LABELS[account.category]);
+        if (showColumn("detail")) cells.push(account.subtype ?? "");
+        if (showColumn("balance")) cells.push(formatMoney(row.amount));
+        rows.push(cells);
+      }
+    }
+    return {
+      title: "Chart of accounts",
+      columns: ["Name", ...(showColumn("type") ? ["Account type"] : []), ...(showColumn("detail") ? ["Detail type"] : []), ...(showColumn("balance") ? ["QuickBooks balance"] : [])],
+      rows
+    };
   }
 
   // "Jump to Last" (RightTool): back to the account row you last opened or edited.
@@ -431,7 +491,7 @@ export function ChartOfAccountsPage() {
               Clean up
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => toast({ variant: "info", title: "Reports for the chart of accounts aren't available yet" })} className={OUTLINE_BUTTON}>
+            <button type="button" onClick={() => router.push("/reports/trial-balance")} className={OUTLINE_BUTTON} title="Opens the Trial balance, which lists every account with its balance">
               Run report
             </button>
             <div className="relative inline-flex" ref={newAccountMenuRef}>
@@ -532,9 +592,26 @@ export function ChartOfAccountsPage() {
               Batch edit
             </button>
           )}
-          <IconButton icon={Share} label="Export" size="sm" />
-          <IconButton icon={Printer} label="Print" size="sm" />
-          <IconButton icon={Settings} label="Settings" size="sm" />
+          <IconButton icon={Share} label="Export" size="sm" disabled={totalShown === 0} onClick={() => downloadCsv(listData(), "chart-of-accounts")} />
+          <IconButton icon={Printer} label="Print" size="sm" disabled={totalShown === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
+          <div className="relative" ref={settingsRef}>
+            <IconButton icon={Settings} label="Settings" size="sm" onClick={() => setSettingsOpen((v) => !v)} />
+            {settingsOpen ? (
+              <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 text-left shadow-lg">
+                <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
+                <div className="flex flex-col gap-2">
+                  {(Object.keys(CHART_COLUMN_LABELS) as ChartColumn[]).map((id) => (
+                    <Checkbox
+                      key={id}
+                      label={CHART_COLUMN_LABELS[id]}
+                      checked={showColumn(id)}
+                      onChange={(e) => setHiddenColumns((current) => (e.target.checked ? current.filter((c) => c !== id) : [...current, id]))}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
       <div className="mb-3 flex items-center justify-end gap-5 text-[15px] text-[var(--color-text-primary)]">
@@ -550,7 +627,7 @@ export function ChartOfAccountsPage() {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1000px] table-fixed border-collapse text-sm">
+        <table className={`w-full min-w-[1000px] table-fixed border-collapse text-sm ${hiddenColumns.map((id) => CHART_COLUMN_HIDE[id]).join(" ")}`}>
           <colgroup>
             <col style={{ width: "2.8%" }} />
             <col style={{ width: "26.2%" }} />
