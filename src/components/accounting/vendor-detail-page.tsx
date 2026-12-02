@@ -1,0 +1,387 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, ChevronLeft, ChevronUp, MessageSquareText, Plus, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/components/ui/toast/toast-context";
+import { VendorEditDrawer } from "@/components/accounting/vendor-edit-drawer";
+import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
+import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
+import { useBills } from "@/lib/hooks/use-bills";
+import { useCustomers } from "@/lib/hooks/use-customers";
+import { useVendors } from "@/lib/hooks/use-vendors";
+import type { UpdateVendorInput } from "@/lib/services/vendors-service";
+import { getServiceContainer } from "@/lib/services/service-container-v2";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
+import type { Account, Transaction } from "@/modules/accounting/domain/models";
+
+const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
+const LINK = "text-[var(--color-link-action)]";
+const RED_BUTTON = "h-9 rounded-md bg-[var(--color-negative)] px-4 text-sm text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60";
+const TH = "px-3 py-4 text-left text-[13px] font-semibold uppercase text-[var(--color-text-global)]";
+const DATE_RANGES = [
+  { value: "", label: "All" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "month", label: "This month" },
+  { value: "lastmonth", label: "Last month" },
+  { value: "year", label: "This year" }
+];
+function inRange(iso: string, range: string): boolean {
+  if (!range) return true;
+  const now = new Date();
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  if (range === "30d") return d >= new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30) && d <= now;
+  if (range === "month") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  if (range === "lastmonth") {
+    const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    return d.getFullYear() === last.getFullYear() && d.getMonth() === last.getMonth();
+  }
+  return d.getFullYear() === now.getFullYear();
+}
+
+type SortMode = "name-asc" | "name-desc" | "recent";
+const VENDOR_TABS = ["Transaction List", "Vendor Details", "Notes"] as const;
+
+// QBO's vendor detail screen (/vendordetail?nameId=...): the vendor directory
+// on the left; on the right the vendor's card, open balance summary, their
+// transactions, their details and notes.
+export function VendorDetailPage() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const nameId = useSearchParams().get("nameId") ?? "";
+  const services = useMemo(() => getServiceContainer(), []);
+  const vendors = useVendors();
+  const customers = useCustomers();
+  const { items: bills } = useBills();
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [txns, setTxns] = useState<Transaction[]>([]);
+  const vendor = vendors.items.find((v) => v.id === nameId);
+
+  const [search, setSearch] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("name-asc");
+  const [tab, setTab] = useState<(typeof VENDOR_TABS)[number]>("Transaction List");
+  const [type, setType] = useState("");
+  const [status, setStatus] = useState("");
+  const [dateRange, setDateRange] = useState("");
+  const [extras, setExtras] = useState<ContactExtras>({});
+  const [editing, setEditing] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [addingNote, setAddingNote] = useState(false);
+
+  useEffect(() => {
+    services.transactionService.listTransactions({}).then(setTxns).catch(() => setTxns([]));
+    services.accountService.listAccounts().then(setAccounts).catch(() => setAccounts([]));
+  }, [services]);
+  useEffect(() => {
+    if (nameId) setExtras(loadExtras(nameId));
+  }, [nameId]);
+
+  const today = localTodayIso();
+  const openBills = useMemo(() => bills.filter((b) => b.status === "OPEN"), [bills]);
+  const balanceByVendor = useMemo(() => {
+    const totals = new Map<string, number>();
+    openBills.forEach((b) => totals.set(b.vendorId, (totals.get(b.vendorId) ?? 0) + b.openBalance));
+    return totals;
+  }, [openBills]);
+  const openBalance = balanceByVendor.get(nameId) ?? 0;
+  const overdue = openBills.filter((b) => b.vendorId === nameId && b.dueDate < today).reduce((sum, b) => sum + b.openBalance, 0);
+
+  const list = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const active = vendors.items.filter((v) => v.status === "ACTIVE");
+    const filtered = active.filter((v) => !q || v.name.toLowerCase().includes(q) || (v.email ?? "").toLowerCase().includes(q) || (v.phone ?? "").toLowerCase().includes(q) || (v.companyName ?? "").toLowerCase().includes(q));
+    if (sortMode === "name-asc") return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+    if (sortMode === "name-desc") return [...filtered].sort((a, b) => b.name.localeCompare(a.name));
+    return [...filtered].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [vendors.items, search, sortMode]);
+
+  const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const expenseAccountOptions = useMemo(() => accounts.filter((a) => a.category === "EXPENSE" || a.category === "OTHER_EXPENSE").map((a) => ({ value: a.id, label: a.name })), [accounts]);
+  function categoryOf(t: Transaction): string {
+    const expense = t.postings.find((p) => accountById.get(p.accountId)?.category === "EXPENSE" || accountById.get(p.accountId)?.category === "OTHER_EXPENSE");
+    const line = expense ?? t.postings.find((p) => p.type === "DEBIT" && p.accountId !== t.sourceAccountId);
+    return line ? accountById.get(line.accountId)?.name ?? "" : "";
+  }
+
+  const mine = useMemo(() => (vendor ? txns.filter((t) => t.payee === vendor.name).sort((a, b) => b.transactionDate.localeCompare(a.transactionDate)) : []), [txns, vendor]);
+  const typeOptions = useMemo(() => [{ value: "", label: "All transactions" }, ...[...new Set(mine.map((t) => t.type))].map((t) => ({ value: t, label: titleCase(t) }))], [mine]);
+  const shown = mine.filter((t) => (!type || t.type === type) && (!status || t.status === status) && inRange(t.transactionDate, dateRange));
+  const total = shown.reduce((sum, t) => sum + (t.status === "VOIDED" ? 0 : AMOUNT(t)), 0);
+
+  async function saveVendor(patch: UpdateVendorInput, nextExtras: ContactExtras) {
+    if (!vendor) return;
+    try {
+      await vendors.update(vendor.id, patch);
+      const merged = { ...nextExtras, noteList: extras.noteList };
+      saveExtras(vendor.id, merged);
+      setExtras(merged);
+      setEditing(false);
+      toast({ variant: "success", title: "Vendor updated" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not update this vendor", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  async function makeInactive() {
+    if (!vendor) return;
+    try {
+      await vendors.update(vendor.id, { status: "ARCHIVED" });
+      toast({ variant: "success", title: "Vendor made inactive" });
+      router.push("/all-apps/expenses-bills/vendors");
+    } catch (err) {
+      toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  async function copyToCustomer() {
+    if (!vendor) return;
+    try {
+      await customers.add({ name: vendor.name, companyName: vendor.companyName, email: vendor.email, phone: vendor.phone, address: vendor.address });
+      toast({ variant: "success", title: "Customer created", description: `${vendor.name} was copied to Customers.` });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not copy to a customer", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  function addNote() {
+    if (!vendor || noteDraft.trim() === "") return;
+    const note = { id: crypto.randomUUID(), text: noteDraft.trim(), createdAt: new Date().toISOString() };
+    const next = { ...extras, noteList: [note, ...(extras.noteList ?? [])] };
+    saveExtras(vendor.id, next);
+    setExtras(next);
+    setNoteDraft("");
+    setAddingNote(false);
+  }
+  function removeNote(id: string) {
+    if (!vendor) return;
+    const next = { ...extras, noteList: (extras.noteList ?? []).filter((n) => n.id !== id) };
+    saveExtras(vendor.id, next);
+    setExtras(next);
+  }
+
+  if (!vendors.hydrated) return <p className="text-sm">Loading…</p>;
+
+  const dash = (value?: string) => (value && value.trim() !== "" ? value : "-");
+  const termsLabel = BILL_TERMS.find((t) => t.value === extras.terms)?.label;
+  const sortLabel = sortMode === "recent" ? "Sort by recent" : "Sort by name";
+
+  return (
+    <div className="text-[var(--color-text-primary)]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Link href="/all-apps/expenses-bills/vendors" className={`flex items-center gap-1 text-lg ${LINK}`}>
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          Vendors
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => void copyToCustomer()} disabled={!vendor} className={RED_BUTTON}>Copy Info To Customer</button>
+          <button type="button" disabled title="Reports by vendor aren't available yet" className={RED_BUTTON}>Vendor P&amp;L</button>
+          <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
+            <MessageSquareText className="h-5 w-5" aria-hidden="true" />
+            Give feedback
+          </button>
+          <div className="inline-flex">
+            <button type="button" onClick={() => setEditing(true)} disabled={!vendor} className="h-10 rounded-l-md border border-[var(--color-qbo-green-border)] px-5 text-base text-[var(--color-qbo-green-text)] disabled:opacity-50">Edit</button>
+            <DropdownMenu
+              trigger={(props) => (
+                <button type="button" {...props} disabled={!vendor} aria-label="Edit menu" title="Edit menu" className="h-10 rounded-r-md border border-l-0 border-[var(--color-qbo-green-border)] px-2 text-[var(--color-qbo-green-text)] disabled:opacity-50">
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+              items={[
+                { label: "Make inactive", onSelect: () => void makeInactive() },
+                { label: "Merge contacts", disabled: true, onSelect: () => undefined }
+              ]}
+            />
+          </div>
+          <DropdownMenu
+            trigger={(props) => (
+              <button type="button" {...props} disabled={!vendor} className="inline-flex h-10 items-center gap-2 rounded-md bg-[var(--color-qbo-green)] px-4 text-base font-medium text-white hover:bg-[var(--color-qbo-green-hover)] disabled:opacity-50">
+                New transaction <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            items={[
+              { label: "Bill", onSelect: () => router.push(`/all-apps/expenses-bills/bills?new=1&vendor=${encodeURIComponent(nameId)}`) },
+              { label: "Expense", onSelect: () => router.push("/expense?rt=close") },
+              { label: "Check", onSelect: () => router.push("/check?rt=close") },
+              { label: "Vendor Credit", disabled: true, onSelect: () => undefined },
+              { label: "Pay down credit card", disabled: true, onSelect: () => undefined }
+            ]}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-start gap-4">
+        <aside className="w-[310px] shrink-0 rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-3">
+          <div className="mb-1 flex items-center justify-end gap-2">
+            <button type="button" aria-label="New vendor" title="New vendor" onClick={() => router.push("/all-apps/expenses-bills/vendors?new=1")} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><Plus className="h-5 w-5" aria-hidden="true" /></button>
+          </div>
+          <p className="mb-2 text-sm">Filter by name or details</p>
+          <label className="flex items-center gap-2 rounded-md border border-[var(--color-input-border-primary)] px-3 py-2">
+            <Search className="h-5 w-5 text-[var(--color-icon-secondary)]" aria-hidden="true" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Search" className="w-full bg-transparent text-base outline-none" />
+          </label>
+          <button
+            type="button"
+            onClick={() => setSortMode((m) => (m === "name-asc" ? "name-desc" : m === "name-desc" ? "recent" : "name-asc"))}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-md border border-[var(--color-qbo-green-border)] px-3 py-2 text-base text-[var(--color-qbo-green-text)]"
+          >
+            {sortLabel}
+            {sortMode === "name-asc" ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : sortMode === "name-desc" ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : null}
+          </button>
+          <ul className="mt-3 max-h-[560px] overflow-y-auto">
+            {list.map((v) => (
+              <li key={v.id}>
+                <Link href={`/vendordetail?nameId=${encodeURIComponent(v.id)}`} className={`block px-4 py-3 text-base ${v.id === nameId ? "bg-[var(--color-action-passive-subtle-hover)]" : "hover:bg-[var(--color-action-passive-subtle-hover)]"}`}>
+                  <span className="block font-medium text-[var(--color-text-global)]">{v.name}</span>
+                  <span className="block text-sm">{money(balanceByVendor.get(v.id) ?? 0)}</span>
+                </Link>
+              </li>
+            ))}
+            {list.length === 0 ? <li className="px-4 py-3 text-sm">No matches</li> : null}
+          </ul>
+        </aside>
+
+        <div className="min-w-[520px] flex-1">
+          {!vendor ? (
+            <p className="rounded-lg bg-[var(--color-container-background-primary)] p-6 text-base">This vendor couldn&apos;t be found. Pick one from the list.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-stretch gap-4">
+                <section className="min-w-[420px] flex-1 rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-6">
+                  <div className="flex items-start justify-between">
+                    <h1 className="text-3xl text-[var(--color-text-global)]">{vendor.name}</h1>
+                    <p className="text-sm"><span className="font-semibold text-[var(--color-negative)]">Currency Type:</span> USD</p>
+                  </div>
+                  <dl className="mt-5 grid grid-cols-3 gap-x-8 gap-y-5 text-sm">
+                    <div><dt>Company</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.companyName ?? "-"}</dd></div>
+                    <div><dt>Billing address</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.address ?? "-"}</dd></div>
+                    <div><dt>Bill Pay ACH info</dt><dd className="text-base text-[var(--color-text-global)]">-</dd></div>
+                    <div><dt>Email</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.email ?? "-"}</dd></div>
+                    <div><dt>Phone</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.phone ?? "-"}</dd></div>
+                    <div>
+                      <dt>Notes</dt>
+                      <dd className="text-base text-[var(--color-text-global)]">{extras.notes ?? <button type="button" onClick={() => setEditing(true)} className={LINK}>Add notes</button>}</dd>
+                    </div>
+                  </dl>
+                </section>
+                <section className="w-[250px] rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-5">
+                  <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-[var(--color-text-global)]">Summary</p>
+                  <div className="mb-4 border-l-4 border-amber-400 pl-3"><p className="text-2xl text-[var(--color-text-global)]">{money(openBalance)}</p><p className="text-base">Open balance</p></div>
+                  <div className="border-l-4 border-red-600 pl-3"><p className="text-2xl text-[var(--color-text-global)]">{money(overdue)}</p><p className="text-base">Overdue payment</p></div>
+                </section>
+              </div>
+
+              <nav className="mt-6 flex flex-wrap gap-8 border-b border-[var(--color-divider-tertiary)]" aria-label="Vendor sections">
+                {VENDOR_TABS.map((t) => (
+                  <button key={t} type="button" onClick={() => setTab(t)} className={`-mb-px border-b-2 px-1 pb-3 text-lg ${tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>{t}</button>
+                ))}
+              </nav>
+
+              {tab === "Transaction List" ? (
+                <div className="mt-4">
+                  <div className="mb-6 flex flex-wrap items-end gap-4">
+                    <div className="w-[240px]"><span className="mb-1 block text-sm">Type</span><Select value={type} onChange={setType} options={typeOptions} placeholder="All transactions" allowCustomValue={false} showCheckmark /></div>
+                    <div className="w-[200px]"><span className="mb-1 block text-sm">Status</span><Select value={status} onChange={setStatus} options={[{ value: "", label: "All" }, { value: "POSTED", label: "Posted" }, { value: "VOIDED", label: "Voided" }]} placeholder="All" allowCustomValue={false} /></div>
+                    <div className="w-[200px]"><span className="mb-1 block text-sm">Date</span><Select value={dateRange} onChange={setDateRange} options={DATE_RANGES} placeholder="All" allowCustomValue={false} /></div>
+                  </div>
+                  <table className="w-full border-collapse text-base">
+                    <thead>
+                      <tr className="border-b-2 border-[var(--color-divider-tertiary)]">
+                        <th className={TH}>Date</th><th className={TH}>Type</th><th className={TH}>No.</th><th className={TH}>Payee</th><th className={TH}>Category</th><th className={TH}>Memo</th><th className={`${TH} text-right`}>Total</th><th className={TH}>Status</th><th className={TH}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((t) => (
+                        <tr key={t.id} className="border-b border-[var(--color-divider-tertiary)]">
+                          <td className="px-3 py-4">{formatUsDate(t.transactionDate)}</td>
+                          <td className="px-3 py-4">{titleCase(t.type)}</td>
+                          <td className="px-3 py-4">{t.referenceNumber ?? ""}</td>
+                          <td className="px-3 py-4">{t.payee}</td>
+                          <td className="px-3 py-4">{categoryOf(t)}</td>
+                          <td className="px-3 py-4">{t.memo ?? ""}</td>
+                          <td className="px-3 py-4 text-right">{money(AMOUNT(t))}</td>
+                          <td className="px-3 py-4">{t.status === "VOIDED" ? "Voided" : ""}</td>
+                          <td className="px-3 py-4 text-sm">
+                            {FULL_FORM_PATHS[t.type] ? <Link href={`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`} className={`font-medium ${LINK} hover:underline`}>View/Edit</Link> : <span className="text-[var(--color-text-disabled)]">--</span>}
+                          </td>
+                        </tr>
+                      ))}
+                      {shown.length === 0 ? <tr><td colSpan={9} className="px-3 py-6 text-center text-sm">No transactions yet</td></tr> : null}
+                      <tr className="font-semibold text-[var(--color-text-global)]"><td className="px-3 py-4" /><td className="px-3 py-4">Total</td><td colSpan={4} /><td className="px-3 py-4 text-right">{money(total)}</td><td colSpan={2} /></tr>
+                    </tbody>
+                  </table>
+                  <p className="mt-6 text-center text-sm">{shown.length === 0 ? "0 of 0" : `1 - ${shown.length} of ${shown.length}`}</p>
+                </div>
+              ) : tab === "Vendor Details" ? (
+                <div className="mt-4">
+                  <div className="mb-2 flex justify-end"><Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button></div>
+                  <div className="grid grid-cols-2 gap-10">
+                    <div>
+                      <p className="mb-2 text-base text-[var(--color-text-global)]">Contact info</p>
+                      <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
+                        {([["Vendor", vendor.name], ["Email", dash(vendor.email)], ["Cc", dash(extras.cc)], ["Bcc", dash(extras.bcc)], ["Phone", dash(vendor.phone)], ["Mobile", dash(extras.mobile)], ["Fax", dash(extras.fax)], ["Other", dash(extras.other)], ["Website", dash(extras.website)]] as const).map(([k, v]) => (
+                          <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
+                        ))}
+                      </dl>
+                    </div>
+                    <div>
+                      <p className="mb-2 text-base text-[var(--color-text-global)]">Additional info</p>
+                      <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
+                        {([["Bill Pay ACH info", "-"], ["Billing address", dash(vendor.address)], ["Terms", termsLabel ?? "-"], ["Company", dash(vendor.companyName)], ["Notes", dash(extras.notes)]] as const).map(([k, v]) => (
+                          <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
+                        ))}
+                      </dl>
+                    </div>
+                  </div>
+                  <p className="mb-2 mt-8 text-base text-[var(--color-text-global)]">Attachments</p>
+                  <div className="rounded-lg border border-dashed border-[var(--color-divider-tertiary)] px-4 py-6 text-center text-sm text-[var(--color-text-disabled)]" title="Attachments aren't available yet">
+                    Add attachment (not available yet)
+                    <p className="mt-1">Max file size: 20 MB</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <div className="flex items-center justify-end border-b border-[var(--color-divider-tertiary)] pb-3">
+                    <button type="button" onClick={() => setAddingNote((v) => !v)} className="text-base text-[var(--color-qbo-green-text)] hover:underline">+ Add note</button>
+                  </div>
+                  {addingNote ? (
+                    <div className="mt-4">
+                      <Textarea aria-label="Note" rows={3} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
+                      <div className="mt-2 flex justify-end gap-3">
+                        <Button variant="secondary" onClick={() => { setAddingNote(false); setNoteDraft(""); }}>Cancel</Button>
+                        <Button variant="primary" onClick={addNote} disabled={noteDraft.trim() === ""}>Save note</Button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {(extras.noteList ?? []).length === 0 && !addingNote ? (
+                    <p className="py-20 text-center text-base">No notes yet</p>
+                  ) : (
+                    <ul className="mt-2">
+                      {(extras.noteList ?? []).map((n) => (
+                        <li key={n.id} className="flex items-start justify-between gap-4 border-b border-[var(--color-divider-tertiary)] py-4">
+                          <div>
+                            <p className="text-base text-[var(--color-text-global)]">{n.text}</p>
+                            <p className="mt-1 text-xs">{formatUsDate(n.createdAt.slice(0, 10))}</p>
+                          </div>
+                          <button type="button" onClick={() => removeNote(n.id)} className="text-sm text-[var(--color-negative)] hover:underline">Delete</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-2 text-xs">Notes are saved in this browser only.</p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {editing && vendor ? <VendorEditDrawer vendor={vendor} extras={extras} expenseAccountOptions={expenseAccountOptions} onSave={saveVendor} onClose={() => setEditing(false)} /> : null}
+    </div>
+  );
+}
