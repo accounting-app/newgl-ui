@@ -209,6 +209,13 @@ export function BillsPage() {
   const [showNewBillModal, setShowNewBillModal] = useState(false);
   const [showPayBills, setShowPayBills] = useState(false);
   const [addBillMenuOpen, setAddBillMenuOpen] = useState(false);
+  // Links from the Expenses overview ("Create bill", "Pay bills") open the right window straight away.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") setShowNewBillModal(true);
+    if (params.get("pay") === "1") setShowPayBills(true);
+    if (params.has("new") || params.has("pay")) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   const addBillMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {

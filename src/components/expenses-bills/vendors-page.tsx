@@ -115,6 +115,15 @@ export function VendorsPage() {
     setNewVendorMenuOpen(false);
   }
 
+  // "Add vendor" on the Expenses overview opens the New vendor form straight away.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      setShowForm(true);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
   function startEdit(vendor: Vendor) {
     setEditingId(vendor.id);
     setName(vendor.name);
