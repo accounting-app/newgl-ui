@@ -516,7 +516,7 @@ export function ChartOfAccountsPage() {
             <InputField placeholder="Filter by name or number" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 border-[var(--color-field-border)] pl-10" />
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-icon-secondary)]" aria-hidden="true" />
           </div>
-          <FilterSelect value={typeFilter} onChange={setTypeFilter} label="Filter by account type" className="w-[255px] [&>select]:h-9 [&>select]:border-[#d9ddde]">
+          <FilterSelect value={typeFilter} onChange={setTypeFilter} label="Filter by account type" className="w-[255px] [&>select]:h-9 [&>select]:border-[var(--color-divider-tertiary)]">
             {TYPE_FILTER_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
@@ -537,13 +537,13 @@ export function ChartOfAccountsPage() {
           <IconButton icon={Settings} label="Settings" size="sm" />
         </div>
       </div>
-      <div className="mb-3 flex items-center justify-end gap-5 text-[15px] text-[#535557]">
-        <span className="flex items-center gap-1 text-[#bbbbbb]">
+      <div className="mb-3 flex items-center justify-end gap-5 text-[15px] text-[var(--color-text-primary)]">
+        <span className="flex items-center gap-1 text-[var(--color-text-disabled)]">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           Previous
         </span>
         <span className="text-[var(--color-text-global)]">{totalShown === 0 ? "0" : `1 - ${totalShown}`}</span>
-        <span className="flex items-center gap-1 text-[#bbbbbb]">
+        <span className="flex items-center gap-1 text-[var(--color-text-disabled)]">
           Next
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </span>
@@ -560,7 +560,7 @@ export function ChartOfAccountsPage() {
             <col style={{ width: "8.7%" }} />
             <col style={{ width: "10%" }} />
           </colgroup>
-          <thead className="text-left text-[#373737]">
+          <thead className="text-left text-[var(--color-text-global)]">
             <tr className="border-b border-[var(--color-table-divider-strong)] [&>th]:h-12 [&>th]:px-[10px] [&>th]:py-0 [&>th]:text-[15px] [&>th]:font-semibold">
               <th className="pl-0">
                 <input

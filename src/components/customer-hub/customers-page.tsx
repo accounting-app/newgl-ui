@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronUp, Printer, Search, Settings, Share } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -184,15 +185,16 @@ export function CustomersPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-2xl font-semibold text-[var(--color-text-global)]">
+      <PageBreadcrumb section="Sales &amp; Get Paid" title="Customers" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={`flex items-center gap-3 ${PAGE_TITLE_CLASS}`}>
           Customers
           <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-sm font-medium text-[var(--color-link-action)] opacity-60">
             Check out the new view with filters
           </button>
         </h1>
         <div className="relative" ref={newCustomerMenuRef}>
-          <div className="flex overflow-hidden rounded-full">
+          <div className="flex overflow-hidden rounded-md">
             <Button variant="primary" className="rounded-r-none" onClick={() => setShowForm(true)}>
               New customer
             </Button>

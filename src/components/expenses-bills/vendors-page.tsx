@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MessageSquarePlus, Printer, Search, Settings, Share } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -208,15 +209,16 @@ export function VendorsPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Vendors</h1>
+      <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Vendors" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Vendors</h1>
         <div className="flex items-center gap-4">
           <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </button>
           <div className="relative" ref={payVendorsMenuRef}>
-            <div className="flex overflow-hidden rounded-full">
+            <div className="flex overflow-hidden rounded-md">
               <Button variant="secondary" className="rounded-r-none" disabled title="No bill-pay integration yet">
                 Pay vendors
               </Button>
@@ -240,7 +242,7 @@ export function VendorsPage() {
             ) : null}
           </div>
           <div className="relative" ref={newVendorMenuRef}>
-            <div className="flex overflow-hidden rounded-full">
+            <div className="flex overflow-hidden rounded-md">
               <Button variant="primary" className="rounded-r-none" onClick={startAdd}>
                 New vendor
               </Button>

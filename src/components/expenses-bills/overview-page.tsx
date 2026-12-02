@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Eye, EyeOff, HelpCircle, SlidersHorizontal, ThumbsDown, ThumbsUp, Upload } from "lucide-react";
@@ -180,7 +181,7 @@ export function ExpensesBillsOverviewPage() {
 
   return (
     <>
-      <h1 className="mb-4 text-2xl font-semibold text-[var(--color-text-global)]">Expenses & Pay Bills overview</h1>
+      <h1 className={PAGE_TITLE_CLASS}>Expenses & Pay Bills overview</h1>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <span className="mr-1 text-base font-semibold text-[var(--color-text-global)]">Create actions</span>

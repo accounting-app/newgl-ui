@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
 import { useMemo, useState } from "react";
 import { Handshake } from "lucide-react";
@@ -97,8 +98,9 @@ export function EstimatesPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Estimates</h1>
+      <PageBreadcrumb section="Sales &amp; Get Paid" title="Estimates" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Estimates</h1>
         <Button variant="primary" onClick={() => setShowDrawer(true)}>Create an estimate</Button>
       </div>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Filter as FilterIcon, HelpCircle, MessageSquarePlus, SlidersHorizontal, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -156,8 +157,9 @@ export function ReceiptsPage() {
   return (
     <>
       {/* Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-1.5 text-2xl font-semibold text-[var(--color-text-global)]">
+      <PageBreadcrumb section="Accounting" title="Receipts" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>
           Receipts
           <HelpCircle className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
         </h1>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, MessageSquarePlus, Search, Sparkles, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -479,8 +480,9 @@ export function NineteenNinetyNinesPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">1099s</h1>
+      <PageBreadcrumb section="Expenses &amp; Pay Bills" title="1099s" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>1099s</h1>
         <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
           <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
           Give feedback

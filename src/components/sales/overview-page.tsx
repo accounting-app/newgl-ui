@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Eye, EyeOff, SlidersHorizontal, X } from "lucide-react";
@@ -94,7 +95,7 @@ export function SalesOverviewPage() {
 
   return (
     <>
-      <h1 className="mb-4 text-2xl font-semibold text-[var(--color-text-global)]">Sales &amp; Get Paid overview</h1>
+      <h1 className={PAGE_TITLE_CLASS}>Sales &amp; Get Paid overview</h1>
 
       {!bannerDismissed ? (
         <div className="mb-6 flex items-start justify-between gap-4 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] p-4">

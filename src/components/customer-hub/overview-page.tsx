@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ChevronRight, FilePlus2, UserPlus, Users } from "lucide-react";
@@ -95,7 +96,7 @@ export function CustomerHubOverviewPage() {
 
   return (
     <>
-      <h1 className="mb-4 text-2xl font-semibold text-[var(--color-text-global)]">Customer Hub overview</h1>
+      <h1 className={PAGE_TITLE_CLASS}>Customer Hub overview</h1>
 
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-[var(--color-text-global)]">Customers at a glance</h2>

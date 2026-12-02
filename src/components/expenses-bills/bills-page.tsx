@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { dueStatus } from "@/lib/accounting/due-status";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -279,8 +280,9 @@ export function BillsPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Bills</h1>
+      <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Bills" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Bills</h1>
         <div className="flex items-center gap-4">
           <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
@@ -293,7 +295,7 @@ export function BillsPage() {
             Pay bills
           </Button>
           <div className="relative" ref={addBillMenuRef}>
-            <div className="flex overflow-hidden rounded-full">
+            <div className="flex overflow-hidden rounded-md">
               <Button variant="primary" className="rounded-r-none" onClick={() => setShowNewBillModal(true)}>
                 Add bill
               </Button>

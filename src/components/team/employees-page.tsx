@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useMemo, useState, type FormEvent } from "react";
 import { Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -106,8 +107,9 @@ export function EmployeesPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Employees</h1>
+      <PageBreadcrumb section="Payroll" title="Employees" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Employees</h1>
         <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "Cancel" : "Add an employee"}</Button>
       </div>
 

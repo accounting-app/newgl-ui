@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -84,8 +85,9 @@ export function RecurringTransactionsPage() {
 
   return (
     <div ref={rootRef} className="px-8 py-6 text-[var(--color-text-primary)]">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Recurring Transactions</h1>
+      <PageBreadcrumb section="Accounting" title="Recurring transactions" />
+      <div className="mb-[22px] flex items-center justify-between">
+        <h1 className={PAGE_TITLE_CLASS}>Recurring Transactions</h1>
         <Button variant="secondary" disabled={running} onClick={() => void runNow()}>{running ? "Running..." : "Post due now"}</Button>
       </div>
       {error ? <p className="text-[var(--color-negative)]" role="alert">{error}</p> : items === null ? <p>Loading...</p> : items.length === 0 ? (

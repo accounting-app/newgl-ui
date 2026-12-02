@@ -12,19 +12,20 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   iconRight?: ComponentType<{ className?: string }>;
 };
 
+// Look = Chart of accounts (see qbo-button-styles.ts): 37px, rounded-md, green.
 // Baseline that used to live ONLY under a `.tw-override` ancestor (see
 // UI_DESIGN_SYSTEM_PLAN.md Part 2) -- every page that didn't opt into that
 // wrapper rendered a completely unstyled <button>. Baked in directly here so
 // Button looks the same everywhere it's mounted, with no ancestor dependency.
 const BASE_CLASSES =
-  "inline-flex items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap select-none " +
+  "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none " +
   "transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 " +
   "focus-visible:ring-[var(--override-focus)] focus-visible:ring-offset-1 " +
   "disabled:cursor-not-allowed disabled:opacity-60";
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: "h-8 min-w-[64px] px-3 text-xs",
-  md: "h-[34px] min-w-[80px] px-5 text-sm",
+  md: "h-[37px] min-w-[80px] px-4 text-base",
   // Matches InputField's "lg" height (h-12) so a form's fields and its
   // primary button feel like one substantial, unified control group.
   lg: "h-12 min-w-[96px] px-6 text-base"
@@ -32,11 +33,11 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "btn-primary border border-[var(--color-ui-primary)] bg-[var(--color-action-standard)] text-[var(--color-text-inverse)] " +
-    "hover:border-[var(--color-ui-positive)] hover:bg-[var(--color-ui-positive)]",
+    "btn-primary border border-[var(--color-qbo-green)] bg-[var(--color-qbo-green)] text-white " +
+    "hover:border-[var(--color-qbo-green-hover)] hover:bg-[var(--color-qbo-green-hover)]",
   secondary:
-    "border border-[var(--color-button-border)] bg-transparent text-[var(--color-text-primary)] " +
-    "hover:bg-[var(--color-action-standard-subtle-hover)] hover:shadow-[inset_0_0_0_1px_var(--color-container-border-primary)]",
+    "border border-[var(--color-qbo-green-border)] bg-[var(--color-container-background-primary)] text-[var(--color-qbo-green-text)] " +
+    "hover:bg-[var(--color-action-passive-subtle-hover)]",
   ghost:
     "border border-transparent bg-transparent text-[var(--color-text-primary)] " +
     "hover:bg-[var(--color-action-passive-subtle-hover)]",
