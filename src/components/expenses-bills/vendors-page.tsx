@@ -11,6 +11,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { printHtml } from "@/lib/print/transaction-print";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
@@ -199,6 +201,53 @@ export function VendorsPage() {
   const pageEnd = Math.min(currentPage * listSettings.pageSize, visibleVendors.length);
   const pageRows = visibleVendors.slice((currentPage - 1) * listSettings.pageSize, currentPage * listSettings.pageSize);
 
+  // -- Row selection, Print, Export and batch actions --
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  useEffect(() => setSelected(new Set()), [search, listSettings.includeInactive, page]);
+  function toggleRow(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const selectedVendors = visibleVendors.filter((v) => selected.has(v.id));
+  const outputVendors = selectedVendors.length > 0 ? selectedVendors : visibleVendors;
+  function listData(): ListData {
+    const text = (v: (typeof visibleVendors)[number], id: ColumnId): string =>
+      id === "companyName" ? v.companyName ?? "" : id === "address" ? v.address ?? "" : id === "phone" ? v.phone ?? "" : id === "email" ? v.email ?? "" : id === "tracking1099" ? (v.is1099Contractor ? "Tracked" : "") : "";
+    const columns = (["companyName", "address", "phone", "email", "tracking1099"] as ColumnId[]).filter((id) => listSettings.columns.includes(id));
+    const labels: Record<string, string> = { companyName: "Company name", address: "Address", phone: "Phone", email: "Email", tracking1099: "1099 tracking" };
+    return {
+      title: "Vendors",
+      columns: ["Vendor", ...columns.map((id) => labels[id]), "Open balance"],
+      rows: outputVendors.map((v) => [v.name, ...columns.map((id) => text(v, id)), formatMoney(openBalanceByVendor.get(v.id) ?? 0)])
+    };
+  }
+  async function setSelectedActive(active: boolean) {
+    const targets = selectedVendors.filter((v) => (v.status === "ACTIVE") !== active);
+    if (targets.length === 0) {
+      toast({ variant: "info", title: active ? "Those vendors are already active" : "Those vendors are already inactive" });
+      return;
+    }
+    let done = 0;
+    for (const v of targets) {
+      try {
+        await update(v.id, { status: active ? "ACTIVE" : "ARCHIVED" });
+        done += 1;
+      } catch {
+        // counted below
+      }
+    }
+    setSelected(new Set());
+    toast(
+      done === targets.length
+        ? { variant: "success", title: `${done} ${done === 1 ? "vendor" : "vendors"} made ${active ? "active" : "inactive"}` }
+        : { variant: "error", title: `Updated ${done} of ${targets.length} vendors` }
+    );
+  }
+
   function SortIcon({ column }: { column: SortKey }) {
     if (sortKey !== column) return null;
     return sortDir === "asc" ? <ChevronUp className="h-3 w-3" aria-hidden="true" /> : <ChevronDown className="h-3 w-3" aria-hidden="true" />;
@@ -321,8 +370,8 @@ export function VendorsPage() {
           <InputField placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
         <div className="flex items-center gap-1">
-          <IconButton icon={Printer} label="Print" size="sm" />
-          <IconButton icon={Share} label="Export" size="sm" />
+          <IconButton icon={Printer} label="Print" size="sm" disabled={visibleVendors.length === 0} onClick={() => printHtml(listPrintHtml(listData(), activeCompany.name))} />
+          <IconButton icon={Share} label="Export" size="sm" disabled={visibleVendors.length === 0} onClick={() => downloadCsv(listData(), "vendors")} />
           <div className="relative" ref={settingsRef}>
             <IconButton icon={Settings} label="Settings" size="sm" onClick={() => setSettingsOpen((v) => !v)} />
             {settingsOpen ? (
@@ -356,12 +405,36 @@ export function VendorsPage() {
         </div>
       </div>
 
+      {selected.size > 0 ? (
+        <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm text-[var(--color-text-global)]">
+          <span className="font-medium">{selected.size} selected</span>
+          <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(false)}>
+            Make inactive
+          </Button>
+          {listSettings.includeInactive ? (
+            <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(true)}>
+              Make active
+            </Button>
+          ) : null}
+          <button type="button" onClick={() => setSelected(new Set())} className="text-[var(--color-link-action)] hover:underline">
+            Clear
+          </button>
+        </div>
+      ) : null}
+
       <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
         <table className="w-full min-w-[900px] border-collapse text-sm">
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" className="qbo-checkbox" disabled />
+                <input
+                  type="checkbox"
+                  className="qbo-checkbox"
+                  aria-label="Select all vendors on this page"
+                  disabled={pageRows.length === 0}
+                  checked={pageRows.length > 0 && pageRows.every((v) => selected.has(v.id))}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(pageRows.map((v) => v.id)) : new Set())}
+                />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
                 <button type="button" onClick={() => toggleSort("name")} className="flex items-center gap-1 hover:text-[var(--color-text-global)]">
@@ -406,7 +479,7 @@ export function VendorsPage() {
               pageRows.map((vendor) => (
                 <tr key={vendor.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" className="qbo-checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${vendor.name}`} checked={selected.has(vendor.id)} onChange={() => toggleRow(vendor.id)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
                     <button type="button" onClick={() => startEdit(vendor)} className="font-medium text-[var(--color-text-global)] hover:underline">
