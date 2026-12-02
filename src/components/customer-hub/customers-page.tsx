@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
+import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { printHtml } from "@/lib/print/transaction-print";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
@@ -123,6 +125,51 @@ export function CustomersPage() {
       return sortDir === "asc" ? diff : -diff;
     });
   }, [customers, search, listSettings.includeInactive, sortKey, sortDir, openBalanceByCustomer]);
+
+  // -- Row selection, Print, Export and batch actions --
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  useEffect(() => setSelected(new Set()), [search, listSettings.includeInactive]);
+  function toggleRow(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const selectedCustomers = visibleCustomers.filter((c) => selected.has(c.id));
+  const outputCustomers = selectedCustomers.length > 0 ? selectedCustomers : visibleCustomers;
+  function listData(): ListData {
+    const columns = (Object.keys(COLUMN_LABELS) as ColumnId[]).filter((id) => listSettings.columns.includes(id) && id !== "attachments");
+    const value = (id: ColumnId, c: (typeof visibleCustomers)[number]) => (id === "companyName" ? c.companyName : id === "address" ? c.address : id === "phone" ? c.phone : id === "email" ? c.email : "") ?? "";
+    return {
+      title: "Customers",
+      columns: ["Name", ...columns.map((id) => COLUMN_LABELS[id]), "Open balance"],
+      rows: outputCustomers.map((c) => [c.name, ...columns.map((id) => value(id, c)), formatMoney(openBalanceByCustomer.get(c.id) ?? 0)])
+    };
+  }
+  async function setSelectedActive(active: boolean) {
+    const targets = selectedCustomers.filter((c) => (c.status === "ACTIVE") !== active);
+    if (targets.length === 0) {
+      toast({ variant: "info", title: active ? "Those customers are already active" : "Those customers are already inactive" });
+      return;
+    }
+    let done = 0;
+    for (const c of targets) {
+      try {
+        await updateCustomer(c.id, { status: active ? "ACTIVE" : "ARCHIVED" });
+        done += 1;
+      } catch {
+        // counted below
+      }
+    }
+    setSelected(new Set());
+    toast(
+      done === targets.length
+        ? { variant: "success", title: `${done} ${done === 1 ? "customer" : "customers"} made ${active ? "active" : "inactive"}` }
+        : { variant: "error", title: `Updated ${done} of ${targets.length} customers` }
+    );
+  }
 
   function resetForm() {
     setName("");
@@ -274,8 +321,8 @@ export function CustomersPage() {
           <InputField placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
         <div className="flex items-center gap-1">
-          <IconButton icon={Printer} label="Print" size="sm" />
-          <IconButton icon={Share} label="Export" size="sm" />
+          <IconButton icon={Printer} label="Print" size="sm" disabled={visibleCustomers.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
+          <IconButton icon={Share} label="Export" size="sm" disabled={visibleCustomers.length === 0} onClick={() => downloadCsv(listData(), "customers")} />
           <div className="relative" ref={settingsRef}>
             <IconButton icon={Settings} label="Settings" size="sm" onClick={() => setSettingsOpen((v) => !v)} />
             {settingsOpen ? (
@@ -294,12 +341,36 @@ export function CustomersPage() {
         </div>
       </div>
 
+      {selected.size > 0 ? (
+        <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm text-[var(--color-text-global)]">
+          <span className="font-medium">{selected.size} selected</span>
+          <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(false)}>
+            Make inactive
+          </Button>
+          {listSettings.includeInactive ? (
+            <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(true)}>
+              Make active
+            </Button>
+          ) : null}
+          <button type="button" onClick={() => setSelected(new Set())} className="text-[var(--color-link-action)] hover:underline">
+            Clear
+          </button>
+        </div>
+      ) : null}
+
       <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
         <table className="w-full min-w-[800px] border-collapse text-sm">
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" className="qbo-checkbox" disabled />
+                <input
+                  type="checkbox"
+                  className="qbo-checkbox"
+                  aria-label="Select all customers"
+                  disabled={visibleCustomers.length === 0}
+                  checked={visibleCustomers.length > 0 && visibleCustomers.every((c) => selected.has(c.id))}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(visibleCustomers.map((c) => c.id)) : new Set())}
+                />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
                 <button type="button" onClick={() => toggleSort("name")} className="flex items-center gap-1 hover:text-[var(--color-text-global)]">
@@ -337,7 +408,7 @@ export function CustomersPage() {
               visibleCustomers.map((customer) => (
                 <tr key={customer.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" className="qbo-checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${customer.name}`} checked={selected.has(customer.id)} onChange={() => toggleRow(customer.id)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
                     <button type="button" onClick={() => startEdit(customer.id)} className="font-medium text-[var(--color-text-global)] hover:underline">
