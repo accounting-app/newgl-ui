@@ -76,8 +76,18 @@ export function VendorEditDrawer({
   const jump = (id: SectionId) => refs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
   const preview = composeAddress(x);
 
+  // The vendor API keeps the old value when a field is sent empty, so a cleared field would silently come back.
+  const clearedFields = [
+    vendor.companyName && companyName.trim() === "" ? "Company name" : "",
+    vendor.email && email.trim() === "" ? "Email" : "",
+    vendor.phone && phone.trim() === "" ? "Phone number" : "",
+    vendor.address && !composeAddress(x) ? "Address" : "",
+    vendor.taxId && taxId.trim() === "" ? "Business ID" : "",
+    vendor.defaultExpenseAccountId && defaultCategory === "" ? "Default expense category" : ""
+  ].filter(Boolean);
+
   async function save() {
-    if (!name.trim()) return;
+    if (!name.trim() || clearedFields.length > 0) return;
     setSaving(true);
     try {
       await onSave(
@@ -193,9 +203,14 @@ export function VendorEditDrawer({
           </Section>
         </div>
 
+        {clearedFields.length > 0 ? (
+          <p role="alert" className="border-t border-[var(--color-divider-tertiary)] px-6 py-3 text-sm text-[var(--color-negative)]">
+            {clearedFields.join(", ")} can&apos;t be emptied yet, because the saved value would stay. Type a new value instead, or put the old one back.
+          </p>
+        ) : null}
         <div className="flex justify-end gap-3 border-t border-[var(--color-divider-tertiary)] px-6 py-4">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={() => void save()} disabled={saving || name.trim() === ""}>{saving ? "Saving..." : "Save"}</Button>
+          <Button variant="primary" onClick={() => void save()} disabled={saving || name.trim() === "" || clearedFields.length > 0}>{saving ? "Saving..." : "Save"}</Button>
         </div>
       </div>
     </div>
