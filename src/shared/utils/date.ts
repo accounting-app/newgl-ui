@@ -2,8 +2,9 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
+/** Today in the user's own time zone (UTC would give tomorrow's date in the evening). */
 export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localTodayIso();
 }
 
 /** "2026-10-01" -> "10/01/2026", as QuickBooks lists show dates. Anything else is returned unchanged. */

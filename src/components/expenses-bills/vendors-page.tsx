@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MessageSquarePlus, Printer, Search, Settings, Share } from "lucide-react";
@@ -63,7 +64,7 @@ export function VendorsPage() {
   }, [bills]);
   const openBills = useMemo(() => bills.filter((b) => b.status === "OPEN"), [bills]);
   const overdueBills = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localTodayIso();
     return bills.filter((b) => b.status === "OPEN" && b.dueDate < today);
   }, [bills]);
   const overdueTotal = useMemo(() => overdueBills.reduce((sum, b) => sum + b.openBalance, 0), [overdueBills]);

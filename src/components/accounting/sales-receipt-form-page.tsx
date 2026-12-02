@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
 import { DateField } from "@/components/ui/date-field";
 import { nextSalesReceiptNumber } from "@/lib/accounting/next-check-number";
@@ -76,7 +77,7 @@ export function SalesReceiptFormPage() {
   // QBO shows lines as plain text; only the one being edited has input boxes.
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [detailsHidden, setDetailsHidden] = useState(true);
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localTodayIso());
   const [refNo, setRefNo] = useState("");
   const [method, setMethod] = useState("");
   const [depositId, setDepositId] = useState(params.get("rtAccountId") ?? "");

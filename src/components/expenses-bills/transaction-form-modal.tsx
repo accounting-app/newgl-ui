@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useState } from "react";
 import { ChevronDown, GripVertical, History, Plus, Settings, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localTodayIso();
 
 // One shared shell for QBO's five "expense-side" transaction forms (Bill,
 // Expense, Check, Vendor Credit, Credit Card Credit) -- their header

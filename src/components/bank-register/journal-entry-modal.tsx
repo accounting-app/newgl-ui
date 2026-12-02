@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,7 @@ const KNOWN_HEADERS: Record<string, "account" | "debit" | "credit" | "memo" | "d
 };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localTodayIso();
 }
 
 function csvField(value: string): string {

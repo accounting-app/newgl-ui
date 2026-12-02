@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -52,7 +53,7 @@ export function CustomerHubOverviewPage() {
 
   const openEstimates = useMemo(() => estimates.filter((e) => e.status === "OPEN"), [estimates]);
   const overdueInvoices = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localTodayIso();
     return invoices.filter((i) => i.status === "OPEN" && i.dueDate < today);
   }, [invoices]);
   const overdueTotal = useMemo(() => overdueInvoices.reduce((sum, i) => sum + i.openBalance, 0), [overdueInvoices]);

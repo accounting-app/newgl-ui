@@ -1,6 +1,6 @@
 "use client";
 
-import { formatUsDate } from "@/shared/utils/date";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useMemo, useState } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localTodayIso();
 
 type PayOutcome = { billId: string; label: string; error?: string };
 

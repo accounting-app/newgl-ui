@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown } from "lucide-react";
@@ -61,7 +62,7 @@ export function ReceivePaymentFormPage() {
   const [creditSearch, setCreditSearch] = useState("");
   const [customer, setCustomer] = useState("");
   const [charge, setCharge] = useState(false);
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localTodayIso());
   const [refNo, setRefNo] = useState("");
   const [method, setMethod] = useState("");
   const [depositId, setDepositId] = useState(params.get("rtAccountId") ?? "");

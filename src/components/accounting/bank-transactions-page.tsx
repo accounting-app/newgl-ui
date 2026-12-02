@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CreditCard, Landmark, Paperclip, MessageSquare, Pencil, Plus, Printer, RefreshCw, Search, Settings, Share, X } from "lucide-react";
@@ -365,7 +366,7 @@ export function BankTransactionsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const [showAddForm, setShowAddForm] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const [date, setDate] = useState(today);
   const [description, setDescription] = useState("");
   const [payeeName, setPayeeName] = useState("");

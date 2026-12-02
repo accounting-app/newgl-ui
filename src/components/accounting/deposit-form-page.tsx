@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
 import { DateField } from "@/components/ui/date-field";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -69,7 +70,7 @@ export function DepositFormPage() {
   const txnId = params.get("txnId");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [depositId, setDepositId] = useState(params.get("rtAccountId") ?? "");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localTodayIso());
   const [lines, setLines] = useState<Line[]>(startingLines);
   const [open, setOpen] = useState(true);
   // QBO shows lines as plain text; only the one being edited has input boxes.

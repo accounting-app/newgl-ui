@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { nextCheckNumber } from "@/lib/accounting/next-check-number";
 import { formDetails } from "@/lib/hooks/use-saved-transaction";
 import { DateField } from "@/components/ui/date-field";
@@ -79,7 +80,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [payee, setPayee] = useState("");
   const [paymentAccountId, setPaymentAccountId] = useState(params.get("rtAccountId") ?? "");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localTodayIso());
   const [method, setMethod] = useState("");
   const [checkNo, setCheckNo] = useState("1");
   const [printLater, setPrintLater] = useState(false);

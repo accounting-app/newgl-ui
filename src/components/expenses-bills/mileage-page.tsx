@@ -1,7 +1,7 @@
 "use client";
 
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { formatUsDate } from "@/shared/utils/date";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { BarChart3, Car, ChevronDown, Gauge, QrCode, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -99,7 +99,7 @@ function MileageOnboarding({ onAddTripManually, onSkip }: { onAddTripManually: (
 const ADD_TRIP_MENU_ITEMS = ["Manage vehicles", "Import trips", "Download my trips", "Download company trips", "Manage favorite locations", "Manage mileage rules"];
 
 function AddTripDrawer({ onSave, onClose }: { onSave: (input: CreateMileageEntryInput, roundTrip: boolean) => void; onClose: () => void }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const [tripDate, setTripDate] = useState(today);
   const [distance, setDistance] = useState("");
   const [startAddress, setStartAddress] = useState("");

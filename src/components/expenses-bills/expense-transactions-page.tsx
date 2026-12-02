@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { printHtml } from "@/lib/print/transaction-print";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
-import { formatUsDate } from "@/shared/utils/date";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Printer, Settings, SlidersHorizontal, Share } from "lucide-react";
 import { QBO_OUTLINE_SPLIT_MAIN_BUTTON, QBO_OUTLINE_SPLIT_TOGGLE_BUTTON, QBO_SPLIT_MAIN_BUTTON, QBO_SPLIT_TOGGLE_BUTTON } from "@/components/ui/qbo-button-styles";
@@ -163,7 +163,7 @@ export function ExpenseTransactionsPage() {
 
   const rangeStart = useMemo(() => {
     const now = new Date();
-    if (dateRange === "12m") return new Date(now.getFullYear(), now.getMonth() - 12, now.getDate()).toISOString().slice(0, 10);
+    if (dateRange === "12m") return localTodayIso(new Date(now.getFullYear(), now.getMonth() - 12, now.getDate()));
     if (dateRange === "ytd") return `${now.getFullYear()}-01-01`;
     return "0000-01-01";
   }, [dateRange]);

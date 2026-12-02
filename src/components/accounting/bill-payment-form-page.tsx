@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -56,7 +57,7 @@ export function BillPaymentFormPage() {
   const [payee, setPayee] = useState("");
   const [accountId, setAccountId] = useState(params.get("rtAccountId") ?? "");
   const [mailing, setMailing] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localTodayIso());
   const [refNo, setRefNo] = useState("");
   const [printLater, setPrintLater] = useState(false);
   const [amountFocused, setAmountFocused] = useState(false);

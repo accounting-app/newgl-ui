@@ -316,7 +316,7 @@ function PayInvoiceDialog({
     [accounts]
   );
   const [depositAccountId, setDepositAccountId] = useState(depositAccountOptions[0]?.value ?? "");
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(() => localTodayIso());
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -67,7 +68,7 @@ export function JournalFormPage() {
 
   const txnId = params.get("txnId");
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localTodayIso());
   const [number, setNumber] = useState("1");
   const [lines, setLines] = useState<Line[]>(startingLines);
   const [memo, setMemo] = useState("");
@@ -304,7 +305,7 @@ export function JournalFormPage() {
   }
 
   const firstOfNextMonth = () => {
-    const base = new Date(`${date || new Date().toISOString().slice(0, 10)}T00:00:00`);
+    const base = new Date(`${date || localTodayIso()}T00:00:00`);
     return new Date(base.getFullYear(), base.getMonth() + 1, 1).toLocaleDateString("en-CA");
   };
 

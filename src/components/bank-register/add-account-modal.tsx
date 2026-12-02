@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useState } from "react";
 import { Info, Lock, Unlock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,7 @@ const ACCOUNT_TYPES_WITHOUT_OPENING_BALANCE = new Set<AccountTypeKey>([
 ]);
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localTodayIso();
 }
 
 function formatUsDate(iso: string): string {

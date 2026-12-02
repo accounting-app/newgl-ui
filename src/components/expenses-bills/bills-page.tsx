@@ -107,7 +107,7 @@ export function BillsPage() {
   }, [filterOpen]);
 
   // -- Edit form (real, existing capability) --
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const [showEditForm, setShowEditForm] = useState(false);
   const [vendorId, setVendorId] = useState("");
   const [billNumber, setBillNumber] = useState("");
@@ -719,7 +719,7 @@ function PayBillDialog({
     [accounts]
   );
   const [paymentAccountId, setPaymentAccountId] = useState(bankAccountOptions[0]?.value ?? "");
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(() => localTodayIso());
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
