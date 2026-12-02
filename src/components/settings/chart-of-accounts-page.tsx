@@ -7,6 +7,7 @@ import { ReconciliationDashboardPanel } from "@/components/accounting/reconcilia
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { QBO_OUTLINE_BUTTON, QBO_SPLIT_MAIN_BUTTON, QBO_SPLIT_TOGGLE_BUTTON } from "@/components/ui/qbo-button-styles";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
@@ -85,8 +86,7 @@ const DEFAULT_FILTERS: Record<string, FilterRule> = {
   payrollExpenses: { label: "Payroll Expenses", matches: (account) => account.category === "EXPENSE" && /payroll/i.test(account.subtype ?? "") }
 };
 
-const OUTLINE_BUTTON =
-  "inline-flex h-[37px] items-center gap-2 rounded-md border border-[var(--color-qbo-green-border)] bg-[var(--color-container-background-primary)] px-4 text-base font-medium text-[var(--color-qbo-green-text)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+const OUTLINE_BUTTON = QBO_OUTLINE_BUTTON;
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", {
@@ -404,20 +404,20 @@ export function ChartOfAccountsPage() {
       <PageHeader
         section="Accounting"
         title="Chart of accounts"
-        className="min-h-[35px] [&>nav]:pl-[21px] [&>nav>span:first-child]:text-[#252728] [&>nav>span:last-child]:text-[#555756]"
+        className="min-h-[35px] [&>nav]:pl-[21px]"
         topRight={
-          <div className="flex items-center text-sm text-[#585a5c]">
+          <div className="flex items-center text-sm text-[var(--color-text-primary)]">
             <button type="button" onClick={jumpToLast} className="mr-3 inline-flex h-[35px] items-center rounded-full bg-[var(--color-action-standard)] px-[21px] text-[15px] font-bold text-white hover:opacity-90">
               Jump to Last
             </button>
             <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="mr-[17px] flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
-              <MessageSquarePlus className="h-4 w-4 text-[#4d5252]" aria-hidden="true" />
+              <MessageSquarePlus className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
               Feedback
             </button>
-            <button type="button" aria-label="Open in a new window" title="Open in a new window" onClick={() => window.open(window.location.href, "_blank")} className="mr-[15px] text-[#505252] hover:text-[var(--color-text-global)]">
+            <button type="button" aria-label="Open in a new window" title="Open in a new window" onClick={() => window.open(window.location.href, "_blank")} className="mr-[15px] text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
               <SquareArrowOutUpRight className="h-4 w-4" aria-hidden="true" />
             </button>
-            <button type="button" aria-label="Toggle full screen" title="Full screen" onClick={toggleFullscreen} className="text-[#515353] hover:text-[var(--color-text-global)]">
+            <button type="button" aria-label="Toggle full screen" title="Full screen" onClick={toggleFullscreen} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
               <Maximize className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -435,7 +435,7 @@ export function ChartOfAccountsPage() {
               Run report
             </button>
             <div className="relative inline-flex" ref={newAccountMenuRef}>
-              <button type="button" onClick={startAdd} className="h-[37px] rounded-l-md bg-[var(--color-qbo-green)] px-4 text-base font-medium text-white hover:bg-[var(--color-qbo-green-hover)]">
+              <button type="button" onClick={startAdd} className={QBO_SPLIT_MAIN_BUTTON}>
                 New account
               </button>
               <button
@@ -443,7 +443,7 @@ export function ChartOfAccountsPage() {
                 aria-label="More new-account options"
                 aria-expanded={newAccountMenuOpen}
                 onClick={() => setNewAccountMenuOpen((v) => !v)}
-                className="flex h-[37px] w-[38px] items-center justify-center rounded-r-md border-l border-white/40 bg-[var(--color-qbo-green)] text-white hover:bg-[var(--color-qbo-green-hover)]"
+                className={QBO_SPLIT_TOGGLE_BUTTON}
               >
                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </button>
