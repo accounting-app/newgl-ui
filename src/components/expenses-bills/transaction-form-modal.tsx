@@ -76,6 +76,7 @@ export function TransactionFormModal({
   accounts,
   vendors,
   nextCheckNumber,
+  initialPayeeId = "",
   onSaveBill,
   onClose
 }: {
@@ -83,6 +84,8 @@ export function TransactionFormModal({
   accounts: Account[];
   vendors: Vendor[];
   nextCheckNumber: number;
+  /** Pre-selects the vendor, e.g. when opened from a vendor row. */
+  initialPayeeId?: string;
   /** Only meaningful for type "BILL" -- Bills already has real local
    * persistence (unlike Expense/Check/Vendor Credit/Credit Card Credit,
    * which need a real ledger transaction posted, deferred for now), so
@@ -92,7 +95,7 @@ export function TransactionFormModal({
   onClose: () => void;
 }) {
   const { toast } = useToast();
-  const [payeeId, setPayeeId] = useState("");
+  const [payeeId, setPayeeId] = useState(initialPayeeId);
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
   const [billDate, setBillDate] = useState(today());
