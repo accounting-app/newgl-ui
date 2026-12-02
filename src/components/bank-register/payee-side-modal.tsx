@@ -12,13 +12,9 @@ import {
   PAYEE_MODAL_INITIAL_VENDOR_FORM
 } from "@/constants/ui";
 
-export type PayeeKind = "CUSTOMER" | "VENDOR" | "EMPLOYEE";
+import { contactDetails, type PayeeKind, type PayeeOption } from "@/lib/payees/payee-records";
 
-export type PayeeOption = {
-  id: string;
-  name: string;
-  kind: PayeeKind;
-};
+export type { PayeeKind, PayeeOption };
 
 type PayeeSideModalProps = {
   open: boolean;
@@ -218,10 +214,7 @@ export function PayeeSideModal({ open, prefill, onClose, onSave }: PayeeSideModa
             </CollapsibleCard>
 
             <CollapsibleCard title="Bill pay ACH info" icon="🏦">
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Bank account number" value={vendor.achBankAccount} onChange={(value) => setVendor((prev) => ({ ...prev, achBankAccount: value }))} />
-                <Field label="Routing number" value={vendor.achRouting} onChange={(value) => setVendor((prev) => ({ ...prev, achRouting: value }))} />
-              </div>
+              <p className={PAYEE_MODAL_INFO_BOX_CLASS}>Bill Pay isn&apos;t connected yet, so bank account and routing numbers can&apos;t be saved here.</p>
             </CollapsibleCard>
 
             <CollapsibleCard title="Additional info" icon="⚙️">
@@ -468,10 +461,17 @@ export function PayeeSideModal({ open, prefill, onClose, onSave }: PayeeSideModa
                 setError("Display name is required.");
                 return;
               }
+              const details =
+                kind === "VENDOR"
+                  ? contactDetails(vendor, vendor.salesTaxId)
+                  : kind === "CUSTOMER"
+                    ? contactDetails(customer)
+                    : { email: employee.email.trim() || undefined, hireDate: employee.hireDate || undefined };
               onSave({
                 id: crypto.randomUUID(),
                 name: resolvedName,
-                kind
+                kind,
+                details
               });
               resetForms();
               onClose();
