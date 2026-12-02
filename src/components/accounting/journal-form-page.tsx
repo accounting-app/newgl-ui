@@ -382,7 +382,46 @@ export function JournalFormPage() {
     window.open("/journal?rt=close&copy=1", "_blank");
   }
 
-  const sortIcon = <button type="button" disabled aria-label="Sort lines" title="Sorting lines isn't available yet" className="flex h-9 items-center px-2 text-[var(--color-negative)] disabled:opacity-60"><span aria-hidden="true" className="text-lg leading-none">↑↓</span></button>;
+  // Sort lines: a one-time re-order of what is on screen (empty lines go last).
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sortOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (sortRef.current && !sortRef.current.contains(event.target as Node)) setSortOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [sortOpen]);
+  function sortLines(by: "account" | "debit" | "credit" | "description") {
+    const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
+    const empty = (l: Line) => !l.accountId && !l.debit && !l.credit && !l.description && !l.name;
+    setLines((current) => {
+      const sorted = [...current].sort((x, y) => {
+        if (empty(x) !== empty(y)) return empty(x) ? 1 : -1;
+        if (by === "account") return accountName(x.accountId).localeCompare(accountName(y.accountId));
+        if (by === "debit") return cents(y.debit) - cents(x.debit);
+        if (by === "credit") return cents(y.credit) - cents(x.credit);
+        return x.description.localeCompare(y.description);
+      });
+      return sorted;
+    });
+    setSortOpen(false);
+  }
+  const sortIcon = (
+    <div className="relative" ref={sortRef}>
+      <button type="button" aria-label="Sort lines" aria-expanded={sortOpen} title="Sort lines" onClick={() => setSortOpen((v) => !v)} className="flex h-9 items-center px-2 text-[var(--color-negative)]"><span aria-hidden="true" className="text-lg leading-none">↑↓</span></button>
+      {sortOpen ? (
+        <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
+          {([["account", "Account (A to Z)"], ["debit", "Debit (largest first)"], ["credit", "Credit (largest first)"], ["description", "Description (A to Z)"]] as const).map(([key, label]) => (
+            <button key={key} type="button" onClick={() => sortLines(key)} className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]">
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
   const toolbar = (
     <>
       <button type="button" onClick={exportCsv} className={RT_TOOLBAR_LINK}>Export CSV</button>
