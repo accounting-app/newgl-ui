@@ -1,5 +1,6 @@
 "use client";
 
+import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -286,6 +287,8 @@ export function CustomersPage() {
       <div className="mb-4 flex justify-end">
         <IconButton icon={summaryOpen ? ChevronUp : ChevronDown} label={summaryOpen ? "Collapse summary" : "Expand summary"} size="sm" onClick={() => setSummaryOpen((v) => !v)} />
       </div>
+
+      <UnlistedPayeesBanner />
 
       {showForm ? (
         <Card title={editingId ? "Edit customer" : "Add a customer"} className="mb-4">

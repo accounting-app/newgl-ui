@@ -1,5 +1,6 @@
 "use client";
 
+import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useMemo, useState, type FormEvent } from "react";
 import { Users } from "lucide-react";
@@ -95,13 +96,17 @@ export function EmployeesPage() {
 
   if (activeEmployees.length === 0 && !showForm) {
     return (
-      <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-container-background-accent)] text-[var(--color-icon-secondary)]">
-          <Users className="h-8 w-8" aria-hidden="true" />
-        </span>
-        <p className="text-lg font-semibold text-[var(--color-text-global)]">Tell us about your team</p>
-        <Button variant="primary" onClick={() => setShowForm(true)}>Add an employee</Button>
-      </div>
+      <>
+        <PageBreadcrumb section="Payroll" title="Employees" />
+        <UnlistedPayeesBanner />
+        <div className="flex flex-col items-center gap-4 py-16 text-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-container-background-accent)] text-[var(--color-icon-secondary)]">
+            <Users className="h-8 w-8" aria-hidden="true" />
+          </span>
+          <p className="text-lg font-semibold text-[var(--color-text-global)]">Tell us about your team</p>
+          <Button variant="primary" onClick={() => setShowForm(true)}>Add an employee</Button>
+        </div>
+      </>
     );
   }
 
@@ -112,6 +117,8 @@ export function EmployeesPage() {
         <h1 className={PAGE_TITLE_CLASS}>Employees</h1>
         <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "Cancel" : "Add an employee"}</Button>
       </div>
+
+      <UnlistedPayeesBanner />
 
       {showForm ? (
         <Card title={editingId ? "Edit employee" : "Add an employee"} className="mb-4">

@@ -42,5 +42,6 @@ export function useSavePayee() {
     [customers, vendors, employees]
   );
 
-  return { savePayee };
+  const hydrated = customers.hydrated && vendors.hydrated && employees.hydrated;
+  return { savePayee, hydrated, customers: customers.items, vendors: vendors.items, employees: employees.items };
 }
