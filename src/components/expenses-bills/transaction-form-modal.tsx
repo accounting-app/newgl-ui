@@ -1,5 +1,7 @@
 "use client";
 
+import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
+import { localTodayIso } from "@/shared/utils/date";
 import { useState } from "react";
 import { ChevronDown, GripVertical, History, Plus, Settings, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,7 +45,7 @@ function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localTodayIso();
 
 // One shared shell for QBO's five "expense-side" transaction forms (Bill,
 // Expense, Check, Vendor Credit, Credit Card Credit) -- their header
@@ -95,6 +97,7 @@ export function TransactionFormModal({
   const [mailingAddress, setMailingAddress] = useState("");
   const [billDate, setBillDate] = useState(today());
   const [dueDate, setDueDate] = useState(today());
+  const [terms, setTerms] = useState("");
   const [billNo, setBillNo] = useState("");
   const [paymentDate, setPaymentDate] = useState(today());
   const [refNo, setRefNo] = useState("");
@@ -227,13 +230,41 @@ export function TransactionFormModal({
                       <Textarea label="Mailing address" value={mailingAddress} onChange={(e) => setMailingAddress(e.target.value)} rows={3} />
                     </div>
                     <div className="w-40">
-                      <Select label="Terms" value="" onChange={() => {}} options={[]} placeholder="" allowCustomValue={false} />
+                      <Select
+                        label="Terms"
+                        value={terms}
+                        onChange={(value) => {
+                          setTerms(value);
+                          const due = dueDateForTerms(billDate, value);
+                          if (due) setDueDate(due);
+                        }}
+                        options={BILL_TERMS.map((t) => ({ value: t.value, label: t.label }))}
+                        placeholder=""
+                        allowCustomValue={false}
+                      />
                     </div>
                     <div className="w-40">
-                      <InputField label="Bill date" type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
+                      <InputField
+                        label="Bill date"
+                        type="date"
+                        value={billDate}
+                        onChange={(e) => {
+                          setBillDate(e.target.value);
+                          const due = dueDateForTerms(e.target.value, terms);
+                          if (due) setDueDate(due);
+                        }}
+                      />
                     </div>
                     <div className="w-40">
-                      <InputField label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                      <InputField
+                        label="Due date"
+                        type="date"
+                        value={dueDate}
+                        onChange={(e) => {
+                          setDueDate(e.target.value);
+                          setTerms("");
+                        }}
+                      />
                     </div>
                     <div className="w-36">
                       <InputField label="Bill no." value={billNo} onChange={(e) => setBillNo(e.target.value)} />

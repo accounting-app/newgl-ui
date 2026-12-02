@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import Link from "next/link";
 import { Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -23,7 +24,8 @@ export function ContractorsPage() {
 
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold text-[var(--color-text-global)]">Contractors</h1>
+      <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Contractors" />
+      <h1 className={`mb-[22px] ${PAGE_TITLE_CLASS}`}>Contractors</h1>
       <Card>
         {!hydrated ? (
           <p className="text-sm text-[var(--color-text-primary)]">Loading…</p>

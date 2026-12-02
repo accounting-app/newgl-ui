@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
+import { addDaysIso } from "@/lib/accounting/bill-terms";
+import { localTodayIso } from "@/shared/utils/date";
 
 // Pieces shared by QBO's Receive Payment and Bill Payment screens.
 
@@ -13,21 +16,128 @@ export const TD = "border-l border-[var(--color-divider-tertiary)] px-3 py-3";
 export const CHECKBOX = "h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)] disabled:cursor-not-allowed";
 export const PAYMENT_BOX = "ml-auto block h-9 w-full max-w-[160px] rounded border border-[var(--color-input-border-primary)] bg-transparent px-2 text-right leading-9";
 
-/** QBO's search box and "Filter" row above each of the two lists. */
-export function ListTools({ placeholder, value, onChange, children }: { placeholder: string; value: string; onChange: (value: string) => void; children?: React.ReactNode }) {
+export type DocFilter = "all" | "overdue" | "next30";
+export type DocSort = "due" | "original" | "open" | "label";
+const DOC_FILTER_LABELS: Record<DocFilter, string> = { all: "All", overdue: "Overdue", next30: "Due in the next 30 days" };
+const DOC_SORT_LABELS: Record<DocSort, string> = {
+  due: "Due date (oldest first)",
+  original: "Original amount (largest first)",
+  open: "Open balance (largest first)",
+  label: "Description (A to Z)"
+};
+
+/** Applies the list filter and sort chosen in ListTools to open invoices or bills. */
+export function filterAndSortDocs<T>(
+  rows: T[],
+  filter: DocFilter,
+  sort: DocSort,
+  get: (row: T) => { dueDate: string; original: number; open: number; label: string }
+): T[] {
+  const today = localTodayIso();
+  const limit = addDaysIso(today, 30);
+  return rows
+    .filter((row) => {
+      const due = get(row).dueDate;
+      if (filter === "overdue") return due < today;
+      if (filter === "next30") return due >= today && due <= limit;
+      return true;
+    })
+    .sort((x, y) => {
+      const a = get(x);
+      const b = get(y);
+      if (sort === "original") return b.original - a.original;
+      if (sort === "open") return b.open - a.open;
+      if (sort === "label") return a.label.localeCompare(b.label);
+      return a.dueDate.localeCompare(b.dueDate);
+    });
+}
+
+/** QBO's search box and "Filter" row above each of the two lists. Pass `view` to turn on the filter and the list settings. */
+export function ListTools({
+  placeholder,
+  value,
+  onChange,
+  view,
+  children
+}: {
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  view?: { filter: DocFilter; onFilter: (filter: DocFilter) => void; sort: DocSort; onSort: (sort: DocSort) => void };
+  children?: React.ReactNode;
+}) {
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filterOpen && !settingsOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (filterRef.current && !filterRef.current.contains(event.target as Node)) setFilterOpen(false);
+      if (settingsRef.current && !settingsRef.current.contains(event.target as Node)) setSettingsOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [filterOpen, settingsOpen]);
+
+  const radio = (name: string, label: string, checked: boolean, onSelect: () => void) => (
+    <label key={label} className="flex cursor-pointer items-center gap-2 py-1 text-sm text-[var(--color-text-global)]">
+      <input type="radio" name={name} checked={checked} onChange={onSelect} />
+      {label}
+    </label>
+  );
+
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <div className="w-[200px]">
         <InputField value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={placeholder} />
       </div>
-      <Button variant="secondary" className="!rounded-md" disabled title="Filters aren't available yet">
-        Filter <ChevronRight className="h-4 w-4" aria-hidden="true" />
-      </Button>
-      <span className="px-2 text-sm">All</span>
+      {view ? (
+        <div className="relative" ref={filterRef}>
+          <Button variant="secondary" className="!rounded-md" aria-expanded={filterOpen} onClick={() => setFilterOpen((v) => !v)}>
+            Filter <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          {filterOpen ? (
+            <div className="absolute left-0 top-full z-20 mt-2 w-60 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+              <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">Due date</p>
+              {(Object.keys(DOC_FILTER_LABELS) as DocFilter[]).map((key) =>
+                radio(`doc-filter-${placeholder}`, DOC_FILTER_LABELS[key], view.filter === key, () => {
+                  view.onFilter(key);
+                  setFilterOpen(false);
+                })
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <Button variant="secondary" className="!rounded-md" disabled title="Filters aren't available yet">
+          Filter <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      )}
+      <span className="px-2 text-sm">{view ? DOC_FILTER_LABELS[view.filter] : "All"}</span>
       {children}
-      <button type="button" disabled aria-label="List settings" title="List settings aren't available yet" className="ml-auto cursor-not-allowed p-2 opacity-60">
-        <Settings className="h-5 w-5" aria-hidden="true" />
-      </button>
+      {view ? (
+        <div className="relative ml-auto" ref={settingsRef}>
+          <button type="button" aria-label="List settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)} className="p-2 hover:bg-[var(--color-action-passive-subtle-hover)]">
+            <Settings className="h-5 w-5" aria-hidden="true" />
+          </button>
+          {settingsOpen ? (
+            <div className="absolute right-0 top-full z-20 mt-2 w-64 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 text-left shadow-lg">
+              <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">Sort by</p>
+              {(Object.keys(DOC_SORT_LABELS) as DocSort[]).map((key) =>
+                radio(`doc-sort-${placeholder}`, DOC_SORT_LABELS[key], view.sort === key, () => {
+                  view.onSort(key);
+                  setSettingsOpen(false);
+                })
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <button type="button" disabled aria-label="List settings" title="List settings aren't available yet" className="ml-auto cursor-not-allowed p-2 opacity-60">
+          <Settings className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

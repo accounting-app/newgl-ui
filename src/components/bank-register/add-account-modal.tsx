@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useState } from "react";
 import { Info, Lock, Unlock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,7 +56,7 @@ const ACCOUNT_TYPES_WITHOUT_OPENING_BALANCE = new Set<AccountTypeKey>([
 ]);
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localTodayIso();
 }
 
 function formatUsDate(iso: string): string {
@@ -139,6 +140,7 @@ export function AddAccountModal({
   const [subtype, setSubtype] = useState("");
   const [isSubaccount, setIsSubaccount] = useState(false);
   const [parentId, setParentId] = useState("");
+  const [showOpeningInfo, setShowOpeningInfo] = useState(false);
   const [openingBalance, setOpeningBalance] = useState("");
   const [asOf, setAsOf] = useState(todayIso());
   const [description, setDescription] = useState("");
@@ -397,9 +399,14 @@ export function AddAccountModal({
                     </Tooltip>
                   </div>
                   <NumberField currency placeholder="0.00" value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} />
-                  <button type="button" className="mt-1 text-xs text-[var(--color-link-action)] hover:underline">
+                  <button type="button" aria-expanded={showOpeningInfo} onClick={() => setShowOpeningInfo((v) => !v)} className="mt-1 text-xs text-[var(--color-link-action)] hover:underline">
                     More info on opening balances
                   </button>
+                  {showOpeningInfo ? (
+                    <p className="mt-1 text-xs text-[var(--color-icon-secondary)]">
+                      The opening balance is what the account held on the &quot;As of&quot; date. For a bank or credit card account, use the balance on your statement for that date. We start tracking from that date, so you don&apos;t need to enter older transactions.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex-1">
                   <InputField label="As of" type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} />

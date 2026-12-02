@@ -18,12 +18,12 @@ export type CreateAction = {
 };
 
 export const CREATE_ACTIONS: CreateAction[] = [
-  { id: "upload-multiple-bills", label: "Upload multiple bills", href: "/all-apps/expenses-bills/bills", group: "top" },
-  { id: "create-bill", label: "Create bill", href: "/all-apps/expenses-bills/bills", group: "top" },
+  { id: "upload-multiple-bills", label: "Upload multiple bills", href: "/all-apps/expenses-bills/bills?new=1", group: "top" },
+  { id: "create-bill", label: "Create bill", href: "/all-apps/expenses-bills/bills?new=1", group: "top" },
   { id: "schedule-online-payment", label: "Schedule online payment", disabledReason: "No online bill-pay integration yet", group: "top" },
-  { id: "pay-bills", label: "Pay bills", href: "/all-apps/expenses-bills/bills", group: "top" },
-  { id: "record-expense", label: "Record expense", href: "/all-apps/expenses-bills/expense-transactions", group: "top" },
-  { id: "add-vendor", label: "Add vendor", href: "/all-apps/expenses-bills/vendors", group: "vendors" },
+  { id: "pay-bills", label: "Pay bills", href: "/all-apps/expenses-bills/bills?pay=1", group: "top" },
+  { id: "record-expense", label: "Record expense", href: "/expense", group: "top" },
+  { id: "add-vendor", label: "Add vendor", href: "/all-apps/expenses-bills/vendors?new=1", group: "vendors" },
   { id: "print-checks", label: "Print checks", disabledReason: "Not available yet", group: "vendors" },
   { id: "create-vendor-credit", label: "Create vendor credit", disabledReason: "Not available yet", group: "vendors" }
 ];

@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { dueStatus } from "@/lib/accounting/due-status";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -147,8 +148,9 @@ export function InvoicesPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Invoices</h1>
+      <PageBreadcrumb section="Sales &amp; Get Paid" title="Invoices" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Invoices</h1>
         <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
       </div>
 
@@ -314,7 +316,7 @@ function PayInvoiceDialog({
     [accounts]
   );
   const [depositAccountId, setDepositAccountId] = useState(depositAccountOptions[0]?.value ?? "");
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(() => localTodayIso());
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

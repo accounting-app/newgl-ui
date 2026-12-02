@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { ledgerEventBus } from "@/shared/event-bus";
@@ -221,7 +222,7 @@ export function useBankRegister() {
       setDraftTransaction({
         transactionTypeId,
         transactionTypeLabel: selectedTypeLabel,
-        date: new Date().toISOString().slice(0, 10),
+        date: localTodayIso(),
         // A check gets the account's next check number; either way the field stays editable.
         refNo:
           transactionTypeId === "CHECK" || transactionTypeId === "BILL_PAYMENT"

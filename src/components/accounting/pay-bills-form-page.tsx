@@ -6,7 +6,10 @@ import { ChevronDown, ListFilter, MessageSquareText, SlidersHorizontal, X } from
 import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
+import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { listBills, payBill } from "@/lib/services/bills-service";
@@ -23,6 +26,16 @@ const cents = (value: number) => Math.round(value * 100);
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const display = (isoDate: string) => new Date(`${isoDate}T00:00:00`).toLocaleDateString("en-US");
+
+// Columns the Customize list can hide (Payee, Due date, Open balance, Payment and Action always show).
+type OptionalColumn = "ref" | "status" | "approval" | "credit" | "total";
+const OPTIONAL_COLUMN_LABELS: Record<OptionalColumn, string> = {
+  ref: "Ref no.",
+  status: "Status",
+  approval: "Bill approval",
+  credit: "Credit applied",
+  total: "Total amount"
+};
 
 const DUE_RANGES = [
   { value: "12m", label: "Last 12 months" },
@@ -61,6 +74,22 @@ export function PayBillsFormPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const { activeCompany } = useCompany();
+  const [hiddenColumns, setHiddenColumns] = usePersistedJSON<OptionalColumn[]>(
+    activeCompany ? companyScopedKey(activeCompany.name, "pay-bills-hidden-columns") : "newgl:phase1:pending:pay-bills-hidden-columns",
+    []
+  );
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const customizeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!customizeOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (customizeRef.current && !customizeRef.current.contains(event.target as Node)) setCustomizeOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [customizeOpen]);
+  const show = (id: OptionalColumn) => !hiddenColumns.includes(id);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const reload = () => {
@@ -207,7 +236,24 @@ export function PayBillsFormPage() {
               ) : null}
             </div>
           </div>
-          <button type="button" disabled title="Customizing columns isn't available yet" className="flex cursor-not-allowed items-center gap-2 text-lg opacity-60"><SlidersHorizontal className="h-5 w-5" aria-hidden="true" />Customize</button>
+          <div className="relative" ref={customizeRef}>
+            <button type="button" onClick={() => setCustomizeOpen((v) => !v)} aria-expanded={customizeOpen} className="flex items-center gap-2 text-lg text-[var(--color-text-global)] hover:underline"><SlidersHorizontal className="h-5 w-5" aria-hidden="true" />Customize</button>
+            {customizeOpen ? (
+              <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 text-left shadow-lg">
+                <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
+                <div className="flex flex-col gap-2">
+                  {(Object.keys(OPTIONAL_COLUMN_LABELS) as OptionalColumn[]).map((id) => (
+                    <Checkbox
+                      key={id}
+                      label={OPTIONAL_COLUMN_LABELS[id]}
+                      checked={show(id)}
+                      onChange={(e) => setHiddenColumns((current) => (e.target.checked ? current.filter((c) => c !== id) : [...current, id]))}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
         {range !== "all" ? (
           <p className="mt-4 inline-flex items-center gap-3 rounded-full bg-[var(--color-container-background-secondary)] px-4 py-2 text-sm text-[var(--color-text-global)]">
@@ -222,42 +268,42 @@ export function PayBillsFormPage() {
             <tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left">
               <th className="w-12 px-3 py-4"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((b) => b.id)))} aria-label="Select all bills" className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></th>
               <th className={TH}>Payee</th>
-              <th className={`${TH} w-[9%]`}>Ref no.</th>
+              {show("ref") ? <th className={`${TH} w-[9%]`}>Ref no.</th> : null}
               <th className={`${TH} w-[11%]`}>Due date ↑</th>
-              <th className={`${TH} w-[15%]`}>Status</th>
-              <th className={`${TH} w-[10%] text-right`}>Bill approval</th>
+              {show("status") ? <th className={`${TH} w-[15%]`}>Status</th> : null}
+              {show("approval") ? <th className={`${TH} w-[10%] text-right`}>Bill approval</th> : null}
               <th className={`${TH} w-[11%] text-right`}>Open balance</th>
-              <th className={`${TH} w-[10%] text-right`}>Credit applied</th>
+              {show("credit") ? <th className={`${TH} w-[10%] text-right`}>Credit applied</th> : null}
               <th className={`${TH} w-[9%] text-right`}>Payment</th>
-              <th className={`${TH} w-[10%] text-right`}>Total amount</th>
+              {show("total") ? <th className={`${TH} w-[10%] text-right`}>Total amount</th> : null}
               <th className={`${TH} w-[7%] text-right`}>Action</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={11} className="py-14 text-center"><p className="text-2xl font-semibold text-[var(--color-text-global)]">No results found</p><p className="mt-1">Remove some filters or try a different search</p></td></tr>
+              <tr><td colSpan={11 - hiddenColumns.length} className="py-14 text-center"><p className="text-2xl font-semibold text-[var(--color-text-global)]">No results found</p><p className="mt-1">Remove some filters or try a different search</p></td></tr>
             ) : rows.map((b) => (
               <tr key={b.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                 <td className="px-3 py-3"><input type="checkbox" checked={picked.has(b.id)} onChange={() => toggle(b.id)} aria-label={`Pay ${vendorName(b.vendorId)} bill ${b.billNumber ?? ""}`} className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></td>
                 <td className="truncate px-3 py-3">{vendorName(b.vendorId)}</td>
-                <td className="truncate px-3 py-3">{b.billNumber ?? ""}</td>
+                {show("ref") ? <td className="truncate px-3 py-3">{b.billNumber ?? ""}</td> : null}
                 <td className="px-3 py-3">{display(b.dueDate)}</td>
-                <td className={`px-3 py-3 ${b.dueDate < today ? "text-[var(--color-negative)]" : ""}`}>{status(b)}</td>
-                <td className="px-3 py-3 text-right">—</td>
+                {show("status") ? <td className={`px-3 py-3 ${b.dueDate < today ? "text-[var(--color-negative)]" : ""}`}>{status(b)}</td> : null}
+                {show("approval") ? <td className="px-3 py-3 text-right">—</td> : null}
                 <td className="px-3 py-3 text-right">{money(b.openBalance)}</td>
-                <td className="px-3 py-3 text-right">{money(0)}</td>
+                {show("credit") ? <td className="px-3 py-3 text-right">{money(0)}</td> : null}
                 <td className="px-3 py-3 text-right">{picked.has(b.id) ? money(b.openBalance) : ""}</td>
-                <td className="px-3 py-3 text-right">{money(b.openBalance)}</td>
+                {show("total") ? <td className="px-3 py-3 text-right">{money(b.openBalance)}</td> : null}
                 <td className="px-3 py-3 text-right"><button type="button" onClick={() => toggle(b.id)} className="text-[var(--color-link-action)] hover:underline">{picked.has(b.id) ? "Unselect" : "Select"}</button></td>
               </tr>
             ))}
             <tr className="border-y-2 border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-secondary)] font-semibold text-[var(--color-text-global)]">
               <td />
-              <td colSpan={5} className="px-3 py-3">Total payment</td>
+              <td colSpan={2 + (show("ref") ? 1 : 0) + (show("status") ? 1 : 0) + (show("approval") ? 1 : 0)} className="px-3 py-3">Total payment</td>
               <td className="px-3 py-3 text-right">{money(openTotal)}</td>
-              <td className="px-3 py-3 text-right">{money(0)}</td>
+              {show("credit") ? <td className="px-3 py-3 text-right">{money(0)}</td> : null}
               <td className="px-3 py-3 text-right">{money(totalCents / 100)}</td>
-              <td className="px-3 py-3 text-right">{money(openTotal)}</td>
+              {show("total") ? <td className="px-3 py-3 text-right">{money(openTotal)}</td> : null}
               <td />
             </tr>
           </tbody>

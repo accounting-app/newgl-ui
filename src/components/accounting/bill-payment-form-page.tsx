@@ -1,12 +1,13 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { MoreMenu, useTransactionPrint } from "@/components/accounting/transaction-actions";
 import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
-import { CHECKBOX, CreditsTable, ListCount, ListTools, OpenDocumentsTable, RT_BUTTON, SECTION_TITLE } from "@/components/accounting/payment-form-parts";
+import { type DocFilter, type DocSort, filterAndSortDocs, CHECKBOX, CreditsTable, ListCount, ListTools, OpenDocumentsTable, RT_BUTTON, SECTION_TITLE } from "@/components/accounting/payment-form-parts";
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
@@ -56,12 +57,14 @@ export function BillPaymentFormPage() {
   const [payee, setPayee] = useState("");
   const [accountId, setAccountId] = useState(params.get("rtAccountId") ?? "");
   const [mailing, setMailing] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localTodayIso());
   const [refNo, setRefNo] = useState("");
   const [printLater, setPrintLater] = useState(false);
   const [amountFocused, setAmountFocused] = useState(false);
   const [memo, setMemo] = useState("");
   const [billSearch, setBillSearch] = useState("");
+  const [docFilter, setDocFilter] = useState<DocFilter>("all");
+  const [docSort, setDocSort] = useState<DocSort>("due");
   const [creditSearch, setCreditSearch] = useState("");
   const [headerOpen, setHeaderOpen] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -165,10 +168,12 @@ export function BillPaymentFormPage() {
 
   const search = billSearch.trim().toLowerCase();
   // Open bills, plus any this payment already paid off.
-  const rows = bills
-    .filter((b) => open.includes(b) || appliedHere.has(b.id))
-    .filter((b) => !search || (b.billNumber ?? "").toLowerCase().includes(search))
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const rows = filterAndSortDocs(
+    bills.filter((b) => open.includes(b) || appliedHere.has(b.id)).filter((b) => !search || (b.billNumber ?? "").toLowerCase().includes(search)),
+    docFilter,
+    docSort,
+    (b) => ({ dueDate: b.dueDate, original: b.amount, open: b.openBalance, label: `Bill${b.billNumber ? ` # ${b.billNumber}` : ""}` })
+  );
   const creditRows = credits.filter((c) => !creditSearch.trim() || usDate(c.date).includes(creditSearch.trim()));
   const paying = open.filter((b) => cents(allocation.payments[b.id] ?? 0) > 0).map((b) => ({ bill: b, cents: cents(allocation.payments[b.id]!), open: cents(b.openBalance) }));
   const creditsUsed = credits.filter((c) => cents(allocation.used[c.id] ?? 0) > 0).map((c) => ({ id: c.id, cents: cents(allocation.used[c.id]!), available: cents(c.amount) }));
@@ -410,7 +415,7 @@ export function BillPaymentFormPage() {
 
         <section>
           <h2 className={SECTION_TITLE}>Outstanding Transactions</h2>
-          <ListTools placeholder="Find Bill No." value={billSearch} onChange={setBillSearch}>
+          <ListTools placeholder="Find Bill No." value={billSearch} onChange={setBillSearch} view={{ filter: docFilter, onFilter: setDocFilter, sort: docSort, onSort: setDocSort }}>
             <button type="button" onClick={copyBillMemos} disabled={selected.length === 0} className={RT_BUTTON}>Copy Memos from Bills</button>
             <button type="button" disabled title="Copying the reference number to bills isn't available yet" className={RT_BUTTON}>Copy Payment Ref# to Bills</button>
           </ListTools>

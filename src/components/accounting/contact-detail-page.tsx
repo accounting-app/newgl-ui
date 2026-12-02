@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -110,7 +111,7 @@ export function ContactDetailPage({ kind }: { kind: Kind }) {
     if (nameId) setExtras(loadExtras(nameId));
   }, [nameId]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const openInvoices = invoices.filter((i) => i.customerId === nameId && i.status === "OPEN");
   const openBalance = openInvoices.reduce((sum, i) => sum + i.openBalance, 0);
   const overdue = openInvoices.filter((i) => i.dueDate < today).reduce((sum, i) => sum + i.openBalance, 0);

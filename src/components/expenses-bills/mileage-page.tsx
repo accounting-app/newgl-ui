@@ -1,6 +1,7 @@
 "use client";
 
-import { formatUsDate } from "@/shared/utils/date";
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { BarChart3, Car, ChevronDown, Gauge, QrCode, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -98,7 +99,7 @@ function MileageOnboarding({ onAddTripManually, onSkip }: { onAddTripManually: (
 const ADD_TRIP_MENU_ITEMS = ["Manage vehicles", "Import trips", "Download my trips", "Download company trips", "Manage favorite locations", "Manage mileage rules"];
 
 function AddTripDrawer({ onSave, onClose }: { onSave: (input: CreateMileageEntryInput, roundTrip: boolean) => void; onClose: () => void }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const [tripDate, setTripDate] = useState(today);
   const [distance, setDistance] = useState("");
   const [startAddress, setStartAddress] = useState("");
@@ -281,7 +282,8 @@ export function MileagePage() {
   if (showOnboarding) {
     return (
       <>
-        <h1 className="mb-4 text-xl font-semibold text-[var(--color-text-global)]">Mileage</h1>
+        <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Mileage" />
+        <h1 className={`mb-[22px] ${PAGE_TITLE_CLASS}`}>Mileage</h1>
         <MileageOnboarding
           onAddTripManually={() => {
             setOnboardingSkipped(true);
@@ -296,10 +298,11 @@ export function MileagePage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Mileage</h1>
+      <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Mileage" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Mileage</h1>
         <div className="relative" ref={addTripMenuRef}>
-          <div className="flex overflow-hidden rounded-full">
+          <div className="flex overflow-hidden rounded-md">
             <Button className="rounded-r-none" onClick={() => setShowAddTripDrawer(true)}>
               Add trip
             </Button>

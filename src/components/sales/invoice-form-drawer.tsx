@@ -1,5 +1,6 @@
 "use client";
 
+import { localTodayIso } from "@/shared/utils/date";
 import { DateField } from "@/components/ui/date-field";
 import { useState } from "react";
 import { X } from "lucide-react";
@@ -12,7 +13,7 @@ import type { Invoice } from "@/lib/services/invoices-service";
 import type { Customer } from "@/lib/services/customers-service";
 import type { ProductOrService } from "@/lib/services/products-services-service";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localTodayIso();
 
 // Real, local-only invoice creation -- the AR mirror of Bills' add form.
 // Collecting a real payment against it (QBO's own "QuickBooks Payments")

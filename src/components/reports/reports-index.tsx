@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
@@ -40,7 +41,7 @@ export function ReportsIndex() {
 
   return (
     <main className="h-full overflow-auto bg-[var(--color-container-background-primary)] p-5">
-      <h1 className="mb-5 text-2xl font-semibold text-[var(--color-text-global)]">Standard Reports</h1>
+      <h1 className={PAGE_TITLE_CLASS}>Standard Reports</h1>
 
       <div className="relative mb-5 w-full max-w-sm">
         <input

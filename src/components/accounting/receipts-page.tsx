@@ -1,10 +1,13 @@
 "use client";
 
+import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Filter as FilterIcon, HelpCircle, MessageSquarePlus, SlidersHorizontal, Upload } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Filter as FilterIcon, HelpCircle, MessageSquarePlus, SlidersHorizontal, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { NumberField } from "@/components/ui/number-field";
+import { DateField } from "@/components/ui/date-field";
+import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
@@ -93,20 +96,133 @@ export function ReceiptsPage() {
     };
   }, [uploadMenuOpen]);
 
-  const forReview = useMemo(
-    () => receipts.filter((r) => !isReviewed(r)).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)),
-    [receipts]
-  );
-  const reviewed = useMemo(
-    () => receipts.filter(isReviewed).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)),
-    [receipts]
-  );
+  // -- Filter, sort and selection (all on this screen, nothing saved) --
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+  const [vendorFilter, setVendorFilter] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [minAmount, setMinAmount] = useState("");
+  const [maxAmount, setMaxAmount] = useState("");
+  const activeFilterCount = [vendorFilter, paymentFilter, categoryFilter, dateFrom, dateTo, minAmount, maxAmount].filter((v) => v !== "").length;
+  function resetFilters() {
+    setVendorFilter("");
+    setPaymentFilter("");
+    setCategoryFilter("");
+    setDateFrom("");
+    setDateTo("");
+    setMinAmount("");
+    setMaxAmount("");
+  }
+  useEffect(() => {
+    if (!filterOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (filterRef.current && !filterRef.current.contains(event.target as Node)) setFilterOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [filterOpen]);
+
+  type SortKey = "file" | "date" | "vendor" | "amount";
+  const [sortKey, setSortKey] = useState<SortKey>("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir(key === "date" ? "desc" : "asc");
+    }
+  }
+  function SortMark({ column }: { column: SortKey }) {
+    if (sortKey !== column) return null;
+    return sortDir === "asc" ? <ChevronUp className="h-3 w-3" aria-hidden="true" /> : <ChevronDown className="h-3 w-3" aria-hidden="true" />;
+  }
+
+  const filtered = useMemo(() => {
+    const min = minAmount.trim() === "" ? null : Number(minAmount);
+    const max = maxAmount.trim() === "" ? null : Number(maxAmount);
+    return receipts.filter(
+      (r) =>
+        (vendorFilter === "" || r.vendorId === vendorFilter) &&
+        (paymentFilter === "" || r.paymentAccountId === paymentFilter) &&
+        (categoryFilter === "" || r.categoryAccountId === categoryFilter) &&
+        (dateFrom === "" || r.uploadedAt.slice(0, 10) >= dateFrom) &&
+        (dateTo === "" || r.uploadedAt.slice(0, 10) <= dateTo) &&
+        (min === null || !Number.isFinite(min) || (r.amount ?? 0) >= min) &&
+        (max === null || !Number.isFinite(max) || (r.amount ?? 0) <= max)
+    );
+  }, [receipts, vendorFilter, paymentFilter, categoryFilter, dateFrom, dateTo, minAmount, maxAmount]);
+  const sortRows = (rows: ReceiptRecord[]) =>
+    [...rows].sort((a, b) => {
+      let diff = 0;
+      if (sortKey === "file") diff = a.fileName.localeCompare(b.fileName);
+      else if (sortKey === "date") diff = a.uploadedAt.localeCompare(b.uploadedAt);
+      else if (sortKey === "vendor") diff = (vendorNameById.get(a.vendorId ?? "") ?? "").localeCompare(vendorNameById.get(b.vendorId ?? "") ?? "");
+      else diff = (a.amount ?? 0) - (b.amount ?? 0);
+      return sortDir === "asc" ? diff : -diff;
+    });
+  const forReview = useMemo(() => sortRows(filtered.filter((r) => !isReviewed(r))), [filtered, sortKey, sortDir, vendorNameById]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reviewed = useMemo(() => sortRows(filtered.filter(isReviewed)), [filtered, sortKey, sortDir, vendorNameById]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = tab === "review" ? forReview : reviewed;
+
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  useEffect(() => setSelected(new Set()), [tab, page, vendorFilter, paymentFilter, categoryFilter, dateFrom, dateTo, minAmount, maxAmount]);
+  function toggleRow(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const [bulkCategory, setBulkCategory] = useState("");
+  async function deleteSelected() {
+    const ids = [...selected];
+    const yes = await requestConfirmation({
+      warning: true,
+      title: ids.length === 1 ? "Delete receipt" : `Delete ${ids.length} receipts`,
+      message: `Are you sure you want to delete ${ids.length === 1 ? "this receipt" : `these ${ids.length} receipts`}?`,
+      confirmLabel: "Yes",
+      cancelLabel: "No"
+    });
+    if (!yes) return;
+    let done = 0;
+    for (const id of ids) {
+      try {
+        await remove(id);
+        done += 1;
+      } catch {
+        // counted below
+      }
+    }
+    setSelected(new Set());
+    toast(done === ids.length ? { variant: "success", title: done === 1 ? "Receipt deleted" : `${done} receipts deleted` } : { variant: "error", title: `Deleted ${done} of ${ids.length} receipts` });
+  }
+  async function setCategoryForSelected(accountId: string) {
+    if (!accountId) return;
+    const ids = [...selected];
+    let done = 0;
+    for (const id of ids) {
+      try {
+        await update(id, { categoryAccountId: accountId });
+        done += 1;
+      } catch {
+        // counted below
+      }
+    }
+    setBulkCategory("");
+    setSelected(new Set());
+    toast(done === ids.length ? { variant: "success", title: `Category set on ${done} ${done === 1 ? "receipt" : "receipts"}` } : { variant: "error", title: `Updated ${done} of ${ids.length} receipts` });
+  }
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pageStart = visible.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const pageEnd = Math.min(currentPage * PAGE_SIZE, visible.length);
   const pageRows = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => setPage(1), [vendorFilter, paymentFilter, categoryFilter, dateFrom, dateTo, minAmount, maxAmount]);
 
   function switchTab(next: "review" | "reviewed") {
     setTab(next);
@@ -156,8 +272,9 @@ export function ReceiptsPage() {
   return (
     <>
       {/* Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-1.5 text-2xl font-semibold text-[var(--color-text-global)]">
+      <PageBreadcrumb section="Accounting" title="Receipts" />
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>
           Receipts
           <HelpCircle className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
         </h1>
@@ -280,15 +397,54 @@ export function ReceiptsPage() {
 
       {/* Toolbar */}
       <div className="mb-2 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          disabled
-          title="Filtering isn't available yet"
-          className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
-        >
-          <FilterIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          Filter
-        </button>
+        <div className="relative" ref={filterRef}>
+          <button
+            type="button"
+            onClick={() => setFilterOpen((v) => !v)}
+            className="flex items-center gap-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
+          >
+            <FilterIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+          </button>
+          {filterOpen ? (
+            <div className="absolute left-0 top-full z-20 mt-2 w-72 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+              <div className="mb-3 flex flex-col gap-1">
+                <span className="text-xs text-[var(--color-icon-secondary)]">Vendor</span>
+                <Select value={vendorFilter} onChange={setVendorFilter} options={[{ value: "", label: "All vendors" }, ...vendorOptions]} placeholder="All vendors" allowCustomValue={false} optionSize="sm" />
+              </div>
+              <div className="mb-3 flex flex-col gap-1">
+                <span className="text-xs text-[var(--color-icon-secondary)]">Payment account</span>
+                <Select value={paymentFilter} onChange={setPaymentFilter} options={[{ value: "", label: "All accounts" }, ...paymentAccountOptions]} placeholder="All accounts" allowCustomValue={false} optionSize="sm" />
+              </div>
+              <div className="mb-3 flex flex-col gap-1">
+                <span className="text-xs text-[var(--color-icon-secondary)]">Category</span>
+                <Select value={categoryFilter} onChange={setCategoryFilter} options={[{ value: "", label: "All categories" }, ...categoryOptions]} placeholder="All categories" allowCustomValue={false} optionSize="sm" />
+              </div>
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-[var(--color-icon-secondary)]">Added from</span>
+                  <DateField value={dateFrom} onChange={setDateFrom} />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-[var(--color-icon-secondary)]">Added to</span>
+                  <DateField value={dateTo} onChange={setDateTo} />
+                </div>
+              </div>
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                <NumberField label="Min amount" currency placeholder="0.00" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} />
+                <NumberField label="Max amount" currency placeholder="0.00" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} />
+              </div>
+              <div className="flex justify-between">
+                <Button variant="secondary" size="sm" onClick={resetFilters}>
+                  Reset
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => setFilterOpen(false)}>
+                  Apply
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
         <button
           type="button"
           disabled
@@ -299,6 +455,21 @@ export function ReceiptsPage() {
           Customize
         </button>
       </div>
+
+      {selected.size > 0 ? (
+        <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm text-[var(--color-text-global)]">
+          <span className="font-medium">{selected.size} selected</span>
+          <div className="w-52">
+            <Select value={bulkCategory} onChange={(v) => void setCategoryForSelected(v)} options={categoryOptions} placeholder="Set category" allowCustomValue={false} optionSize="sm" />
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => void deleteSelected()}>
+            Delete
+          </Button>
+          <button type="button" onClick={() => setSelected(new Set())} className="text-[var(--color-link-action)] hover:underline">
+            Clear
+          </button>
+        </div>
+      ) : null}
 
       {/* Table -- same header-table/content-table styling used across
           /register and the other Accounting screens, so the app's tables
@@ -311,15 +482,28 @@ export function ReceiptsPage() {
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" className="qbo-checkbox" disabled />
+                <input
+                  type="checkbox"
+                  className="qbo-checkbox"
+                  aria-label="Select all receipts on this page"
+                  disabled={pageRows.length === 0}
+                  checked={pageRows.length > 0 && pageRows.every((r) => selected.has(r.id))}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(pageRows.map((r) => r.id)) : new Set())}
+                />
               </th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Receipt</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
-                <span className="inline-flex items-center gap-1">Date <ChevronDown className="h-3 w-3" aria-hidden="true" /></span>
+                <button type="button" onClick={() => toggleSort("file")} className="inline-flex items-center gap-1 hover:text-[var(--color-text-global)]">Receipt <SortMark column="file" /></button>
               </th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Vendor</th>
+              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
+                <button type="button" onClick={() => toggleSort("date")} className="inline-flex items-center gap-1 hover:text-[var(--color-text-global)]">Date <SortMark column="date" /></button>
+              </th>
+              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">
+                <button type="button" onClick={() => toggleSort("vendor")} className="inline-flex items-center gap-1 hover:text-[var(--color-text-global)]">Vendor <SortMark column="vendor" /></button>
+              </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Payment account</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Amount / Tax</th>
+              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">
+                <button type="button" onClick={() => toggleSort("amount")} className="ml-auto inline-flex items-center gap-1 hover:text-[var(--color-text-global)]">Amount / Tax <SortMark column="amount" /></button>
+              </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Category</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
             </tr>
@@ -335,10 +519,12 @@ export function ReceiptsPage() {
               <tr>
                 <td colSpan={8} className="px-3 py-14 text-center">
                   <p className="text-base font-semibold text-[var(--color-text-global)]">
-                    {tab === "review" ? "Add new receipts to get started" : "No reviewed receipts yet"}
+                    {activeFilterCount > 0 ? "No receipts match these filters" : tab === "review" ? "Add new receipts to get started" : "No reviewed receipts yet"}
                   </p>
                   <p className="mt-1 text-sm text-[var(--color-text-disabled)]">
-                    {tab === "review"
+                    {activeFilterCount > 0
+                      ? "Try to change some filters to see more results."
+                      : tab === "review"
                       ? "We'll pull out the info so you can review it and add it to your books."
                       : "Fill in vendor, category, and amount on a receipt to mark it reviewed."}
                   </p>
@@ -348,7 +534,7 @@ export function ReceiptsPage() {
               pageRows.map((receipt) => (
                 <tr key={receipt.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" className="qbo-checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" aria-label="Select receipt" checked={selected.has(receipt.id)} onChange={() => toggleRow(receipt.id)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-global)]">
                     <button type="button" onClick={() => handleView(receipt)} className="text-left hover:underline">
