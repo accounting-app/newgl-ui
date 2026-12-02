@@ -1,10 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { printHtml } from "@/lib/print/transaction-print";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { formatUsDate } from "@/shared/utils/date";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, MessageSquarePlus, Printer, Settings, SlidersHorizontal, Share } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Printer, Settings, SlidersHorizontal, Share } from "lucide-react";
+import { QBO_OUTLINE_SPLIT_MAIN_BUTTON, QBO_OUTLINE_SPLIT_TOGGLE_BUTTON, QBO_SPLIT_MAIN_BUTTON, QBO_SPLIT_TOGGLE_BUTTON } from "@/components/ui/qbo-button-styles";
+import { PageHeader } from "@/components/layout/page-header";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { requestConfirmation } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Select } from "@/components/ui/select";
@@ -92,24 +100,30 @@ type DateRange = "12m" | "ytd" | "all";
 // Real transaction data (this app already tracks it), filtered to expense
 // postings -- unlike Vendors/Bills/Mileage, this doesn't need a new
 // backend concept. Vendor tagging is still local-only (vendors themselves
-// are Phase 1 local data), and the New transaction / Print Checks flows
-// are UI-only for now per the user's direction -- see
-// transaction-form-modal.tsx's comment for why Save doesn't post yet.
+// are Phase 1 local data). New transaction opens the real Expense and Check
+// forms and saves bills; vendor and card credits can't be saved yet.
 export function ExpenseTransactionsPage() {
   const { activeCompany } = useCompany();
+  const router = useRouter();
+  const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const load = useCallback(
+    () =>
+      Promise.all([services.transactionService.listTransactions({ status: "POSTED" }), services.accountService.listAccounts()])
+        .then(([txns, accts]) => {
+          setTransactions(txns);
+          setAccounts(accts);
+        })
+        .finally(() => setLoading(false)),
+    [services]
+  );
   useEffect(() => {
-    Promise.all([services.transactionService.listTransactions({ status: "POSTED" }), services.accountService.listAccounts()])
-      .then(([txns, accts]) => {
-        setTransactions(txns);
-        setAccounts(accts);
-      })
-      .finally(() => setLoading(false));
-  }, [services]);
+    void load();
+  }, [load]);
 
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
 
@@ -127,7 +141,7 @@ export function ExpenseTransactionsPage() {
     else addTagRow({ id: transactionId, vendorId });
   }
 
-  const { items: bills, pay: payBill } = useBills();
+  const { items: bills, add: addBill, pay: payBill } = useBills();
   const openBills = useMemo(() => bills.filter((b) => b.status === "OPEN"), [bills]);
   const vendorNameById = useMemo(() => new Map(vendors.map((v) => [v.id, v.name])), [vendors]);
 
@@ -154,37 +168,62 @@ export function ExpenseTransactionsPage() {
     return "0000-01-01";
   }, [dateRange]);
 
+  // Filter panel: expense accounts only. Row dropdown: every account, like QBO.
   const categoryOptions = useMemo(
     () => accounts.filter((a) => a.category === "EXPENSE" || a.category === "OTHER_EXPENSE").map((a) => ({ value: a.id, label: a.name })),
     [accounts]
   );
+  const allAccountOptions = useMemo(
+    () => [...accounts].sort((a, b) => a.name.localeCompare(b.name)).map((a) => ({ value: a.id, label: a.name })),
+    [accounts]
+  );
+  const postedBillTxnIds = useMemo(() => new Set(bills.map((b) => b.postedTransactionId).filter(Boolean) as string[]), [bills]);
+  const paidBillTxnIds = useMemo(() => new Set(bills.map((b) => b.paymentTransactionId).filter(Boolean) as string[]), [bills]);
   const vendorOptions = useMemo(() => vendors.map((v) => ({ value: v.id, label: v.name })), [vendors]);
 
   const expenseRows = useMemo(() => {
     return transactions
+      // Journal entries are hidden from this list for now (QBO doesn't show them here).
+      .filter((txn) => txn.type !== "JOURNAL_ENTRY")
       .filter((txn) => txn.transactionDate >= rangeStart)
-      .filter((txn) => typeFilter === "" || txn.type === typeFilter)
+      .filter((txn) => {
+        if (typeFilter === "") return true;
+        if (typeFilter === "BILL") return postedBillTxnIds.has(txn.id);
+        if (typeFilter === "RECENTLY_PAID") return paidBillTxnIds.has(txn.id);
+        // Credit card payment and receipt reminders don't exist in this app yet.
+        if (typeFilter === "CREDIT_CARD_PAYMENT" || typeFilter === "EXPENSE_RECEIPT_REMINDER") return false;
+        return txn.type === typeFilter;
+      })
       .map((txn) => {
         let expenseAmount = 0;
         let categoryAccountId: string | undefined;
         let categoryAmount = 0;
+        let expensePostings = 0;
         txn.postings.forEach((posting) => {
           const account = accountById.get(posting.accountId);
-          if (!account || (account.category !== "EXPENSE" && account.category !== "OTHER_EXPENSE")) return;
-          const impact = signedImpact(account, posting.type, posting.amount);
+          const isExpenseAccount = !!account && (account.category === "EXPENSE" || account.category === "OTHER_EXPENSE");
+          // An expense or check re-categorised to a non-expense account stays in the list.
+          const isOutflowLine = (txn.type === "EXPENSE" || txn.type === "CHECK") && posting.type === "DEBIT" && posting.accountId !== txn.sourceAccountId;
+          if (!account || (!isExpenseAccount && !isOutflowLine)) return;
+          const impact = isExpenseAccount ? signedImpact(account, posting.type, posting.amount) : posting.amount;
           expenseAmount += impact;
+          expensePostings += 1;
           if (impact > categoryAmount) {
             categoryAmount = impact;
             categoryAccountId = account.id;
           }
         });
-        return { txn, expenseAmount, categoryAccountId };
+        // A bill payment has no expense line: QBO lists it as money paid out (negative).
+        if (txn.type === "BILL_PAYMENT" && expensePostings === 0) {
+          expenseAmount = -txn.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
+        }
+        return { txn, expenseAmount, categoryAccountId, expensePostings };
       })
-      .filter(({ expenseAmount }) => expenseAmount > 0)
+      .filter(({ expenseAmount, txn }) => expenseAmount > 0 || (txn.type === "BILL_PAYMENT" && expenseAmount < 0))
       .filter(({ categoryAccountId }) => categoryFilter === "" || categoryAccountId === categoryFilter)
       .filter(({ txn }) => vendorFilter === "" || tags[txn.id] === vendorFilter)
       .sort((a, b) => b.txn.transactionDate.localeCompare(a.txn.transactionDate));
-  }, [transactions, accountById, rangeStart, typeFilter, categoryFilter, vendorFilter, tags]);
+  }, [transactions, accountById, rangeStart, typeFilter, categoryFilter, vendorFilter, tags, postedBillTxnIds, paidBillTxnIds]);
 
   function resetFilters() {
     setCategoryFilter("");
@@ -250,87 +289,182 @@ export function ExpenseTransactionsPage() {
   const [showPayBills, setShowPayBills] = useState(false);
   const [showPrintSetup, setShowPrintSetup] = useState(false);
 
+  // -- Selection and paging --
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 50;
+  const pageCount = Math.max(1, Math.ceil(expenseRows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = expenseRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const allPageSelected = pageRows.length > 0 && pageRows.every((row) => selected.has(row.txn.id));
+  useEffect(() => setPage(1), [typeFilter, dateRange, categoryFilter, vendorFilter]);
+  function toggleRow(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+  function togglePage(checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      pageRows.forEach((row) => (checked ? next.add(row.txn.id) : next.delete(row.txn.id)));
+      return next;
+    });
+  }
+
+  // Rows that can't be changed from here: reconciled ones, bills and anything
+  // that isn't a plain single-category expense or check.
+  const billTransactionIds = useMemo(() => new Set(bills.flatMap((b) => [b.postedTransactionId, b.paymentTransactionId]).filter(Boolean) as string[]), [bills]);
+  function lockedReason(row: (typeof expenseRows)[number]): string | null {
+    if (billTransactionIds.has(row.txn.id)) return "Change this from Bills";
+    if (row.txn.reconcileStatus === "C" || row.txn.reconcileStatus === "R") return "Reconciled transactions can't be changed here";
+    if (row.txn.type !== "EXPENSE" && row.txn.type !== "CHECK") return "Open it to change the category";
+    if (row.expensePostings !== 1) return "This transaction is split. Open it to change the categories";
+    return null;
+  }
+
+  async function changeCategory(row: (typeof expenseRows)[number], accountId: string) {
+    const { txn } = row;
+    if (!accountId || accountId === row.categoryAccountId) return;
+    if (accountId === txn.sourceAccountId) {
+      toast({ variant: "error", title: "Pick a different category", description: "The category can't be the account the money is paid from." });
+      return;
+    }
+    try {
+      await services.transactionService.updateTransaction(txn.id, {
+        transactionDate: txn.transactionDate,
+        dueDate: txn.dueDate,
+        referenceNumber: txn.referenceNumber,
+        memo: txn.memo,
+        payee: txn.payee,
+        accountLabel: txn.accountLabel,
+        paymentMethod: txn.paymentMethod,
+        details: txn.details,
+        sourceAccountId: txn.sourceAccountId,
+        postings: txn.postings.map((p) => (p.accountId === row.categoryAccountId ? { ...p, accountId } : p))
+      });
+      await load();
+      toast({ variant: "success", title: "Category updated" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not change the category", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  async function removeTransaction(row: (typeof expenseRows)[number], kind: "delete" | "void") {
+    const yes = await requestConfirmation({ warning: true, title: kind === "void" ? "Void transaction" : "Delete transaction", message: `Are you sure you want to ${kind} this transaction?`, confirmLabel: "Yes", cancelLabel: "No" });
+    if (!yes) return;
+    try {
+      if (kind === "void") await services.transactionService.voidTransaction(row.txn.id);
+      else {
+        const { registerEntries } = await services.registerService.getTransactionDetail(row.txn.id);
+        const entry = registerEntries.find((item) => item.accountId === row.txn.sourceAccountId) ?? registerEntries[0];
+        if (!entry) throw new Error("This transaction has no register entry to delete.");
+        await services.registerService.deleteRegisterEntry(entry.id);
+      }
+      await load();
+      toast({ variant: "success", title: kind === "void" ? "Transaction voided" : "Transaction deleted" });
+    } catch (err) {
+      toast({ variant: "error", title: `Could not ${kind} this transaction`, description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  // Expense and Check have working full-screen forms; the rest use the pop-up.
+  function startTransaction(type: TxnFormType) {
+    setNewTxnMenuOpen(false);
+    if (type === "EXPENSE") router.push("/expense");
+    else if (type === "CHECK") router.push("/check");
+    else setActiveFormType(type);
+  }
+
+  // What Print and Export write: the ticked rows (or all filtered rows) in the visible columns.
+  function outputRows() {
+    return selected.size > 0 ? expenseRows.filter((row) => selected.has(row.txn.id)) : expenseRows;
+  }
+  function listData(): ListData {
+    const columns = COLUMN_ORDER.filter((id) => visibleColumns.includes(id));
+    const rows = outputRows();
+    const total = rows.reduce((sum, row) => sum + row.expenseAmount, 0);
+    return {
+      title: "Expense transactions",
+      columns: [...columns.map((id) => COLUMN_LABELS[id]), "Total", "Vendor tag"],
+      rows: [
+        ...rows.map((row) => [...columns.map((id) => columnValue(id, row)), formatMoney(row.expenseAmount), vendorNameById.get(tags[row.txn.id]) ?? ""]),
+        [...columns.map((_, index) => (index === 1 ? "Total" : "")), formatMoney(total), ""]
+      ]
+    };
+  }
+
   if (!activeCompany) {
     return <p className="text-sm text-[var(--color-text-primary)]">Loading…</p>;
   }
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">Expenses</h1>
-        <div className="flex items-center gap-4">
-          <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
-            <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-            Give feedback
-          </button>
-          <button
-            type="button"
-            disabled
-            title="Not available yet"
-            className="cursor-not-allowed rounded-full border border-[var(--color-ui-primary)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
-          >
-            Purchase notifications
-          </button>
-          <div className="relative" ref={printChecksMenuRef}>
-            <div className="flex overflow-hidden rounded-full">
-              <Button className="rounded-r-none" onClick={() => setShowPrintSetup(true)}>
-                Print Checks
-              </Button>
-              <Button className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More print-checks options" onClick={() => setPrintChecksMenuOpen((v) => !v)}>
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-            {printChecksMenuOpen ? (
-              <div className="absolute right-0 top-full z-20 mt-1 w-40 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPrintChecksMenuOpen(false);
-                    setShowPayBills(true);
-                  }}
-                  className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
-                >
-                  Pay bills
+      <PageHeader
+        section="Expenses & Pay Bills"
+        title="Expense transactions"
+        actions={
+          <>
+            {/* "Purchase notifications" (card receipt reminders) is hidden until bank and card linking (Plaid) exists. */}
+            <div className="relative" ref={printChecksMenuRef}>
+              <div className="flex">
+                <button type="button" className={QBO_OUTLINE_SPLIT_MAIN_BUTTON} onClick={() => setShowPrintSetup(true)}>
+                  Print Checks
                 </button>
-                <button type="button" disabled title="Not available yet" className="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]">
-                  Order checks
+                <button type="button" className={QBO_OUTLINE_SPLIT_TOGGLE_BUTTON} aria-label="More print-checks options" onClick={() => setPrintChecksMenuOpen((v) => !v)}>
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-            ) : null}
-          </div>
-          <div className="relative" ref={newTxnMenuRef}>
-            <div className="flex overflow-hidden rounded-full">
-              <Button variant="primary" className="rounded-r-none" onClick={() => setNewTxnMenuOpen((v) => !v)}>
-                New transaction
-              </Button>
-              <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-transaction options" onClick={() => setNewTxnMenuOpen((v) => !v)}>
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-            {newTxnMenuOpen ? (
-              <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
-                {NEW_TRANSACTION_ITEMS.map((item) => (
+              {printChecksMenuOpen ? (
+                <div className="absolute right-0 top-full z-20 mt-1 w-40 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
                   <button
-                    key={item.type}
                     type="button"
                     onClick={() => {
-                      setNewTxnMenuOpen(false);
-                      setActiveFormType(item.type);
+                      setPrintChecksMenuOpen(false);
+                      setShowPayBills(true);
                     }}
                     className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
                   >
-                    {item.label}
+                    Pay bills
                   </button>
-                ))}
+                  <button type="button" disabled title="Not available yet" className="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]">
+                    Order checks
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            <div className="relative" ref={newTxnMenuRef}>
+              <div className="flex">
+                <button type="button" className={QBO_SPLIT_MAIN_BUTTON} onClick={() => setNewTxnMenuOpen((v) => !v)}>
+                  New transaction
+                </button>
+                <button type="button" className={QBO_SPLIT_TOGGLE_BUTTON} aria-label="More new-transaction options" onClick={() => setNewTxnMenuOpen((v) => !v)}>
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </button>
               </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
+              {newTxnMenuOpen ? (
+                <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
+                  {NEW_TRANSACTION_ITEMS.map((item) => (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => startTransaction(item.type)}
+                      className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </>
+        }
+      />
 
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="w-48">
+          <div className="w-52">
             <Select
               value={typeFilter}
               onChange={setTypeFilter}
@@ -338,15 +472,16 @@ export function ExpenseTransactionsPage() {
               placeholder="All transactions"
               allowCustomValue={false}
               optionSize="sm"
+              showCheckmark
             />
           </div>
           <div className="relative" ref={filterRef}>
             <button
               type="button"
               onClick={() => setFilterOpen((v) => !v)}
-              className="flex items-center gap-1.5 rounded-full border border-[var(--color-button-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]"
+              className="flex items-center gap-2 px-3 py-1.5 text-base text-[var(--color-text-global)] hover:underline"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
               Filter
             </button>
             {filterOpen ? (
@@ -400,16 +535,16 @@ export function ExpenseTransactionsPage() {
           <button
             type="button"
             onClick={() => setFilterOpen((v) => !v)}
-            className="rounded-full bg-[var(--color-container-background-accent)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]"
+            className="rounded-full border border-[var(--color-ui-primary)] bg-[var(--color-container-background-accent)] px-4 py-1.5 text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]"
           >
             Dates: <span className="font-semibold text-[var(--color-text-global)]">{dateRange === "12m" ? "Last 12 months" : dateRange === "ytd" ? "This year" : "All time"}</span>
           </button>
         </div>
         <div className="flex items-center gap-1">
-          <IconButton icon={Share} label="Export" size="sm" />
-          <IconButton icon={Printer} label="Print" size="sm" />
+          <IconButton icon={Share} label="Export" size="lg" disabled={expenseRows.length === 0} onClick={() => downloadCsv(listData(), "expenses")} />
+          <IconButton icon={Printer} label="Print" size="lg" disabled={expenseRows.length === 0} onClick={() => printHtml(listPrintHtml(listData(), activeCompany.name))} />
           <div className="relative" ref={columnsRef}>
-            <IconButton icon={Settings} label="Columns" size="sm" onClick={() => setColumnsOpen((v) => !v)} />
+            <IconButton icon={Settings} label="Columns" size="lg" onClick={() => setColumnsOpen((v) => !v)} />
             {columnsOpen ? (
               <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
                 <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
@@ -427,73 +562,115 @@ export function ExpenseTransactionsPage() {
         </div>
       </div>
 
-      <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
+      <div className="tw-override overflow-auto">
         <table className="w-full min-w-[900px] border-collapse text-sm">
-          <thead className="header-table text-left uppercase tracking-wide">
+          <thead className="header-table text-left">
             <tr>
-              {COLUMN_ORDER.filter((id) => visibleColumns.includes(id)).map((id, index) => (
-                <th key={id} className={`px-2 pb-[5px] pt-2 text-left align-middle ${index > 0 ? "border-l-custom" : ""}`}>
+              <th className="w-12 px-3 py-4 align-middle">
+                <input type="checkbox" className="qbo-checkbox" aria-label="Select all on this page" checked={allPageSelected} onChange={(e) => togglePage(e.target.checked)} />
+              </th>
+              {COLUMN_ORDER.filter((id) => visibleColumns.includes(id)).map((id) => (
+                <th key={id} className="border-l border-[var(--color-divider-tertiary)] px-3 py-4 text-left align-middle text-[13px] font-semibold uppercase">
                   {COLUMN_LABELS[id]}
                 </th>
               ))}
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Amount</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Vendor tag</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
+              <th className="border-l border-[var(--color-divider-tertiary)] px-3 py-4 text-right align-middle text-[13px] font-semibold uppercase">Total</th>
+              <th className="border-l border-[var(--color-divider-tertiary)] px-3 py-4 text-left align-middle text-[13px] font-semibold uppercase">Vendor tag</th>
+              <th className="border-l border-[var(--color-divider-tertiary)] px-3 py-4 text-left align-middle text-[13px] font-semibold uppercase">Action</th>
             </tr>
           </thead>
           <tbody className="content-table">
             {loading ? (
               <tr>
-                <td colSpan={visibleColumns.length + 3} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
+                <td colSpan={visibleColumns.length + 4} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
                   Loading…
                 </td>
               </tr>
             ) : expenseRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length + 3} className="px-3 py-16 text-center">
+                <td colSpan={visibleColumns.length + 4} className="px-3 py-16 text-center">
                   <p className="text-2xl font-semibold text-[var(--color-text-global)]">No expenses found</p>
                   <p className="mt-2 text-sm text-[var(--color-text-disabled)]">Try to change some filters to see more results.</p>
                 </td>
               </tr>
             ) : (
-              expenseRows.map((row) => (
-                <tr key={row.txn.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                  {COLUMN_ORDER.filter((id) => visibleColumns.includes(id)).map((id, index) => (
-                    <td key={id} className={`p-2 align-top text-[13px] text-[var(--color-text-primary)] ${index > 0 ? "border-l border-l-dotted border-l-[var(--color-divider-tertiary)]" : ""}`}>
-                      {columnValue(id, row)}
+              pageRows.map((row) => {
+                const locked = lockedReason(row);
+                const lockedBill = billTransactionIds.has(row.txn.id);
+                return (
+                  <tr key={row.txn.id} className={`border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${row.txn.type === "BILL_PAYMENT" ? "bg-[var(--color-container-background-accent)]" : ""}`}>
+                    <td className="px-3 py-2.5 align-middle">
+                      <input type="checkbox" className="qbo-checkbox" aria-label="Select transaction" checked={selected.has(row.txn.id)} onChange={() => toggleRow(row.txn.id)} />
                     </td>
-                  ))}
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] font-medium text-[var(--color-text-global)]">
-                    {formatMoney(row.expenseAmount)}
-                  </td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] w-44 p-2 align-top">
-                    <Select
-                      value={tags[row.txn.id] ?? ""}
-                      onChange={(value) => setVendorTag(row.txn.id, value)}
-                      options={[{ value: "", label: "None" }, ...vendorOptions]}
-                      placeholder="None"
-                      allowCustomValue={false}
-                      optionSize="sm"
-                    />
-                  </td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] whitespace-nowrap p-2 align-top text-right text-[13px]">
-                    {FULL_FORM_PATHS[row.txn.type] ? (
-                      <Link href={`${FULL_FORM_PATHS[row.txn.type]}?txnId=${row.txn.id}`} className="font-medium text-[var(--color-link-action)] hover:underline">
-                        View/Edit
-                      </Link>
-                    ) : (
-                      <span className="text-[var(--color-text-disabled)]">--</span>
-                    )}
-                  </td>
-                </tr>
-              ))
+                    {COLUMN_ORDER.filter((id) => visibleColumns.includes(id)).map((id) => (
+                      <td key={id} className="border-l border-[var(--color-divider-tertiary)] px-3 py-2.5 align-middle text-sm text-[var(--color-text-primary)]">
+                        {id === "category" && row.categoryAccountId ? (
+                          <div className="w-64 max-w-full" title={locked ?? undefined}>
+                            <Select
+                              value={row.categoryAccountId}
+                              onChange={(value) => void changeCategory(row, value)}
+                              options={allAccountOptions}
+                              placeholder="Category"
+                              allowCustomValue={false}
+                              disabled={locked !== null}
+                              optionSize="sm"
+                            />
+                          </div>
+                        ) : (
+                          columnValue(id, row)
+                        )}
+                      </td>
+                    ))}
+                    <td className="border-l border-[var(--color-divider-tertiary)] px-3 py-2.5 text-right align-middle text-sm text-[var(--color-text-global)]">
+                      {formatMoney(row.expenseAmount)}
+                    </td>
+                    <td className="w-44 border-l border-[var(--color-divider-tertiary)] px-3 py-2.5 align-middle">
+                      <Select
+                        value={tags[row.txn.id] ?? ""}
+                        onChange={(value) => setVendorTag(row.txn.id, value)}
+                        options={[{ value: "", label: "None" }, ...vendorOptions]}
+                        placeholder="None"
+                        allowCustomValue={false}
+                        optionSize="sm"
+                      />
+                    </td>
+                    <td className="whitespace-nowrap border-l border-[var(--color-divider-tertiary)] px-3 py-2.5 align-middle text-sm">
+                      <span className="flex items-center gap-2">
+                        {FULL_FORM_PATHS[row.txn.type] ? (
+                          <Link href={`${FULL_FORM_PATHS[row.txn.type]}?txnId=${row.txn.id}`} className="font-medium text-[var(--color-link-action)] hover:underline">
+                            View/Edit
+                          </Link>
+                        ) : (
+                          <span className="text-[var(--color-text-disabled)]">--</span>
+                        )}
+                        <DropdownMenu
+                          trigger={(props) => (
+                            <button type="button" {...props} aria-label="More actions" className="text-[var(--color-link-action)]">
+                              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
+                          items={[
+                            { label: "Void", disabled: lockedBill, onSelect: () => void removeTransaction(row, "void") },
+                            { label: "Delete", disabled: lockedBill, onSelect: () => void removeTransaction(row, "delete") }
+                          ]}
+                        />
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
           {!loading && expenseRows.length > 0 ? (
             <tfoot>
-              <tr className="border-t border-[var(--color-divider-tertiary)] text-[13px] font-semibold text-[var(--color-text-global)]">
-                <td colSpan={visibleColumns.length} className="p-2">Total</td>
-                <td className="p-2 text-right">{formatMoney(expenseRows.reduce((sum, row) => sum + row.expenseAmount, 0))}</td>
+              <tr className="border-t-2 border-[var(--color-divider-tertiary)] text-sm text-[var(--color-text-global)]">
+                <td className="px-3 py-3" />
+                {COLUMN_ORDER.filter((id) => visibleColumns.includes(id)).map((id, index) => (
+                  <td key={id} className="px-3 py-3">
+                    {index === 1 ? "Total" : ""}
+                  </td>
+                ))}
+                <td className="px-3 py-3 text-right">{formatMoney(expenseRows.reduce((sum, row) => sum + row.expenseAmount, 0))}</td>
                 <td colSpan={2} />
               </tr>
             </tfoot>
@@ -501,8 +678,30 @@ export function ExpenseTransactionsPage() {
         </table>
       </div>
 
+      {expenseRows.length > 0 ? (
+        <div className="mt-4 flex items-center justify-end gap-8 pr-4 text-sm">
+          <button type="button" disabled={currentPage <= 1} onClick={() => setPage(1)} className="text-[var(--color-link-action)] disabled:text-[var(--color-text-disabled)]">First</button>
+          <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)} className="text-[var(--color-link-action)] disabled:text-[var(--color-text-disabled)]">Previous</button>
+          <span className="font-semibold text-[var(--color-text-global)]">
+            {(currentPage - 1) * PAGE_SIZE + 1} - {Math.min(currentPage * PAGE_SIZE, expenseRows.length)} of {expenseRows.length}
+          </span>
+          <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)} className="text-[var(--color-link-action)] disabled:text-[var(--color-text-disabled)]">Next</button>
+          <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage(pageCount)} className="text-[var(--color-link-action)] disabled:text-[var(--color-text-disabled)]">Last</button>
+        </div>
+      ) : null}
+
       {activeFormType ? (
-        <TransactionFormModal type={activeFormType} accounts={accounts} vendors={vendors} nextCheckNumber={9} onClose={() => setActiveFormType(null)} />
+        <TransactionFormModal
+          type={activeFormType}
+          accounts={accounts}
+          vendors={vendors}
+          nextCheckNumber={9}
+          onSaveBill={async (input) => {
+            await addBill({ ...input, billNumber: input.billNumber || undefined, memo: input.memo || undefined });
+            await load();
+          }}
+          onClose={() => setActiveFormType(null)}
+        />
       ) : null}
       {showPayBills ? (
         <PayBillsModal
@@ -517,7 +716,7 @@ export function ExpenseTransactionsPage() {
           onClose={() => setShowPayBills(false)}
         />
       ) : null}
-      {showPrintSetup ? <PrintChecksSetupModal onClose={() => setShowPrintSetup(false)} /> : null}
+      {showPrintSetup ? <PrintChecksSetupModal companyName={activeCompany.name} onClose={() => setShowPrintSetup(false)} /> : null}
     </>
   );
 }

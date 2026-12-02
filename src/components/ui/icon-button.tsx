@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ComponentType } from "react";
 
 export type IconButtonVariant = "ghost" | "outline";
-export type IconButtonSize = "sm" | "md";
+export type IconButtonSize = "sm" | "md" | "lg";
 
 type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & {
   icon: ComponentType<{ className?: string }>;
@@ -17,12 +17,14 @@ const BASE_CLASSES =
 
 const SIZE_CLASSES: Record<IconButtonSize, string> = {
   sm: "h-7 w-7",
-  md: "h-9 w-9"
+  md: "h-9 w-9",
+  lg: "h-10 w-10"
 };
 
 const ICON_SIZE_CLASSES: Record<IconButtonSize, string> = {
   sm: "h-3.5 w-3.5",
-  md: "h-4 w-4"
+  md: "h-4 w-4",
+  lg: "h-6 w-6"
 };
 
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {

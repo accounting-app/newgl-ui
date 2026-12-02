@@ -4,17 +4,33 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
+import type { Transaction } from "@/modules/accounting/domain/models";
+import { localTodayIso } from "@/shared/utils/date";
 
 const STEPS = ["Print sample", "Set up PDF reader", "Adjust alignment"];
 
-// Matches the reference 3-step "Print checks setup" wizard. Phase 1, UI
-// only: only step 1's content is real ("focus mainly on the UI for now"
-// -- printing/alignment is real hardware/PDF-reader integration work,
-// not something to fake). Steps 2-3 stay visible in the stepper (so the
-// flow's shape is honest about what's coming) but aren't built out yet.
-export function PrintChecksSetupModal({ onClose }: { onClose: () => void }) {
+// Matches the reference 3-step "Print checks setup" wizard. Step 1 prints a
+// sample check; steps 2-3 (PDF reader and alignment) aren't built yet.
+export function PrintChecksSetupModal({ companyName, onClose }: { companyName: string; onClose: () => void }) {
   const { toast } = useToast();
   const [checkType, setCheckType] = useState<"voucher" | "standard">("voucher");
+
+  // Made-up data, marked as a sample, to check how text lines up on paper.
+  function printSample() {
+    const sample = {
+      type: "CHECK",
+      transactionDate: localTodayIso(),
+      referenceNumber: "0000",
+      payee: "SAMPLE - NOT A REAL CHECK",
+      memo: "Alignment sample",
+      postings: [
+        { accountId: "sample", type: "DEBIT", amount: 123.45 },
+        { accountId: "bank", type: "CREDIT", amount: 123.45 }
+      ]
+    } as unknown as Transaction;
+    printHtml(transactionPrintHtml(sample, [], companyName, "check"));
+  }
 
   function notAvailable() {
     toast({ variant: "info", title: "Not available yet", description: "Print setup isn't wired up yet -- this screen is a UI preview for now." });
@@ -83,7 +99,7 @@ export function PrintChecksSetupModal({ onClose }: { onClose: () => void }) {
           <div className="mb-6 flex items-start gap-4">
             <span className="text-sm text-[var(--color-icon-secondary)]">c</span>
             <div>
-              <Button variant="secondary" onClick={notAvailable}>
+              <Button variant="secondary" onClick={printSample}>
                 View preview and print sample
               </Button>
               <p className="mt-2 text-xs text-[var(--color-text-disabled)]">NOTE: The setup preview will show sample data and not real cheque data.</p>

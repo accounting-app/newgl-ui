@@ -10,6 +10,7 @@ import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { singleBillCategory } from "@/lib/accounting/bill-lines";
 import { localId } from "@/lib/local-store/use-local-collection";
 import type { Vendor } from "@/lib/services/vendors-service";
 import type { Account } from "@/modules/accounting/domain/models";
@@ -129,9 +130,13 @@ export function TransactionFormModal({
 
   async function handleSave(andClose: boolean) {
     if (type === "BILL" && onSaveBill) {
-      const categoryAccountId = lines.find((l) => l.categoryAccountId)?.categoryAccountId ?? "";
-      if (!payeeId || total <= 0 || !categoryAccountId) {
-        toast({ variant: "error", title: "Choose a vendor, a category, and at least one line amount first" });
+      if (!payeeId) {
+        toast({ variant: "error", title: "Choose a vendor first" });
+        return;
+      }
+      const category = singleBillCategory(lines);
+      if ("problem" in category || total <= 0) {
+        toast({ variant: "error", title: "problem" in category ? category.problem : "The bill total must be more than zero" });
         return;
       }
       try {
@@ -141,7 +146,7 @@ export function TransactionFormModal({
           billDate,
           dueDate,
           amount: total,
-          categoryAccountId,
+          categoryAccountId: category.categoryAccountId,
           memo: memo.trim()
         });
         toast({ variant: "success", title: "Bill added" });
@@ -153,8 +158,8 @@ export function TransactionFormModal({
     }
     toast({
       variant: "info",
-      title: "UI preview only",
-      description: `Saving a real ${TITLES[type].toLowerCase()} isn't wired up yet -- that's next, once the screens are all in place.`
+      title: "Not saved",
+      description: `${TITLES[type]} isn't available yet, so nothing was recorded.`
     });
     if (andClose) onClose();
   }
