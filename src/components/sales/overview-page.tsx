@@ -3,6 +3,7 @@
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronRight, Eye, EyeOff, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -43,6 +44,7 @@ function FunnelStage({ label, value, tooltip, last = false }: { label: string; v
 export function SalesOverviewPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
+  const router = useRouter();
   const { customers, productsServices, invoices, addInvoice, addCustomer, loading } = useSalesData();
 
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -76,7 +78,7 @@ export function SalesOverviewPage() {
     { label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
     { label: "Create payment link", disabledReason: "No online payment collection yet" },
     { label: "Create recurring payment", disabledReason: "No online payment collection yet" },
-    { label: "Create sales receipt", disabledReason: "Not available yet" }
+    { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") }
   ];
 
   async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
