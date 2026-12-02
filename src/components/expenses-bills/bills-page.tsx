@@ -8,10 +8,12 @@ import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, HelpCircle, Messa
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateField } from "@/components/ui/date-field";
 import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
+import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
@@ -97,6 +99,20 @@ export function BillsPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
   const [vendorFilter, setVendorFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [dueFrom, setDueFrom] = useState("");
+  const [dueTo, setDueTo] = useState("");
+  const [minAmount, setMinAmount] = useState("");
+  const [maxAmount, setMaxAmount] = useState("");
+  const activeFilterCount = [vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount].filter((v) => v !== "").length;
+  function resetFilters() {
+    setVendorFilter("");
+    setCategoryFilter("");
+    setDueFrom("");
+    setDueTo("");
+    setMinAmount("");
+    setMaxAmount("");
+  }
   useEffect(() => {
     if (!filterOpen) return;
     function handleClickOutside(event: MouseEvent) {
@@ -227,23 +243,98 @@ export function BillsPage() {
   }
 
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [tab, vendorFilter, listSettings.rowsPerPage]);
+  useEffect(() => setPage(1), [tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, listSettings.rowsPerPage]);
+
+  // Extra sort columns (Shift-click a header), applied after the main one.
+  const [extraSorts, setExtraSorts] = useState<{ key: ColumnId; dir: "asc" | "desc" }[]>([]);
+  function clickSort(id: ColumnId, additive: boolean) {
+    if (!additive) {
+      setExtraSorts([]);
+      setListSettings((c) => ({ ...c, sortKey: id, sortDir: c.sortKey === id && c.sortDir === "asc" ? "desc" : "asc" }));
+      return;
+    }
+    if (listSettings.sortKey === id) {
+      setListSettings((c) => ({ ...c, sortDir: c.sortDir === "asc" ? "desc" : "asc" }));
+      return;
+    }
+    setExtraSorts((current) => {
+      const existing = current.find((s) => s.key === id);
+      if (!existing) return [...current, { key: id, dir: "asc" }];
+      if (existing.dir === "asc") return current.map((s) => (s.key === id ? { ...s, dir: "desc" } : s));
+      return current.filter((s) => s.key !== id);
+    });
+  }
 
   const sortedFilteredBills = useMemo(() => {
-    const filtered = bills.filter((b) => b.status === tab && (vendorFilter === "" || b.vendorId === vendorFilter));
-    const { sortKey, sortDir } = listSettings;
-    const sorted = [...filtered].sort((a, b) => {
-      let diff = 0;
-      if (sortKey === "vendor") diff = (vendorNameById.get(a.vendorId) ?? "").localeCompare(vendorNameById.get(b.vendorId) ?? "");
-      else if (sortKey === "billNo") diff = (a.billNumber ?? "").localeCompare(b.billNumber ?? "");
-      else if (sortKey === "billDate") diff = a.billDate.localeCompare(b.billDate);
-      else if (sortKey === "category") diff = (categoryNameById.get(a.categoryAccountId ?? "") ?? "").localeCompare(categoryNameById.get(b.categoryAccountId ?? "") ?? "");
-      else if (sortKey === "dueDate") diff = a.dueDate.localeCompare(b.dueDate);
-      else if (sortKey === "billAmount") diff = a.amount - b.amount;
-      return sortDir === "asc" ? diff : -diff;
+    const min = minAmount.trim() === "" ? null : Number(minAmount);
+    const max = maxAmount.trim() === "" ? null : Number(maxAmount);
+    const filtered = bills.filter(
+      (b) =>
+        b.status === tab &&
+        (vendorFilter === "" || b.vendorId === vendorFilter) &&
+        (categoryFilter === "" || b.categoryAccountId === categoryFilter) &&
+        (dueFrom === "" || b.dueDate >= dueFrom) &&
+        (dueTo === "" || b.dueDate <= dueTo) &&
+        (min === null || !Number.isFinite(min) || b.amount >= min) &&
+        (max === null || !Number.isFinite(max) || b.amount <= max)
+    );
+    const compare = (key: ColumnId, a: Bill, b: Bill): number => {
+      if (key === "vendor") return (vendorNameById.get(a.vendorId) ?? "").localeCompare(vendorNameById.get(b.vendorId) ?? "");
+      if (key === "billNo") return (a.billNumber ?? "").localeCompare(b.billNumber ?? "");
+      if (key === "billDate") return a.billDate.localeCompare(b.billDate);
+      if (key === "category") return (categoryNameById.get(a.categoryAccountId ?? "") ?? "").localeCompare(categoryNameById.get(b.categoryAccountId ?? "") ?? "");
+      if (key === "dueDate") return a.dueDate.localeCompare(b.dueDate);
+      if (key === "billAmount") return a.amount - b.amount;
+      return 0;
+    };
+    const order = [{ key: listSettings.sortKey, dir: listSettings.sortDir }, ...extraSorts];
+    return [...filtered].sort((a, b) => {
+      for (const { key, dir } of order) {
+        const diff = compare(key, a, b);
+        if (diff !== 0) return dir === "asc" ? diff : -diff;
+      }
+      return 0;
     });
-    return sorted;
-  }, [bills, tab, vendorFilter, listSettings, vendorNameById, categoryNameById]);
+  }, [bills, tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, listSettings, extraSorts, vendorNameById, categoryNameById]);
+
+  // -- Row selection and batch actions --
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  useEffect(() => setSelected(new Set()), [tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, page]);
+  function toggleRow(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const [payingSelected, setPayingSelected] = useState(false);
+  async function deleteSelected() {
+    const ids = [...selected];
+    const yes = await requestConfirmation({
+      warning: true,
+      title: ids.length === 1 ? "Delete bill" : `Delete ${ids.length} bills`,
+      message: `Are you sure you want to delete ${ids.length === 1 ? "this bill" : `these ${ids.length} bills`}?`,
+      confirmLabel: "Yes",
+      cancelLabel: "No"
+    });
+    if (!yes) return;
+    let deleted = 0;
+    for (const id of ids) {
+      try {
+        await remove(id);
+        deleted += 1;
+      } catch {
+        // keep going; the toast below reports how many worked
+      }
+    }
+    setSelected(new Set());
+    toast(
+      deleted === ids.length
+        ? { variant: "success", title: deleted === 1 ? "Bill deleted" : `${deleted} bills deleted` }
+        : { variant: "error", title: `Deleted ${deleted} of ${ids.length} bills`, description: "Some bills could not be deleted." }
+    );
+  }
 
   const total = useMemo(() => sortedFilteredBills.reduce((sum, b) => sum + b.amount, 0), [sortedFilteredBills]);
   const totalPages = Math.max(1, Math.ceil(sortedFilteredBills.length / listSettings.rowsPerPage));
@@ -350,16 +441,34 @@ export function BillsPage() {
             className="flex items-center gap-1.5 rounded-full border border-[var(--color-button-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            Filter
+            Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
           </button>
           {filterOpen ? (
-            <div className="absolute left-0 top-full z-20 mt-2 w-64 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+            <div className="absolute left-0 top-full z-20 mt-2 w-72 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
               <div className="mb-3 flex flex-col gap-1">
                 <span className="text-xs text-[var(--color-icon-secondary)]">Vendor</span>
                 <Select value={vendorFilter} onChange={setVendorFilter} options={[{ value: "", label: "All vendors" }, ...vendorOptions]} placeholder="All vendors" allowCustomValue={false} optionSize="sm" />
               </div>
+              <div className="mb-3 flex flex-col gap-1">
+                <span className="text-xs text-[var(--color-icon-secondary)]">Category</span>
+                <Select value={categoryFilter} onChange={setCategoryFilter} options={[{ value: "", label: "All categories" }, ...categoryOptions]} placeholder="All categories" allowCustomValue={false} optionSize="sm" />
+              </div>
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-[var(--color-icon-secondary)]">Due from</span>
+                  <DateField value={dueFrom} onChange={setDueFrom} />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-[var(--color-icon-secondary)]">Due to</span>
+                  <DateField value={dueTo} onChange={setDueTo} />
+                </div>
+              </div>
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                <NumberField label="Min amount" currency placeholder="0.00" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} />
+                <NumberField label="Max amount" currency placeholder="0.00" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} />
+              </div>
               <div className="flex justify-between">
-                <Button variant="secondary" size="sm" onClick={() => setVendorFilter("")}>
+                <Button variant="secondary" size="sm" onClick={resetFilters}>
                   Reset
                 </Button>
                 <Button variant="primary" size="sm" onClick={() => setFilterOpen(false)}>
@@ -413,12 +522,36 @@ export function BillsPage() {
         </Card>
       ) : null}
 
+      {selected.size > 0 ? (
+        <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm text-[var(--color-text-global)]">
+          <span className="font-medium">{selected.size} selected</span>
+          {tab === "OPEN" ? (
+            <Button size="sm" variant="primary" onClick={() => setPayingSelected(true)}>
+              Pay selected
+            </Button>
+          ) : null}
+          <Button size="sm" variant="secondary" onClick={() => void deleteSelected()}>
+            Delete
+          </Button>
+          <button type="button" onClick={() => setSelected(new Set())} className="text-[var(--color-link-action)] hover:underline">
+            Clear
+          </button>
+        </div>
+      ) : null}
+
       <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
         <table className="w-full min-w-[1000px] border-collapse text-sm">
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">
-                <input type="checkbox" className="qbo-checkbox" disabled />
+                <input
+                  type="checkbox"
+                  className="qbo-checkbox"
+                  aria-label="Select all bills on this page"
+                  disabled={pageRows.length === 0}
+                  checked={pageRows.length > 0 && pageRows.every((b) => selected.has(b.id))}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(pageRows.map((b) => b.id)) : new Set())}
+                />
               </th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Bill</th>
               {visibleColumns.map((id) => (
@@ -433,11 +566,18 @@ export function BillsPage() {
                   ) : SORTABLE_COLUMNS.includes(id) ? (
                     <button
                       type="button"
-                      onClick={() => setListSettings((c) => ({ ...c, sortKey: id, sortDir: c.sortKey === id && c.sortDir === "asc" ? "desc" : "asc" }))}
+                      onClick={(e) => clickSort(id, e.shiftKey)}
+                      title="Click to sort. Shift-click to add a second sort."
                       className={`flex items-center gap-1 hover:text-[var(--color-text-global)] ${id === "billAmount" ? "ml-auto" : ""}`}
                     >
                       {COLUMN_LABELS[id]}
                       {listSettings.sortKey === id ? <ChevronDown className={`h-3 w-3 transition-transform ${listSettings.sortDir === "asc" ? "rotate-180" : ""}`} aria-hidden="true" /> : null}
+                      {extraSorts.some((s) => s.key === id) ? (
+                        <span className="inline-flex items-center text-[10px]">
+                          {extraSorts.findIndex((s) => s.key === id) + 2}
+                          <ChevronDown className={`h-3 w-3 transition-transform ${extraSorts.find((s) => s.key === id)?.dir === "asc" ? "rotate-180" : ""}`} aria-hidden="true" />
+                        </span>
+                      ) : null}
                     </button>
                   ) : (
                     COLUMN_LABELS[id]
@@ -485,7 +625,7 @@ export function BillsPage() {
                   }`}
                 >
                   <td className={`${cellPadding} align-top`}>
-                    <input type="checkbox" className="qbo-checkbox" disabled />
+                    <input type="checkbox" className="qbo-checkbox" aria-label="Select bill" checked={selected.has(bill.id)} onChange={() => toggleRow(bill.id)} />
                   </td>
                   <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-[13px]`}>
                     <button type="button" onClick={() => startEdit(bill)} className="font-medium text-[var(--color-text-global)] hover:underline">
@@ -667,6 +807,23 @@ export function BillsPage() {
             });
           }}
           onClose={() => setShowNewBillModal(false)}
+        />
+      ) : null}
+
+      {payingSelected ? (
+        <PayBillsModal
+          bills={openBills.filter((b) => selected.has(b.id))}
+          vendorNameById={vendorNameById}
+          accounts={accounts}
+          onPay={pay}
+          onEnterNewBill={() => {
+            setPayingSelected(false);
+            setShowNewBillModal(true);
+          }}
+          onClose={() => {
+            setPayingSelected(false);
+            setSelected(new Set());
+          }}
         />
       ) : null}
 
