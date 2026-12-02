@@ -18,13 +18,15 @@ import { QuickAddMenu, SplitButton } from "@/components/bank-register/register-h
 import { PageHeader } from "@/components/layout/page-header";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Button } from "@/components/ui/button";
+import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { printHtml } from "@/lib/print/transaction-print";
 import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, localId, useLocalCollection } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey, localId, usePersistedJSON, useLocalCollection } from "@/lib/local-store/use-local-collection";
 import type { PendingBankTxn, PendingTxnStatus } from "@/lib/local-store/accounting-types";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
@@ -43,7 +45,7 @@ function formatDisplayDate(isoDate: string): string {
 
 const CARDS_COLLAPSED_COUNT = 3;
 const CELL = "border-l border-[var(--color-divider-tertiary)] px-[10px] py-0 align-middle text-sm leading-[21px]";
-const PAGE_SIZE = 50;
+const PAGE_SIZE_OPTIONS = [25, 50, 100];
 
 type DatePreset = "all" | "30d" | "month" | "year";
 type StatusFilter = "all" | "categorized" | "uncategorized";
@@ -118,6 +120,26 @@ export function BankTransactionsPage() {
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  // Settings (rows per page) and the account order set in "Reorder accounts", kept per company in this browser.
+  const [pageSize, setPageSize] = usePersistedJSON<number>(
+    activeCompany ? companyScopedKey(activeCompany.name, "bank-transactions-page-size") : "newgl:phase1:pending:bank-transactions-page-size",
+    50
+  );
+  const [accountOrder, setAccountOrder] = usePersistedJSON<string[]>(
+    activeCompany ? companyScopedKey(activeCompany.name, "bank-account-order") : "newgl:phase1:pending:bank-account-order",
+    []
+  );
+  const [reorderMode, setReorderMode] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (settingsRef.current && !settingsRef.current.contains(event.target as Node)) setSettingsOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [settingsOpen]);
   const [filesTxnId, setFilesTxnId] = useState<string | null>(null);
   const bankFiles = useLinkedFiles("bank");
   const rowFileInput = useRef<HTMLInputElement>(null);
@@ -133,7 +155,23 @@ export function BankTransactionsPage() {
     services.transactionService.listTransactions({ status: "POSTED" }).then(setPostedTransactions).catch(() => setPostedTransactions([]));
   }, [services]);
 
-  const bankAccounts = useMemo(() => accounts.filter((a) => isRegisterAccountCategory(a.category)), [accounts]);
+  const bankAccounts = useMemo(() => {
+    const list = accounts.filter((a) => isRegisterAccountCategory(a.category));
+    // Accounts the user ordered come first, in that order; the rest keep their usual order after them.
+    const rank = (id: string) => {
+      const i = accountOrder.indexOf(id);
+      return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    return [...list].sort((a, b) => rank(a.id) - rank(b.id));
+  }, [accounts, accountOrder]);
+  function moveAccount(id: string, direction: -1 | 1) {
+    const ids = bankAccounts.map((a) => a.id);
+    const from = ids.indexOf(id);
+    const to = from + direction;
+    if (from === -1 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    setAccountOrder(ids);
+  }
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountSearch, setAccountSearch] = useState("");
@@ -289,12 +327,12 @@ export function BankTransactionsPage() {
         : dateFilteredTxns.filter((t) => Boolean(t.categoryAccountId || t.categoryLabel) === (statusFilter === "categorized")),
     [dateFilteredTxns, statusFilter]
   );
-  const totalPages = Math.max(1, Math.ceil(visibleTxns.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(visibleTxns.length / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const pageStart = visibleTxns.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
-  const pageEnd = Math.min(currentPage * PAGE_SIZE, visibleTxns.length);
-  const pagedTxns = useMemo(() => visibleTxns.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), [visibleTxns, currentPage]);
-  useEffect(() => setPage(1), [tab, search, datePreset, statusFilter, selectedAccountId]);
+  const pageStart = visibleTxns.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const pageEnd = Math.min(currentPage * pageSize, visibleTxns.length);
+  const pagedTxns = useMemo(() => visibleTxns.slice((currentPage - 1) * pageSize, currentPage * pageSize), [visibleTxns, currentPage, pageSize]);
+  useEffect(() => setPage(1), [tab, search, datePreset, statusFilter, selectedAccountId, pageSize]);
   useEffect(() => {
     setSelectedIds(new Set());
     setExpandedId(null);
@@ -575,6 +613,17 @@ export function BankTransactionsPage() {
     toast({ variant: "success", title: `${rows.length} transaction${rows.length === 1 ? "" : "s"} moved back to Pending` });
   }
 
+  // Export and Print: the ticked rows, or every row in the current tab with the filters applied.
+  function listData(): ListData {
+    const rows = selectedIds.size > 0 ? visibleTxns.filter((t) => selectedIds.has(t.id)) : visibleTxns;
+    const tabLabel = tab === "PENDING" ? "Pending" : tab === "POSTED" ? "Posted" : "Excluded";
+    return {
+      title: `Bank transactions - ${selectedAccount?.name ?? "All accounts"} (${tabLabel})`,
+      columns: ["Date", "Bank description", "Spent", "Received", "From/To", "Category"],
+      rows: rows.map((t) => [formatDisplayDate(t.date), t.description, t.spent ? formatMoney(t.spent) : "", t.received ? formatMoney(t.received) : "", t.payee ?? "", t.categoryLabel ?? ""])
+    };
+  }
+
   if (!activeCompany) {
     return <p className="text-sm text-[var(--color-text-primary)]">Loading…</p>;
   }
@@ -647,12 +696,8 @@ export function BankTransactionsPage() {
                 <button type="button" onClick={() => setShowAccountCards((v) => !v)} className="hover:underline">
                   {showAccountCards ? "Hide account cards" : "Show account cards"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => toast({ variant: "info", title: "Reordering accounts isn't available yet" })}
-                  className="hover:underline"
-                >
-                  Reorder accounts
+                <button type="button" onClick={() => setReorderMode((v) => !v)} className="hover:underline">
+                  {reorderMode ? "Done reordering" : "Reorder accounts"}
                 </button>
               </div>
               <div className="mt-2 max-h-96 overflow-y-auto">
@@ -696,6 +741,28 @@ export function BankTransactionsPage() {
                             </span>
                           </span>
                         </button>
+                        {reorderMode && accountSearch.trim() === "" ? (
+                          <span className="flex flex-col text-[var(--color-icon-secondary)]">
+                            <button
+                              type="button"
+                              aria-label={`Move ${a.name} up`}
+                              disabled={bankAccounts[0]?.id === a.id}
+                              onClick={() => moveAccount(a.id, -1)}
+                              className="hover:text-[var(--color-text-global)] disabled:opacity-30"
+                            >
+                              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move ${a.name} down`}
+                              disabled={bankAccounts[bankAccounts.length - 1]?.id === a.id}
+                              onClick={() => moveAccount(a.id, 1)}
+                              className="hover:text-[var(--color-text-global)] disabled:opacity-30"
+                            >
+                              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </span>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => {
@@ -885,9 +952,24 @@ export function BankTransactionsPage() {
               </button>
             </span>
             <span className="flex items-center gap-3 text-[var(--color-icon-secondary)]">
-              <IconButton icon={Printer} label="Print" size="sm" />
-              <IconButton icon={Share} label="Export" size="sm" />
-              <IconButton icon={Settings} label="Settings" size="sm" />
+              <IconButton icon={Printer} label="Print" size="sm" disabled={visibleTxns.length === 0} onClick={() => printHtml(listPrintHtml(listData(), activeCompany.name))} />
+              <IconButton icon={Share} label="Export" size="sm" disabled={visibleTxns.length === 0} onClick={() => downloadCsv(listData(), "bank-transactions")} />
+              <span className="relative" ref={settingsRef}>
+                <IconButton icon={Settings} label="Settings" size="sm" onClick={() => setSettingsOpen((v) => !v)} />
+                {settingsOpen ? (
+                  <div className="absolute right-0 top-full z-20 mt-2 w-52 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 text-left shadow-lg">
+                    <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Rows per page</p>
+                    <div className="flex flex-col gap-2">
+                      {PAGE_SIZE_OPTIONS.map((size) => (
+                        <label key={size} className="flex items-center gap-2 text-sm text-[var(--color-text-global)]">
+                          <input type="radio" name="bank-page-size" checked={pageSize === size} onChange={() => setPageSize(size)} />
+                          {size}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </span>
             </span>
           </div>
         </div>
