@@ -426,7 +426,7 @@ export function CustomersPage() {
                     if ((event.target as HTMLElement).closest("a, button, input, label, select, textarea, [role='menu'], [role='menuitem']")) return;
                     router.push(`/customerdetail?nameId=${encodeURIComponent(customer.id)}`);
                   }}
-                  className="cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
+                  className="h-[57px] cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
                 >
                   <td className="p-2 align-top">
                     <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${customer.name}`} checked={selected.has(customer.id)} onChange={() => toggleRow(customer.id)} />
@@ -455,7 +455,7 @@ export function CustomersPage() {
                     {formatMoney(openBalanceByCustomer.get(customer.id) ?? 0)}
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px]">
-                    <span className="flex items-center justify-end gap-2">
+                    <span className="inline-flex items-center gap-2">
                       <button type="button" onClick={() => setInvoiceDrawerFor(customer.id)} className="font-medium text-[var(--color-link-action)] hover:underline">
                         Create invoice
                       </button>
