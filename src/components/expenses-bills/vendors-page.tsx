@@ -540,7 +540,15 @@ export function VendorsPage() {
               </tr>
             ) : (
               pageRows.map((vendor) => (
-                <tr key={vendor.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
+                <tr
+                  key={vendor.id}
+                  onClick={(event) => {
+                    // Anywhere on the row opens the vendor, except the checkbox, links, buttons and menus in it.
+                    if ((event.target as HTMLElement).closest("a, button, input, label, select, textarea, [role='menu'], [role='menuitem']")) return;
+                    router.push(`/vendordetail?nameId=${encodeURIComponent(vendor.id)}`);
+                  }}
+                  className="cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
+                >
                   <td className="p-2 align-top">
                     <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${vendor.name}`} checked={selected.has(vendor.id)} onChange={() => toggleRow(vendor.id)} />
                   </td>
