@@ -314,7 +314,7 @@ export function CustomerDetailPage() {
 
       <div className="flex flex-wrap items-start gap-4">
         {directoryOpen ? (
-          <aside className="w-[310px] shrink-0 rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-3">
+          <aside className="sticky top-2 flex h-[calc(100vh-150px)] min-h-[420px] w-[310px] shrink-0 flex-col rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-3">
             <div className="mb-1 flex items-center justify-end gap-1">
               <button type="button" aria-label="Hide the customer list" title="Hide the customer list" onClick={() => setDirectoryOpen(false)} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><PanelLeftClose className="h-5 w-5" aria-hidden="true" /></button>
               <button type="button" aria-label="New customer" title="New customer" onClick={() => router.push("/all-apps/customer-hub/customers?new=1")} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><Plus className="h-5 w-5" aria-hidden="true" /></button>
@@ -364,7 +364,7 @@ export function CustomerDetailPage() {
               </div>
             </div>
             <p className="mt-3 border-t border-[var(--color-divider-tertiary)] pt-3 text-center text-sm">{recent ? "Recently viewed customers" : "All customers"}</p>
-            <ul className="mt-1 max-h-[560px] overflow-y-auto">
+            <ul className="mt-1 min-h-0 flex-1 overflow-y-auto">
               {list.map((c) => (
                 <li key={c.id}>
                   <Link href={`/customerdetail?nameId=${encodeURIComponent(c.id)}`} className={`block px-4 py-3 text-base ${c.id === nameId ? "bg-[var(--color-action-passive-subtle-hover)]" : "hover:bg-[var(--color-action-passive-subtle-hover)]"}`}>
