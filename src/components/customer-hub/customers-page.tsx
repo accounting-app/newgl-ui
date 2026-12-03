@@ -6,7 +6,7 @@ import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-heade
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Printer, Search, Settings, Share } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Printer, Search, Share, SlidersHorizontal } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
@@ -252,15 +252,12 @@ export function CustomersPage() {
     <>
       <PageBreadcrumb section="Sales &amp; Get Paid" title="Customers" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
-        <h1 className={`flex items-center gap-3 ${PAGE_TITLE_CLASS}`}>
-          Customers
-          <button type="button" onClick={() => setBatchOpen(true)} className="text-base font-normal text-[var(--color-negative)] hover:underline">
-            Batch Edit Customers
-          </button>
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-sm font-medium text-[var(--color-link-action)] opacity-60">
+        <div>
+          <h1 className={PAGE_TITLE_CLASS}>Customers</h1>
+          <button type="button" disabled title="Not available yet" className="mt-1 block cursor-not-allowed text-base text-[var(--color-link-action)] underline opacity-60">
             Check out the new view with filters
           </button>
-        </h1>
+        </div>
         <div className="relative" ref={newCustomerMenuRef}>
           <div className="flex overflow-hidden rounded-md">
             <Button variant="primary" className="rounded-r-none" onClick={() => setPanel("new")}>
@@ -287,25 +284,30 @@ export function CustomersPage() {
         </div>
       </div>
 
-      {summaryOpen ? (
-        <div className="mb-2 grid grid-cols-2 gap-x-px rounded bg-[var(--color-container-background-accent)] px-2 py-1 sm:grid-cols-4">
-          {[
-            { label: `${estimatesOpen.length} estimates`, value: estimatesOpenTotal, bar: "bg-cyan-400" },
-            { label: `${overdueInvoices.length} overdue invoices`, value: overdueTotal, bar: "bg-orange-400" },
-            { label: `${openInvoices.length} open invoices and credits`, value: openTotal, bar: "bg-[var(--color-icon-secondary)]" },
-            { label: `${recentlyPaid.length} recently paid`, value: recentlyPaidTotal, bar: "bg-[var(--color-positive)]" }
-          ].map((tile) => (
-            <div key={tile.label} className="px-1 py-3">
-              <p className="text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(tile.value)}</p>
-              <p className="text-xs text-[var(--color-text-primary)]">{tile.label}</p>
-              <div className={`mt-4 h-3 ${tile.bar}`} />
-            </div>
-          ))}
+      <div className="mb-2 rounded bg-[var(--color-container-background-accent)] px-2 py-1">
+        {summaryOpen ? (
+          <div className="grid grid-cols-2 gap-x-px sm:grid-cols-4">
+            {[
+              { label: `${estimatesOpen.length} estimates`, value: estimatesOpenTotal, bar: "bg-cyan-400" },
+              { label: `${overdueInvoices.length} overdue invoices`, value: overdueTotal, bar: "bg-orange-400" },
+              { label: `${openInvoices.length} open invoices and credits`, value: openTotal, bar: "bg-[var(--color-icon-secondary)]" },
+              { label: `${recentlyPaid.length} recently paid`, value: recentlyPaidTotal, bar: "bg-[var(--color-positive)]" }
+            ].map((tile) => (
+              <div key={tile.label} className="px-1 py-3">
+                <p className="text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(tile.value)}</p>
+                <p className="text-xs text-[var(--color-text-primary)]">{tile.label}</p>
+                <div className={`mt-4 h-3 ${tile.bar}`} />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div className="flex justify-end">
+          <IconButton icon={summaryOpen ? ChevronUp : ChevronDown} label={summaryOpen ? "Collapse summary" : "Expand summary"} size="sm" onClick={() => setSummaryOpen((v) => !v)} />
         </div>
-      ) : null}
-      <div className="mb-4 flex justify-end">
-        <IconButton icon={summaryOpen ? ChevronUp : ChevronDown} label={summaryOpen ? "Collapse summary" : "Expand summary"} size="sm" onClick={() => setSummaryOpen((v) => !v)} />
       </div>
+      <button type="button" onClick={() => setBatchOpen(true)} className="mb-4 text-base text-[var(--color-negative)] hover:underline">
+        Batch Edit Customers
+      </button>
 
       <UnlistedPayeesBanner />
 
@@ -332,7 +334,10 @@ export function CustomersPage() {
           <IconButton icon={Printer} label="Print" size="sm" disabled={visibleCustomers.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
           <IconButton icon={Share} label="Export" size="sm" disabled={visibleCustomers.length === 0} onClick={() => downloadCsv(listData(), "customers")} />
           <div className="relative" ref={settingsRef}>
-            <IconButton icon={Settings} label="Settings" size="sm" onClick={() => setSettingsOpen((v) => !v)} />
+            <button type="button" onClick={() => setSettingsOpen((v) => !v)} aria-expanded={settingsOpen} className="flex items-center gap-1.5 px-2 py-1 text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]">
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              Customize
+            </button>
             {settingsOpen ? (
               <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
                 <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
@@ -414,7 +419,15 @@ export function CustomersPage() {
               </tr>
             ) : (
               pageRows.map((customer) => (
-                <tr key={customer.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
+                <tr
+                  key={customer.id}
+                  onClick={(event) => {
+                    // Anywhere on the row opens the customer, except the checkbox, links, buttons and menus in it.
+                    if ((event.target as HTMLElement).closest("a, button, input, label, select, textarea, [role='menu'], [role='menuitem']")) return;
+                    router.push(`/customerdetail?nameId=${encodeURIComponent(customer.id)}`);
+                  }}
+                  className="cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
+                >
                   <td className="p-2 align-top">
                     <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${customer.name}`} checked={selected.has(customer.id)} onChange={() => toggleRow(customer.id)} />
                   </td>
