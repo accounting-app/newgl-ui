@@ -27,6 +27,9 @@ export type ContactExtras = {
   country?: string;
   terms?: string;
   accountNo?: string;
+  /** Bill Pay: only the last 4 digits of the bank account are kept (never the full number), plus the 9-digit routing number. */
+  achAccountLast4?: string;
+  achRouting?: string;
   noteList?: ContactNote[];
 };
 

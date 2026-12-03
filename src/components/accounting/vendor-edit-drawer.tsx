@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronUp, Contact, FileText, Landmark, MapPin, SquarePen, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Contact, FileText, Info, Landmark, MapPin, SquarePen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { VendorAttachments } from "@/components/accounting/vendor-attachments";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { accountNumberError, lastFour, maskedAccount, routingNumberError } from "@/lib/contacts/ach-info";
 import { composeAddress, type ContactExtras } from "@/lib/contacts/contact-extras";
 import type { UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 
 // QBO's "Vendor" edit panel: one scrolling panel with five sections and a
 // shortcut icon for each. What the vendor record can store goes to the vendor
@@ -17,6 +20,7 @@ import type { UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
 // the rest is kept in this browser (see contact-extras).
 
 type SectionId = "contact" | "address" | "notes" | "ach" | "additional";
+export type VendorEditSection = SectionId;
 
 function Section({ id, icon, title, children, refs }: { id: SectionId; icon: ReactNode; title: string; children: ReactNode; refs: React.MutableRefObject<Partial<Record<SectionId, HTMLElement | null>>> }) {
   const [open, setOpen] = useState(true);
@@ -38,10 +42,13 @@ export function VendorEditDrawer({
   vendor,
   extras,
   expenseAccountOptions,
+  initialSection,
   onSave,
   onClose
 }: {
   vendor: Vendor;
+  /** Scrolls straight to this section when the panel opens (e.g. "ach" from "Add payment info"). */
+  initialSection?: SectionId;
   extras: ContactExtras;
   expenseAccountOptions: { value: string; label: string }[];
   onSave: (patch: UpdateVendorInput, extras: ContactExtras) => Promise<void>;
@@ -56,6 +63,9 @@ export function VendorEditDrawer({
   const [is1099, setIs1099] = useState(vendor.is1099Contractor);
   const [x, setX] = useState<ContactExtras>(extras);
   const [showPreview, setShowPreview] = useState(false);
+  const [showLines, setShowLines] = useState(Boolean(extras.street2));
+  const [achAccount, setAchAccount] = useState("");
+  const [achRouting, setAchRouting] = useState(extras.achRouting ?? "");
   const [saving, setSaving] = useState(false);
   const refs = useRef<Partial<Record<SectionId, HTMLElement | null>>>({});
   const set = (key: keyof ContactExtras) => (event: { target: { value: string } }) => setX((current) => ({ ...current, [key]: event.target.value }));
@@ -73,6 +83,12 @@ export function VendorEditDrawer({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
+  useEffect(() => {
+    if (!initialSection) return;
+    const timer = window.setTimeout(() => refs.current[initialSection]?.scrollIntoView({ block: "start" }), 50);
+    return () => window.clearTimeout(timer);
+  }, [initialSection]);
+
   const jump = (id: SectionId) => refs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
   const preview = composeAddress(x);
 
@@ -86,8 +102,12 @@ export function VendorEditDrawer({
     vendor.defaultExpenseAccountId && defaultCategory === "" ? "Default expense category" : ""
   ].filter(Boolean);
 
+  const accountError = accountNumberError(achAccount);
+  const routingError = routingNumberError(achRouting);
+  const renamed = name.trim() !== "" && name.trim() !== vendor.name;
+
   async function save() {
-    if (!name.trim() || clearedFields.length > 0) return;
+    if (!name.trim() || clearedFields.length > 0 || accountError || routingError) return;
     setSaving(true);
     try {
       await onSave(
@@ -101,7 +121,8 @@ export function VendorEditDrawer({
           defaultExpenseAccountId: defaultCategory || undefined,
           is1099Contractor: is1099
         },
-        x
+        // Only the last four digits of a new account number are kept, never the number itself.
+        { ...x, achAccountLast4: achAccount.trim() ? lastFour(achAccount) : x.achAccountLast4, achRouting: achRouting.trim() || undefined }
       );
     } finally {
       setSaving(false);
@@ -132,6 +153,11 @@ export function VendorEditDrawer({
               <InputField label="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
               <InputField label="Vendor display name *" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
+            {renamed ? (
+              <p className="mt-1 text-xs text-[var(--color-icon-secondary)]">
+                Transactions already entered under &quot;{vendor.name}&quot; keep that name, so they won&apos;t count toward this vendor&apos;s balance or list.
+              </p>
+            ) : null}
             <div className="mt-4 grid grid-cols-5 gap-4">
               <InputField label="Title" value={x.title ?? ""} onChange={set("title")} />
               <InputField label="First name" value={x.firstName ?? ""} onChange={set("firstName")} />
@@ -161,28 +187,67 @@ export function VendorEditDrawer({
           <Section id="address" refs={refs} icon={<MapPin className="h-6 w-6" aria-hidden="true" />} title="Address">
             <div className="grid grid-cols-2 gap-4">
               <InputField label="Street address 1" value={x.street1 ?? ""} onChange={set("street1")} />
-              <InputField label="Street address 2" value={x.street2 ?? ""} onChange={set("street2")} />
+              {showLines ? <InputField label="Street address 2" value={x.street2 ?? ""} onChange={set("street2")} /> : <div />}
               <InputField label="City" value={x.city ?? ""} onChange={set("city")} />
               <InputField label="State" value={x.state ?? ""} onChange={set("state")} />
               <InputField label="ZIP code" value={x.zip ?? ""} onChange={set("zip")} />
               <InputField label="Country" value={x.country ?? ""} onChange={set("country")} />
             </div>
+            {!showLines ? (
+              <button type="button" onClick={() => setShowLines(true)} className="mt-3 flex items-center gap-1 text-base text-[var(--color-text-primary)] hover:underline">
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                Add lines
+              </button>
+            ) : null}
             <button type="button" onClick={() => setShowPreview((v) => !v)} className="mt-4 text-base text-[var(--color-link-action)] hover:underline">Preview address</button>
             {showPreview ? <p className="mt-2 text-base text-[var(--color-text-global)]">{preview ?? "No address entered yet."}</p> : null}
           </Section>
 
           <Section id="notes" refs={refs} icon={<SquarePen className="h-6 w-6" aria-hidden="true" />} title="Notes and attachments">
             <Textarea label="Notes" rows={4} value={x.notes ?? ""} onChange={set("notes")} />
-            <div className="mt-4 rounded-lg border border-dashed border-[var(--color-divider-tertiary)] px-4 py-6 text-center text-sm text-[var(--color-text-disabled)]" title="Attachments aren't available yet">
-              Add attachment (not available yet)
-              <p className="mt-1 text-xs">Max file size: 20 MB</p>
-            </div>
+            <p className="mb-1 mt-4 text-sm text-[var(--color-text-primary)]">Attachments</p>
+            <VendorAttachments vendorId={vendor.id} />
           </Section>
 
           <Section id="ach" refs={refs} icon={<Landmark className="h-6 w-6" aria-hidden="true" />} title="Bill Pay ACH info">
-            <p className="rounded-md bg-[var(--color-container-background-accent)] px-4 py-3 text-sm text-[var(--color-text-primary)]">
-              Bill Pay isn&apos;t connected yet, so bank account and routing numbers can&apos;t be saved here.
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <InputField
+                  label="Bank account number"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={achAccount}
+                  onChange={(e) => setAchAccount(e.target.value)}
+                  placeholder={extras.achAccountLast4 ? maskedAccount(extras.achAccountLast4) : undefined}
+                />
+                <p className={`mt-1 text-sm ${accountError ? "text-[var(--color-negative)]" : "text-[var(--color-icon-secondary)]"}`}>{accountError ?? "Bank account number is 5-17 digits."}</p>
+              </div>
+              <div>
+                <InputField label="Routing number" inputMode="numeric" autoComplete="off" value={achRouting} onChange={(e) => setAchRouting(e.target.value)} />
+                <p className={`mt-1 text-sm ${routingError ? "text-[var(--color-negative)]" : "text-[var(--color-icon-secondary)]"}`}>{routingError ?? "Routing number is 9 digits."}</p>
+              </div>
+            </div>
+            <p className="mt-3 flex items-start gap-2 text-sm text-[var(--color-text-primary)]">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              Check the payment info. Payments sent to the wrong recipient may not be recoverable.
             </p>
+            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">
+              Bill Pay isn&apos;t connected yet, so no payment is sent. Only the last four digits of the account number are kept in this browser, never the whole number.
+              {extras.achAccountLast4 ? ` On file: ${maskedAccount(extras.achAccountLast4)}. Type a new number to replace it.` : ""}
+            </p>
+            {extras.achAccountLast4 || extras.achRouting ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAchAccount("");
+                  setAchRouting("");
+                  setX((c) => ({ ...c, achAccountLast4: undefined, achRouting: undefined }));
+                }}
+                className="mt-2 text-sm text-[var(--color-link-action)] hover:underline"
+              >
+                Clear payment info
+              </button>
+            ) : null}
           </Section>
 
           <Section id="additional" refs={refs} icon={<FileText className="h-6 w-6" aria-hidden="true" />} title="Additional info">
@@ -200,6 +265,11 @@ export function VendorEditDrawer({
             <div className="mt-4">
               <Checkbox label="Track payments for 1099" checked={is1099} onChange={(e) => setIs1099(e.target.checked)} />
             </div>
+            <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Opening balance</p>
+            <div className="grid grid-cols-2 gap-4" title="The opening balance can only be set when a vendor is created">
+              <InputField label="Opening balance" disabled value="" onChange={() => undefined} />
+              <InputField label="As of" disabled value={formatUsDate(localTodayIso())} onChange={() => undefined} />
+            </div>
           </Section>
         </div>
 
@@ -210,7 +280,7 @@ export function VendorEditDrawer({
         ) : null}
         <div className="flex justify-end gap-3 border-t border-[var(--color-divider-tertiary)] px-6 py-4">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={() => void save()} disabled={saving || name.trim() === "" || clearedFields.length > 0}>{saving ? "Saving..." : "Save"}</Button>
+          <Button variant="primary" onClick={() => void save()} disabled={saving || name.trim() === "" || clearedFields.length > 0 || Boolean(accountError) || Boolean(routingError)}>{saving ? "Saving..." : "Save"}</Button>
         </div>
       </div>
     </div>

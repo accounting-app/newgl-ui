@@ -15,7 +15,9 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
-import { VendorEditDrawer } from "@/components/accounting/vendor-edit-drawer";
+import { VendorAttachments } from "@/components/accounting/vendor-attachments";
+import { VendorEditDrawer, type VendorEditSection } from "@/components/accounting/vendor-edit-drawer";
+import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
@@ -67,7 +69,8 @@ const VENDOR_TABS = ["Transaction List", "Vendor Details", "Notes"] as const;
 export function VendorDetailPage() {
   const router = useRouter();
   const { toast } = useToast();
-  const nameId = useSearchParams().get("nameId") ?? "";
+  const searchParams = useSearchParams();
+  const nameId = searchParams.get("nameId") ?? "";
   const services = useMemo(() => getServiceContainer(), []);
   const vendors = useVendors();
   const customers = useCustomers();
@@ -111,6 +114,16 @@ export function VendorDetailPage() {
   const [dateRange, setDateRange] = useState("");
   const [extras, setExtras] = useState<ContactExtras>({});
   const [editing, setEditing] = useState(false);
+  const [editSection, setEditSection] = useState<VendorEditSection | undefined>(undefined);
+  // "Add payment info" on the Vendors list lands here with ?edit=ach and opens the panel at that section.
+  useEffect(() => {
+    const edit = searchParams.get("edit");
+    if (edit === "ach") {
+      setEditSection("ach");
+      setEditing(true);
+      window.history.replaceState(null, "", `/vendordetail?nameId=${encodeURIComponent(nameId)}`);
+    }
+  }, [searchParams, nameId]);
   const [noteDraft, setNoteDraft] = useState("");
   const [addingNote, setAddingNote] = useState(false);
   const { activeCompany } = useCompany();
@@ -270,7 +283,7 @@ export function VendorDetailPage() {
             Give feedback
           </button>
           <div className="inline-flex">
-            <button type="button" onClick={() => setEditing(true)} disabled={!vendor} className={`${QBO_OUTLINE_SPLIT_MAIN_BUTTON} disabled:opacity-50`}>Edit</button>
+            <button type="button" onClick={() => { setEditSection(undefined); setEditing(true); }} disabled={!vendor} className={`${QBO_OUTLINE_SPLIT_MAIN_BUTTON} disabled:opacity-50`}>Edit</button>
             <DropdownMenu
               trigger={(props) => (
                 <button type="button" {...props} disabled={!vendor} aria-label="Edit menu" title="Edit menu" className={`${QBO_OUTLINE_SPLIT_TOGGLE_BUTTON} disabled:opacity-50`}>
@@ -369,12 +382,12 @@ export function VendorDetailPage() {
                   <dl className="mt-5 grid grid-cols-3 gap-x-8 gap-y-5 text-sm">
                     <div><dt>Company</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.companyName ?? "-"}</dd></div>
                     <div><dt>Billing address</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.address ?? "-"}</dd></div>
-                    <div><dt>Bill Pay ACH info</dt><dd className="text-base text-[var(--color-text-global)]">-</dd></div>
+                    <div><dt>Bill Pay ACH info</dt><dd className="text-base text-[var(--color-text-global)]">{extras.achAccountLast4 ? maskedAccount(extras.achAccountLast4) : "-"}</dd></div>
                     <div><dt>Email</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.email ?? "-"}</dd></div>
                     <div><dt>Phone</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.phone ?? "-"}</dd></div>
                     <div>
                       <dt>Notes</dt>
-                      <dd className="text-base text-[var(--color-text-global)]">{extras.notes ?? <button type="button" onClick={() => setEditing(true)} className={LINK}>Add notes</button>}</dd>
+                      <dd className="text-base text-[var(--color-text-global)]">{extras.notes ?? <button type="button" onClick={() => { setEditSection(undefined); setEditing(true); }} className={LINK}>Add notes</button>}</dd>
                     </div>
                   </dl>
                 </section>
@@ -494,7 +507,7 @@ export function VendorDetailPage() {
                 </div>
               ) : tab === "Vendor Details" ? (
                 <div className="mt-4">
-                  <div className="mb-2 flex justify-end"><Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button></div>
+                  <div className="mb-2 flex justify-end"><Button variant="secondary" onClick={() => { setEditSection(undefined); setEditing(true); }}>Edit</Button></div>
                   <div className="grid grid-cols-2 gap-10">
                     <div>
                       <p className="mb-2 text-base text-[var(--color-text-global)]">Contact info</p>
@@ -507,17 +520,14 @@ export function VendorDetailPage() {
                     <div>
                       <p className="mb-2 text-base text-[var(--color-text-global)]">Additional info</p>
                       <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
-                        {([["Bill Pay ACH info", "-"], ["Billing address", dash(vendor.address)], ["Terms", termsLabel ?? "-"], ["Company", dash(vendor.companyName)], ["Notes", dash(extras.notes)]] as const).map(([k, v]) => (
+                        {([["Bill Pay ACH info", extras.achAccountLast4 ? maskedAccount(extras.achAccountLast4) : "-"], ["Billing address", dash(vendor.address)], ["Terms", termsLabel ?? "-"], ["Company", dash(vendor.companyName)], ["Notes", dash(extras.notes)]] as const).map(([k, v]) => (
                           <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
                         ))}
                       </dl>
                     </div>
                   </div>
                   <p className="mb-2 mt-8 text-base text-[var(--color-text-global)]">Attachments</p>
-                  <div className="rounded-lg border border-dashed border-[var(--color-divider-tertiary)] px-4 py-6 text-center text-sm text-[var(--color-text-disabled)]" title="Attachments aren't available yet">
-                    Add attachment (not available yet)
-                    <p className="mt-1">Max file size: 20 MB</p>
-                  </div>
+                  <VendorAttachments vendorId={vendor.id} />
                 </div>
               ) : (
                 <div className="mt-4">
@@ -557,7 +567,7 @@ export function VendorDetailPage() {
         </div>
       </div>
 
-      {editing && vendor ? <VendorEditDrawer vendor={vendor} extras={extras} expenseAccountOptions={expenseAccountOptions} onSave={saveVendor} onClose={() => setEditing(false)} /> : null}
+      {editing && vendor ? <VendorEditDrawer vendor={vendor} extras={extras} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); }} /> : null}
     </div>
   );
 }

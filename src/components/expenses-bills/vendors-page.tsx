@@ -23,6 +23,8 @@ import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
+import { maskedAccount } from "@/lib/contacts/ach-info";
+import { loadExtras } from "@/lib/contacts/contact-extras";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
 import type { Vendor } from "@/lib/services/vendors-service";
@@ -589,10 +591,14 @@ export function VendorsPage() {
                   </td>
                   {listSettings.columns.includes("billPayAch") ? (
                     <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
-                      <p className="text-[var(--color-text-disabled)]">Missing</p>
-                      <button type="button" onClick={() => toast({ variant: "info", title: "Not available yet" })} className="text-[var(--color-link-action)] hover:underline">
-                        Add payment info
-                      </button>
+                      {loadExtras(vendor.id).achAccountLast4 ? (
+                        <p className="text-[var(--color-text-global)]">On file {maskedAccount(loadExtras(vendor.id).achAccountLast4)}</p>
+                      ) : (
+                        <p className="text-[var(--color-text-disabled)]">Missing</p>
+                      )}
+                      <Link href={`/vendordetail?nameId=${encodeURIComponent(vendor.id)}&edit=ach`} className="text-[var(--color-link-action)] hover:underline">
+                        {loadExtras(vendor.id).achAccountLast4 ? "Edit payment info" : "Add payment info"}
+                      </Link>
                     </td>
                   ) : null}
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px]">
