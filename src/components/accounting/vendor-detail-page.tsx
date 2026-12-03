@@ -15,6 +15,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { stashCopiedContact } from "@/lib/contacts/copy-contact";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { createClient } from "@/lib/supabase/client";
 import { MergeVendorsModal } from "@/components/accounting/merge-vendors-modal";
@@ -275,9 +276,14 @@ export function VendorDetailPage() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled
-            title="Will open the New customer form filled with this vendor's info, when the Customers screen is done"
-            className={`${QBO_OUTLINE_BUTTON} cursor-not-allowed opacity-50`}
+            disabled={!vendor}
+            title="Opens the New customer form filled with this vendor's info"
+            onClick={() => {
+              if (!vendor) return;
+              stashCopiedContact({ name: vendor.name, companyName: vendor.companyName, email: vendor.email, phone: vendor.phone, address: vendor.address });
+              router.push("/all-apps/customer-hub/customers?new=1&copy=1");
+            }}
+            className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}
           >
             Copy Info To Customer
           </button>

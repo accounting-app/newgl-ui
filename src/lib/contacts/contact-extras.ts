@@ -18,6 +18,16 @@ export type ContactNote = {
   comments?: NoteComment[];
 };
 
+export type ContactTask = {
+  id: string;
+  title: string;
+  priority: "Low" | "Medium" | "High";
+  assignedTo: string;
+  /** yyyy-mm-dd, or empty for no due date. */
+  dueDate: string;
+  createdAt: string;
+};
+
 export type ContactExtras = {
   shipping?: string;
   notes?: string;
@@ -45,6 +55,7 @@ export type ContactExtras = {
   achAccountLast4?: string;
   achRouting?: string;
   noteList?: ContactNote[];
+  taskList?: ContactTask[];
 };
 
 export const CONTACT_EXTRAS_KEY = "newgl:contact-extras:v1";

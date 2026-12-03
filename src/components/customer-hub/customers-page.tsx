@@ -12,6 +12,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { takeCopiedContact } from "@/lib/contacts/copy-contact";
 import { useReceivableBalances } from "@/lib/hooks/use-receivable-balances";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,22 @@ export function CustomersPage() {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // The "+" on a customer page lands here with ?new=1 and opens the new-customer form.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    const copied = params.get("copy") === "1" ? takeCopiedContact() : null;
+    if (copied) {
+      setName(copied.name);
+      setCompanyName(copied.companyName ?? "");
+      setEmail(copied.email ?? "");
+      setPhone(copied.phone ?? "");
+      setAddress(copied.address ?? "");
+    }
+    setShowForm(true);
+    window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
   const settingsKey = activeCompany ? companyScopedKey(activeCompany.name, "customers-list-settings") : "newgl:phase1:pending:customers-list-settings";

@@ -42,6 +42,7 @@ export function VendorEditDrawer({
   vendor,
   expenseAccountOptions,
   initialSection,
+  initialValues,
   onSave,
   onClose
 }: {
@@ -50,12 +51,14 @@ export function VendorEditDrawer({
   expenseAccountOptions: { value: string; label: string }[];
   /** Scrolls straight to this section when the panel opens (e.g. "ach" from "Add payment info"). */
   initialSection?: SectionId;
+  /** For a new vendor: fields to start with (Copy Info To Vendor). */
+  initialValues?: Partial<VendorForm>;
   /** Called with the body to create (no vendor) or the changed fields to update (a vendor). */
   onSave: (body: CreateVendorInput | UpdateVendorInput) => Promise<void>;
   onClose: () => void;
 }) {
   const isNew = !vendor;
-  const [form, setForm] = useState<VendorForm>(() => (vendor ? vendorFormFromVendor(vendor) : emptyVendorForm()));
+  const [form, setForm] = useState<VendorForm>(() => (vendor ? vendorFormFromVendor(vendor) : { ...emptyVendorForm(), ...initialValues }));
   const [showPreview, setShowPreview] = useState(false);
   const [showLines, setShowLines] = useState(Boolean(form.street2));
   const [saving, setSaving] = useState(false);

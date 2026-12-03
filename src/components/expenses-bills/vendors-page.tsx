@@ -2,6 +2,8 @@
 
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
+import { takeCopiedContact } from "@/lib/contacts/copy-contact";
+import type { VendorForm } from "@/lib/vendors/vendor-form";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -87,6 +89,8 @@ export function VendorsPage() {
   const [search, setSearch] = useState("");
   // The Add / Edit vendor panel: a vendor to edit, "new" to add one, or null when closed.
   const [panel, setPanel] = useState<Vendor | "new" | null>(null);
+  // Fields carried over from a customer ("Copy Info To Vendor") for the New vendor panel.
+  const [copiedValues, setCopiedValues] = useState<Partial<VendorForm> | undefined>(undefined);
 
   const [newVendorMenuOpen, setNewVendorMenuOpen] = useState(false);
   const newVendorMenuRef = useRef<HTMLDivElement>(null);
@@ -111,6 +115,8 @@ export function VendorsPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
+      const copied = params.get("copy") === "1" ? takeCopiedContact() : null;
+      if (copied) setCopiedValues({ name: copied.name, companyName: copied.companyName ?? "", email: copied.email ?? "", phone: copied.phone ?? "", street1: copied.address ?? "" });
       setPanel("new");
       window.history.replaceState(null, "", window.location.pathname);
     }
@@ -366,9 +372,10 @@ export function VendorsPage() {
         <VendorEditDrawer
           key={panel === "new" ? "new" : panel.id}
           vendor={panel === "new" ? undefined : panel}
+          initialValues={panel === "new" ? copiedValues : undefined}
           expenseAccountOptions={expenseAccountOptions}
           onSave={savePanel}
-          onClose={() => setPanel(null)}
+          onClose={() => { setPanel(null); setCopiedValues(undefined); }}
         />
       ) : null}
 
