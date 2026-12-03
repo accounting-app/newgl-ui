@@ -10,8 +10,12 @@ type PayableTxn = {
 
 const keyOf = (name: string) => name.trim().toLowerCase();
 
+// Which side raises the balance: credits for Accounts Payable (what you owe), debits for Accounts
+// Receivable (what you are owed). The customer screens use the same math with "DEBIT".
+export type BalanceSide = "CREDIT" | "DEBIT";
+
 /** Signed balance per payee name (lower-cased): positive = owed to the vendor, negative = paid too much. */
-export function payableBalanceByPayee(transactions: PayableTxn[], isPayableAccount: (accountId: string) => boolean): Map<string, number> {
+export function payableBalanceByPayee(transactions: PayableTxn[], isPayableAccount: (accountId: string) => boolean, side: BalanceSide = "CREDIT"): Map<string, number> {
   const cents = new Map<string, number>();
   for (const txn of transactions) {
     const name = txn.payee?.trim();
@@ -20,7 +24,7 @@ export function payableBalanceByPayee(transactions: PayableTxn[], isPayableAccou
     for (const posting of txn.postings) {
       if (!isPayableAccount(posting.accountId)) continue;
       const value = Math.round(posting.amount * 100);
-      delta += posting.type === "CREDIT" ? value : -value;
+      delta += posting.type === side ? value : -value;
     }
     if (delta !== 0) cents.set(keyOf(name), (cents.get(keyOf(name)) ?? 0) + delta);
   }
@@ -37,7 +41,8 @@ export type PayableEntry = { id: string; date: string; type: string; ref: string
 export function payableEntries(
   transactions: (PayableTxn & { id: string; transactionDate: string; type: string; referenceNumber?: string })[],
   isPayableAccount: (accountId: string) => boolean,
-  vendorName: string
+  vendorName: string,
+  side: BalanceSide = "CREDIT"
 ): PayableEntry[] {
   const entries: PayableEntry[] = [];
   for (const txn of transactions) {
@@ -46,7 +51,7 @@ export function payableEntries(
     for (const posting of txn.postings) {
       if (!isPayableAccount(posting.accountId)) continue;
       const value = Math.round(posting.amount * 100);
-      delta += posting.type === "CREDIT" ? value : -value;
+      delta += posting.type === side ? value : -value;
     }
     if (delta !== 0) entries.push({ id: txn.id, date: txn.transactionDate, type: txn.type, ref: txn.referenceNumber ?? "", effect: delta / 100 });
   }
