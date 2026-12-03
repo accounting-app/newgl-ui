@@ -13,16 +13,17 @@ import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-exp
 import { printHtml } from "@/lib/print/transaction-print";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { ContactNotes } from "@/components/accounting/contact-notes";
+import { createClient } from "@/lib/supabase/client";
 import { MergeVendorsModal } from "@/components/accounting/merge-vendors-modal";
 import { VendorAttachments } from "@/components/accounting/vendor-attachments";
 import { VendorEditDrawer, type VendorEditSection } from "@/components/accounting/vendor-edit-drawer";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
-import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
+import { loadExtras, saveExtras, type ContactExtras, type ContactNote } from "@/lib/contacts/contact-extras";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
@@ -125,8 +126,13 @@ export function VendorDetailPage() {
       window.history.replaceState(null, "", `/vendordetail?nameId=${encodeURIComponent(nameId)}`);
     }
   }, [searchParams, nameId]);
-  const [noteDraft, setNoteDraft] = useState("");
-  const [addingNote, setAddingNote] = useState(false);
+  // Notes are signed with the signed-in email, as QuickBooks signs them with the user's name.
+  const [noteAuthor, setNoteAuthor] = useState("You");
+  useEffect(() => {
+    createClient().auth.getUser().then(({ data }) => {
+      if (data.user?.email) setNoteAuthor(data.user.email);
+    });
+  }, []);
   const { activeCompany } = useCompany();
   const [directoryOpen, setDirectoryOpen] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -247,18 +253,9 @@ export function VendorDetailPage() {
       toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });
     }
   }
-  function addNote() {
-    if (!vendor || noteDraft.trim() === "") return;
-    const note = { id: crypto.randomUUID(), text: noteDraft.trim(), createdAt: new Date().toISOString() };
-    const next = { ...extras, noteList: [note, ...(extras.noteList ?? [])] };
-    saveExtras(vendor.id, next);
-    setExtras(next);
-    setNoteDraft("");
-    setAddingNote(false);
-  }
-  function removeNote(id: string) {
+  function saveNotes(noteList: ContactNote[]) {
     if (!vendor) return;
-    const next = { ...extras, noteList: (extras.noteList ?? []).filter((n) => n.id !== id) };
+    const next = { ...extras, noteList };
     saveExtras(vendor.id, next);
     setExtras(next);
   }
@@ -544,37 +541,12 @@ export function VendorDetailPage() {
                   <VendorAttachments vendorId={vendor.id} />
                 </div>
               ) : (
-                <div className="mt-4">
-                  <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] pb-3">
-                    <button type="button" aria-label="Reload notes" title="Reload notes" onClick={() => vendor && setExtras(loadExtras(vendor.id))} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><RefreshCw className="h-5 w-5" aria-hidden="true" /></button>
-                    <button type="button" onClick={() => setAddingNote((v) => !v)} className="text-base text-[var(--color-qbo-green-text)] hover:underline">+ Add note</button>
-                  </div>
-                  {addingNote ? (
-                    <div className="mt-4">
-                      <Textarea aria-label="Note" rows={3} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
-                      <div className="mt-2 flex justify-end gap-3">
-                        <Button variant="secondary" onClick={() => { setAddingNote(false); setNoteDraft(""); }}>Cancel</Button>
-                        <Button variant="primary" onClick={addNote} disabled={noteDraft.trim() === ""}>Save note</Button>
-                      </div>
-                    </div>
-                  ) : null}
-                  {(extras.noteList ?? []).length === 0 && !addingNote ? (
-                    <p className="py-20 text-center text-base">No notes yet</p>
-                  ) : (
-                    <ul className="mt-2">
-                      {(extras.noteList ?? []).map((n) => (
-                        <li key={n.id} className="flex items-start justify-between gap-4 border-b border-[var(--color-divider-tertiary)] py-4">
-                          <div>
-                            <p className="text-base text-[var(--color-text-global)]">{n.text}</p>
-                            <p className="mt-1 text-xs">{formatUsDate(n.createdAt.slice(0, 10))}</p>
-                          </div>
-                          <button type="button" onClick={() => removeNote(n.id)} className="text-sm text-[var(--color-negative)] hover:underline">Delete</button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <p className="mt-2 text-xs">Notes are saved in this browser only.</p>
-                </div>
+                <ContactNotes
+                  notes={extras.noteList ?? []}
+                  author={noteAuthor}
+                  onChange={saveNotes}
+                  onReload={() => vendor && setExtras(loadExtras(vendor.id))}
+                />
               )}
             </>
           )}

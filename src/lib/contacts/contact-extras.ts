@@ -2,7 +2,21 @@
 // website, split address, terms, notes list ...). Kept in this browser only,
 // per contact, until the API has fields for them.
 
-export type ContactNote = { id: string; text: string; createdAt: string };
+export type NoteComment = { id: string; author: string; text: string; createdAt: string };
+
+export type ContactNote = {
+  id: string;
+  title?: string;
+  /** The note as cleaned HTML (see note-html). */
+  body?: string;
+  /** Older notes were plain text only. */
+  text?: string;
+  author?: string;
+  createdAt: string;
+  updatedAt?: string;
+  starred?: boolean;
+  comments?: NoteComment[];
+};
 
 export type ContactExtras = {
   shipping?: string;
