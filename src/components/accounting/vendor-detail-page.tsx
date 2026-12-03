@@ -32,6 +32,8 @@ import type { Account, Transaction } from "@/modules/accounting/domain/models";
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
+// A bill payment is money paid against a bill, so it is listed as a negative (like QuickBooks).
+const SIGNED = (t: Transaction) => (t.type === "BILL_PAYMENT" ? -AMOUNT(t) : AMOUNT(t));
 const LINK = "text-[var(--color-link-action)]";
 const PAGE_SIZE = 50;
 const TH = "px-3 py-3 text-left text-[13px] font-semibold uppercase text-[var(--color-text-global)]";
@@ -129,9 +131,11 @@ export function VendorDetailPage() {
   const openBills = useMemo(() => bills.filter((b) => b.status === "OPEN"), [bills]);
   // What you owe each vendor comes from the ledger's Accounts Payable entries (like QuickBooks), so a
   // bill payment with no bill shows as a negative balance. Overdue still comes from the open bills.
-  const { balances } = usePayableBalances();
+  const { balances, entriesFor } = usePayableBalances();
+  const [showCalc, setShowCalc] = useState(false);
   const balanceByVendor = useMemo(() => new Map(vendors.items.map((v) => [v.id, balanceFor(balances, v.name)])), [vendors.items, balances]);
   const openBalance = balanceByVendor.get(nameId) ?? 0;
+  const calcEntries = vendor ? entriesFor(vendor.name) : [];
   const overdue = openBills.filter((b) => b.vendorId === nameId && b.dueDate < today).reduce((sum, b) => sum + b.openBalance, 0);
 
   const list = useMemo(() => {
@@ -165,13 +169,13 @@ export function VendorDetailPage() {
   const pageStart = shown.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const pageEnd = Math.min(currentPage * PAGE_SIZE, shown.length);
   const outputRows = selected.size > 0 ? shown.filter((t) => selected.has(t.id)) : shown;
-  const total = shown.reduce((sum, t) => sum + (t.status === "VOIDED" ? 0 : AMOUNT(t)), 0);
+  const total = shown.reduce((sum, t) => sum + (t.status === "VOIDED" ? 0 : SIGNED(t)), 0);
 
   function listData(): ListData {
     return {
       title: `${vendor?.name ?? "Vendor"} transactions`,
       columns: ["Date", "Type", "No.", "Payee", "Category", "Memo", "Total", "Status"],
-      rows: outputRows.map((t) => [formatUsDate(t.transactionDate), titleCase(t.type), t.referenceNumber ?? "", t.payee ?? "", categoryOf(t), t.memo ?? "", money(AMOUNT(t)), t.status === "VOIDED" ? "Voided" : ""])
+      rows: outputRows.map((t) => [formatUsDate(t.transactionDate), titleCase(t.type), t.referenceNumber ?? "", t.payee ?? "", categoryOf(t), t.memo ?? "", money(SIGNED(t)), t.status === "VOIDED" ? "Voided" : ""])
     };
   }
   async function removeTransaction(t: Transaction, kind: "void" | "delete") {
@@ -378,6 +382,27 @@ export function VendorDetailPage() {
                   <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-[var(--color-text-global)]">Summary</p>
                   <div className="mb-4 border-l-4 border-amber-400 pl-3"><p className="text-2xl text-[var(--color-text-global)]">{money(openBalance)}</p><p className="text-base">Open balance</p></div>
                   <div className="border-l-4 border-red-600 pl-3"><p className="text-2xl text-[var(--color-text-global)]">{money(overdue)}</p><p className="text-base">Overdue payment</p></div>
+                  <button type="button" onClick={() => setShowCalc((v) => !v)} aria-expanded={showCalc} className={`mt-4 text-sm ${LINK} hover:underline`}>
+                    {showCalc ? "Hide how this is calculated" : "How is this calculated?"}
+                  </button>
+                  {showCalc ? (
+                    <div className="mt-2 text-xs">
+                      <p className="mb-2">Open balance is what is in Accounts Payable under this vendor: bills add to it, bill payments take away from it. Expenses and checks paid straight from a bank account don&apos;t change it.</p>
+                      {calcEntries.length === 0 ? (
+                        <p className="text-[var(--color-text-global)]">No bills or bill payments, so nothing is owed.</p>
+                      ) : (
+                        <ul>
+                          {calcEntries.map((e) => (
+                            <li key={e.id} className="flex justify-between gap-2 border-t border-[var(--color-divider-tertiary)] py-1">
+                              <span>{formatUsDate(e.date)} {titleCase(e.type)}{e.ref ? ` ${e.ref}` : ""}</span>
+                              <span className="text-[var(--color-text-global)]">{money(e.effect)}</span>
+                            </li>
+                          ))}
+                          <li className="flex justify-between gap-2 border-t border-[var(--color-text-primary)] py-1 font-semibold text-[var(--color-text-global)]"><span>Open balance</span><span>{money(openBalance)}</span></li>
+                        </ul>
+                      )}
+                    </div>
+                  ) : null}
                 </section>
               </div>
 
@@ -437,7 +462,7 @@ export function VendorDetailPage() {
                           <td className="px-3 py-3">{t.payee}</td>
                           <td className="px-3 py-3">{categoryOf(t)}</td>
                           <td className="px-3 py-3">{t.memo ?? ""}</td>
-                          <td className="px-3 py-3 text-right">{money(AMOUNT(t))}</td>
+                          <td className="px-3 py-3 text-right">{money(SIGNED(t))}</td>
                           <td className="px-3 py-3">{t.status === "VOIDED" ? "Voided" : ""}</td>
                           <td className="whitespace-nowrap px-3 py-3 text-sm">
                             <span className="flex items-center gap-2">
