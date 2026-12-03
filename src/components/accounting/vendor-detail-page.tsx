@@ -26,7 +26,7 @@ import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
-import type { UpdateVendorInput } from "@/lib/services/vendors-service";
+import type { CreateVendorInput, UpdateVendorInput } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
@@ -140,6 +140,26 @@ export function VendorDetailPage() {
     if (nameId) setExtras(loadExtras(nameId));
   }, [nameId]);
 
+  // Details saved in this browser before the server had fields for them are moved to the vendor, once.
+  const migrated = useRef(new Set<string>());
+  useEffect(() => {
+    if (!vendor || migrated.current.has(vendor.id)) return;
+    migrated.current.add(vendor.id);
+    const local = loadExtras(vendor.id);
+    const keys = ["title", "firstName", "middleName", "lastName", "suffix", "cc", "bcc", "mobile", "fax", "other", "website", "printName", "street1", "street2", "city", "state", "zip", "country", "notes", "accountNo", "terms", "achRouting"] as const;
+    const patch: Record<string, string> = {};
+    for (const key of keys) if (local[key] && !vendor[key]) patch[key] = local[key] as string;
+    if (Object.keys(patch).length === 0) return;
+    vendors
+      .update(vendor.id, patch as UpdateVendorInput)
+      .then(() => {
+        const remaining: ContactExtras = { noteList: local.noteList };
+        saveExtras(vendor.id, remaining);
+        setExtras(remaining);
+      })
+      .catch(() => migrated.current.delete(vendor.id));
+  }, [vendor, vendors]);
+
   const today = localTodayIso();
   const openBills = useMemo(() => bills.filter((b) => b.status === "OPEN"), [bills]);
   // What you owe each vendor comes from the ledger's Accounts Payable entries (like QuickBooks), so a
@@ -208,18 +228,12 @@ export function VendorDetailPage() {
       toast({ variant: "error", title: `Could not ${kind} this transaction`, description: err instanceof Error ? err.message : undefined });
     }
   }
-  async function saveVendor(patch: UpdateVendorInput, nextExtras: ContactExtras) {
+  // Errors are thrown so the panel can show them; the panel closes only when this succeeds.
+  async function saveVendor(body: CreateVendorInput | UpdateVendorInput) {
     if (!vendor) return;
-    try {
-      await vendors.update(vendor.id, patch);
-      const merged = { ...nextExtras, noteList: extras.noteList };
-      saveExtras(vendor.id, merged);
-      setExtras(merged);
-      setEditing(false);
-      toast({ variant: "success", title: "Vendor updated" });
-    } catch (err) {
-      toast({ variant: "error", title: "Could not update this vendor", description: err instanceof Error ? err.message : undefined });
-    }
+    if (Object.keys(body).length > 0) await vendors.update(vendor.id, body as UpdateVendorInput);
+    setEditing(false);
+    toast({ variant: "success", title: "Vendor updated" });
   }
   async function makeInactive() {
     if (!vendor) return;
@@ -259,7 +273,7 @@ export function VendorDetailPage() {
   if (!vendors.hydrated) return <p className="text-sm">Loading…</p>;
 
   const dash = (value?: string) => (value && value.trim() !== "" ? value : "-");
-  const termsLabel = BILL_TERMS.find((t) => t.value === extras.terms)?.label;
+  const termsLabel = BILL_TERMS.find((t) => t.value === vendor?.terms)?.label;
 
   return (
     <div className="text-[var(--color-text-primary)]">
@@ -382,12 +396,12 @@ export function VendorDetailPage() {
                   <dl className="mt-5 grid grid-cols-3 gap-x-8 gap-y-5 text-sm">
                     <div><dt>Company</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.companyName ?? "-"}</dd></div>
                     <div><dt>Billing address</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.address ?? "-"}</dd></div>
-                    <div><dt>Bill Pay ACH info</dt><dd className="text-base text-[var(--color-text-global)]">{extras.achAccountLast4 ? maskedAccount(extras.achAccountLast4) : "-"}</dd></div>
+                    <div><dt>Bill Pay ACH info</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.achAccountLast4 ? maskedAccount(vendor.achAccountLast4) : "-"}</dd></div>
                     <div><dt>Email</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.email ?? "-"}</dd></div>
                     <div><dt>Phone</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.phone ?? "-"}</dd></div>
                     <div>
                       <dt>Notes</dt>
-                      <dd className="text-base text-[var(--color-text-global)]">{extras.notes ?? <button type="button" onClick={() => { setEditSection(undefined); setEditing(true); }} className={LINK}>Add notes</button>}</dd>
+                      <dd className="text-base text-[var(--color-text-global)]">{vendor.notes ?? <button type="button" onClick={() => { setEditSection(undefined); setEditing(true); }} className={LINK}>Add notes</button>}</dd>
                     </div>
                   </dl>
                 </section>
@@ -512,7 +526,7 @@ export function VendorDetailPage() {
                     <div>
                       <p className="mb-2 text-base text-[var(--color-text-global)]">Contact info</p>
                       <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
-                        {([["Vendor", vendor.name], ["Email", dash(vendor.email)], ["Cc", dash(extras.cc)], ["Bcc", dash(extras.bcc)], ["Phone", dash(vendor.phone)], ["Mobile", dash(extras.mobile)], ["Fax", dash(extras.fax)], ["Other", dash(extras.other)], ["Website", dash(extras.website)]] as const).map(([k, v]) => (
+                        {([["Vendor", vendor.name], ["Email", dash(vendor.email)], ["Cc", dash(vendor.cc)], ["Bcc", dash(vendor.bcc)], ["Phone", dash(vendor.phone)], ["Mobile", dash(vendor.mobile)], ["Fax", dash(vendor.fax)], ["Other", dash(vendor.other)], ["Website", dash(vendor.website)]] as const).map(([k, v]) => (
                           <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
                         ))}
                       </dl>
@@ -520,7 +534,7 @@ export function VendorDetailPage() {
                     <div>
                       <p className="mb-2 text-base text-[var(--color-text-global)]">Additional info</p>
                       <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
-                        {([["Bill Pay ACH info", extras.achAccountLast4 ? maskedAccount(extras.achAccountLast4) : "-"], ["Billing address", dash(vendor.address)], ["Terms", termsLabel ?? "-"], ["Company", dash(vendor.companyName)], ["Notes", dash(extras.notes)]] as const).map(([k, v]) => (
+                        {([["Bill Pay ACH info", vendor.achAccountLast4 ? maskedAccount(vendor.achAccountLast4) : "-"], ["Billing address", dash(vendor.address)], ["Terms", termsLabel ?? "-"], ["Company", dash(vendor.companyName)], ["Notes", dash(vendor.notes)]] as const).map(([k, v]) => (
                           <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
                         ))}
                       </dl>
@@ -567,7 +581,7 @@ export function VendorDetailPage() {
         </div>
       </div>
 
-      {editing && vendor ? <VendorEditDrawer vendor={vendor} extras={extras} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); }} /> : null}
+      {editing && vendor ? <VendorEditDrawer vendor={vendor} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); }} /> : null}
     </div>
   );
 }

@@ -24,10 +24,10 @@ import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { maskedAccount } from "@/lib/contacts/ach-info";
-import { loadExtras } from "@/lib/contacts/contact-extras";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
-import type { Vendor } from "@/lib/services/vendors-service";
+import { VendorEditDrawer } from "@/components/accounting/vendor-edit-drawer";
+import type { CreateVendorInput, UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { MoneyTile } from "@/components/shared/money-tile";
@@ -84,14 +84,8 @@ export function VendorsPage() {
 
   const [summaryOpen, setSummaryOpen] = useState(true);
   const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
-  const [companyName, setCompanyName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [defaultExpenseAccountId, setDefaultExpenseAccountId] = useState("");
-  const [is1099Contractor, setIs1099Contractor] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // The Add / Edit vendor panel: a vendor to edit, "new" to add one, or null when closed.
+  const [panel, setPanel] = useState<Vendor | "new" | null>(null);
 
   const [newVendorMenuOpen, setNewVendorMenuOpen] = useState(false);
   const newVendorMenuRef = useRef<HTMLDivElement>(null);
@@ -107,66 +101,34 @@ export function VendorsPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  function resetForm() {
-    setName("");
-    setCompanyName("");
-    setEmail("");
-    setPhone("");
-    setDefaultExpenseAccountId("");
-    setIs1099Contractor(false);
-    setEditingId(null);
-    setShowForm(false);
-  }
-
   function startAdd() {
-    resetForm();
-    setShowForm(true);
+    setPanel("new");
     setNewVendorMenuOpen(false);
   }
 
-  // "Add vendor" on the Expenses overview opens the New vendor form straight away.
+  // "Add vendor" on the Expenses overview opens the New vendor panel straight away.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
-      setShowForm(true);
+      setPanel("new");
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
 
   function startEdit(vendor: Vendor) {
-    setEditingId(vendor.id);
-    setName(vendor.name);
-    setCompanyName(vendor.companyName ?? "");
-    setEmail(vendor.email ?? "");
-    setPhone(vendor.phone ?? "");
-    setDefaultExpenseAccountId(vendor.defaultExpenseAccountId ?? "");
-    setIs1099Contractor(vendor.is1099Contractor);
-    setShowForm(true);
+    setPanel(vendor);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    const patch = {
-      name: name.trim(),
-      companyName: companyName.trim() || undefined,
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      defaultExpenseAccountId: defaultExpenseAccountId || undefined,
-      is1099Contractor
-    };
-    try {
-      if (editingId) {
-        await update(editingId, patch);
-        toast({ variant: "success", title: "Vendor updated" });
-      } else {
-        await add(patch);
-        toast({ variant: "success", title: "Vendor added" });
-      }
-      resetForm();
-    } catch (err) {
-      toast({ variant: "error", title: editingId ? "Could not update this vendor" : "Could not add this vendor", description: err instanceof Error ? err.message : undefined });
+  // Errors are thrown so the panel can show them; it closes only when saving worked.
+  async function savePanel(body: CreateVendorInput | UpdateVendorInput) {
+    if (panel === "new") {
+      await add(body as CreateVendorInput);
+      toast({ variant: "success", title: "Vendor added" });
+    } else if (panel) {
+      if (Object.keys(body).length > 0) await update(panel.id, body as UpdateVendorInput);
+      toast({ variant: "success", title: "Vendor updated" });
     }
+    setPanel(null);
   }
 
   // -- Columns / include-inactive / page size (persisted per company) --
@@ -397,33 +359,14 @@ export function VendorsPage() {
 
       <UnlistedPayeesBanner />
 
-      {showForm ? (
-        <Card title={editingId ? "Edit vendor" : "Add a vendor"} className="mb-4">
-          <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Vendor name" placeholder="e.g. Acme Office Supply" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Company name (optional)" placeholder="Acme Office Supply LLC" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <InputField label="Email (optional)" type="email" placeholder="billing@acme.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="w-40">
-              <InputField label="Phone (optional)" placeholder="555-0100" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
-            <div className="w-56">
-              <Select label="Default expense account" value={defaultExpenseAccountId} onChange={setDefaultExpenseAccountId} options={expenseAccountOptions} placeholder="None" allowCustomValue={false} />
-            </div>
-            <Checkbox label="Track for 1099" checked={is1099Contractor} onChange={(e) => setIs1099Contractor(e.target.checked)} />
-            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
-              {editingId ? "Save changes" : "Add vendor"}
-            </Button>
-            <Button type="button" variant="secondary" onClick={resetForm}>
-              Cancel
-            </Button>
-          </form>
-        </Card>
+      {panel ? (
+        <VendorEditDrawer
+          key={panel === "new" ? "new" : panel.id}
+          vendor={panel === "new" ? undefined : panel}
+          expenseAccountOptions={expenseAccountOptions}
+          onSave={savePanel}
+          onClose={() => setPanel(null)}
+        />
       ) : null}
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -591,13 +534,13 @@ export function VendorsPage() {
                   </td>
                   {listSettings.columns.includes("billPayAch") ? (
                     <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
-                      {loadExtras(vendor.id).achAccountLast4 ? (
-                        <p className="text-[var(--color-text-global)]">On file {maskedAccount(loadExtras(vendor.id).achAccountLast4)}</p>
+                      {vendor.achAccountLast4 ? (
+                        <p className="text-[var(--color-text-global)]">On file {maskedAccount(vendor.achAccountLast4)}</p>
                       ) : (
                         <p className="text-[var(--color-text-disabled)]">Missing</p>
                       )}
                       <Link href={`/vendordetail?nameId=${encodeURIComponent(vendor.id)}&edit=ach`} className="text-[var(--color-link-action)] hover:underline">
-                        {loadExtras(vendor.id).achAccountLast4 ? "Edit payment info" : "Add payment info"}
+                        {vendor.achAccountLast4 ? "Edit payment info" : "Add payment info"}
                       </Link>
                     </td>
                   ) : null}

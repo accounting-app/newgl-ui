@@ -33,8 +33,7 @@ export function useSavePayee() {
       }
       if (payee.kind === "VENDOR") {
         if (vendors.items.some((v) => same(v.name))) return { listLabel, created: false };
-        const created = await vendors.add({ name: payee.name, companyName: d.companyName, email: d.email, phone: d.phone, address: d.address, taxId: d.taxId });
-        if (d.extras) saveExtras(created.id, d.extras);
+        await vendors.add({ name: payee.name, ...(d.vendorInput ?? { companyName: d.companyName, email: d.email, phone: d.phone, taxId: d.taxId }) });
         announceContactsChanged();
         return { listLabel, created: true };
       }

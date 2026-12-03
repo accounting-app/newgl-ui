@@ -1,5 +1,6 @@
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { composeAddress, type ContactExtras } from "@/lib/contacts/contact-extras";
+import type { CreateVendorInput } from "@/lib/services/vendors-service";
 
 // What the "Add new payee" panel hands back, and how each profile type maps to the
 // list it belongs in: Customer -> Customers, Vendor -> Vendors, Employee -> Employees.
@@ -13,8 +14,10 @@ export type PayeeDetails = {
   address?: string;
   taxId?: string;
   hireDate?: string;
-  /** Things the records can't store yet; kept in this browser (see contact-extras). */
+  /** Things a customer record can't store yet; kept in this browser (see contact-extras). */
   extras?: ContactExtras;
+  /** Every field of a new vendor (the server stores them all). */
+  vendorInput?: Omit<CreateVendorInput, "name">;
 };
 
 export type PayeeOption = {
@@ -94,4 +97,43 @@ export function contactDetails(form: ContactForm, taxId?: string): PayeeDetails 
     taxId: clean(taxId),
     extras: Object.keys(extras).length > 0 ? extras : undefined
   };
+}
+
+type VendorPayeeForm = ContactForm & { salesTaxId: string; achBankAccount: string; achRouting: string };
+
+/** A new vendor's fields from the "Add new payee" panel; only what was filled in. */
+export function vendorDetailsFromPayeeForm(form: VendorPayeeForm): PayeeDetails {
+  const base = contactDetails(form, form.salesTaxId);
+  const e = base.extras ?? {};
+  const input: Omit<CreateVendorInput, "name"> = {
+    companyName: base.companyName,
+    email: base.email,
+    phone: base.phone,
+    taxId: base.taxId,
+    title: e.title,
+    firstName: e.firstName,
+    middleName: e.middleName,
+    lastName: e.lastName,
+    suffix: e.suffix,
+    cc: e.cc,
+    bcc: e.bcc,
+    mobile: e.mobile,
+    fax: e.fax,
+    other: e.other,
+    website: e.website,
+    printName: e.printName,
+    street1: e.street1,
+    street2: e.street2,
+    city: e.city,
+    state: e.state,
+    zip: e.zip,
+    country: e.country,
+    notes: e.notes,
+    accountNo: e.accountNo,
+    terms: e.terms as CreateVendorInput["terms"],
+    achRouting: clean(form.achRouting),
+    achAccountNumber: clean(form.achBankAccount)?.replace(/\s|-/g, "")
+  };
+  for (const key of Object.keys(input) as (keyof typeof input)[]) if (input[key] === undefined) delete input[key];
+  return { ...base, vendorInput: input };
 }

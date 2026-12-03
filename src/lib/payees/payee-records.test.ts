@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { contactDetails, termsValueFromLabel } from "./payee-records";
+import { contactDetails, termsValueFromLabel, vendorDetailsFromPayeeForm } from "./payee-records";
 
 const blank = { companyName: "", email: "", phoneNumber: "", title: "", firstName: "", middleName: "", lastName: "", suffix: "", cc: "", bcc: "", mobileNumber: "", fax: "", other: "", website: "", nameOnChecks: "", street1: "", street2: "", city: "", state: "", zip: "", country: "", notes: "", terms: "" };
 
@@ -19,5 +19,25 @@ describe("contactDetails", () => {
   test("maps terms labels", () => {
     expect(termsValueFromLabel("Due on receipt")).toBe("RECEIPT");
     expect(termsValueFromLabel("Whenever")).toBeUndefined();
+  });
+});
+
+describe("vendorDetailsFromPayeeForm", () => {
+  test("every filled-in field becomes a vendor field; empty ones are left out", () => {
+    const d = vendorDetailsFromPayeeForm({ ...blank, companyName: "Acme", email: "a@acme.co", street1: "1 Main", city: "Miami", terms: "Net 30", cc: "cc@acme.co", salesTaxId: "12-345", achBankAccount: "0001 2345-6789", achRouting: "021000021" });
+    expect(d.vendorInput).toEqual({
+      companyName: "Acme",
+      email: "a@acme.co",
+      taxId: "12-345",
+      cc: "cc@acme.co",
+      street1: "1 Main",
+      city: "Miami",
+      terms: "NET_30",
+      achRouting: "021000021",
+      achAccountNumber: "000123456789"
+    });
+  });
+  test("an empty form gives an empty vendor body", () => {
+    expect(vendorDetailsFromPayeeForm({ ...blank, salesTaxId: "", achBankAccount: "", achRouting: "" }).vendorInput).toEqual({});
   });
 });
