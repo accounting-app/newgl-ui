@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, HelpCircle } from "lucide-react";
 import { InputField } from "@/components/ui/input-field";
 
@@ -40,6 +41,11 @@ type SelectProps = {
    * Opt-in per select -- other call sites keep the existing look.
    */
   showCheckmark?: boolean;
+  /**
+   * Draws the option list above the whole page (fixed to the box) instead of inside the parent.
+   * Use it in a dialog that scrolls or clips its contents, where the list would otherwise be cut off.
+   */
+  menuInPortal?: boolean;
 };
 
 // Promoted from bank-register/select-field.tsx (UI_DESIGN_SYSTEM_PLAN.md
@@ -62,13 +68,17 @@ export function Select({
   addNewLabel = "+ Add new",
   allowCustomValue = true,
   optionSize = "default",
-  showCheckmark = false
+  showCheckmark = false,
+  menuInPortal = false
 }: SelectProps) {
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [isFiltering, setIsFiltering] = useState(false);
   const [openDescriptionValue, setOpenDescriptionValue] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  // Where the portal menu sits: just under the box (or above it when there is no room below).
+  const [menuBox, setMenuBox] = useState<{ top?: number; bottom?: number; left: number; width: number; maxHeight: number } | null>(null);
   const generatedId = useId();
 
   useEffect(() => {
@@ -94,8 +104,29 @@ export function Select({
   }, [allowCustomValue, selectedOption, value]);
 
   useEffect(() => {
+    if (!menuInPortal || !isOpen) return;
+    function place() {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const below = window.innerHeight - rect.bottom - 12;
+      const above = rect.top - 12;
+      const openUp = below < 160 && above > below;
+      const maxHeight = Math.max(120, Math.min(256, openUp ? above : below));
+      setMenuBox(openUp ? { bottom: window.innerHeight - rect.top + 4, left: rect.left, width: rect.width, maxHeight } : { top: rect.bottom + 4, left: rect.left, width: rect.width, maxHeight });
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [menuInPortal, isOpen]);
+
+  useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (!containerRef.current) return;
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
       if (event.target instanceof Node && !containerRef.current.contains(event.target)) {
         setIsOpen(false);
         if (!allowCustomValue) {
@@ -133,54 +164,17 @@ export function Select({
   const optionRightLabelClassName =
     optionSize === "sm" ? "text-[13px] text-[var(--color-icon-secondary)]" : "text-right text-[var(--color-icon-secondary)]";
 
-  const field = (
-    <div
-      ref={containerRef}
-      className={`relative ${fullWidth ? "w-full min-w-0" : "min-w-fit w-fit"} ${className}`}
-    >
-      <div className="relative">
-        <InputField
-          type="text"
-          value={query}
-          disabled={disabled}
-          placeholder={placeholder}
-          id={label ? generatedId : undefined}
-          onFocus={() => setIsOpen(true)}
-          onClick={() => {
-            setIsOpen(true);
-            setIsFiltering(false);
-          }}
-          onChange={(event) => {
-            const text = event.target.value;
-            setQuery(text);
-            setIsFiltering(true);
-            if (allowCustomValue) {
-              onChange(text);
-            }
-            setIsOpen(true);
-          }}
-          className={`${fullWidth ? "w-full" : "w-[208px]"} pr-9`}
-        />
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            setIsFiltering(false);
-            const nextOpen = !isOpen;
-            setIsOpen(nextOpen);
-            if (!nextOpen && !allowCustomValue) {
-              setQuery(selectedOption?.label ?? "");
-            }
-          }}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)] disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)]"
-          aria-label="Toggle options list"
+  const menu =
+    isOpen && !disabled && (!menuInPortal || menuBox) ? (
+        <div
+          ref={menuRef}
+          style={menuInPortal ? { top: menuBox?.top, bottom: menuBox?.bottom, left: menuBox?.left, width: menuBox?.width, maxHeight: menuBox?.maxHeight } : undefined}
+          className={
+            menuInPortal
+              ? "fixed z-[100] overflow-y-auto rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-md"
+              : "absolute left-0 z-50 mt-1 max-h-64 w-max min-w-full max-w-[min(90vw,56rem)] overflow-y-auto rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-md"
+          }
         >
-          <ChevronDown className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </div>
-
-      {isOpen && !disabled ? (
-        <div className="absolute left-0 z-50 mt-1 max-h-64 w-max min-w-full max-w-[min(90vw,56rem)] overflow-y-auto rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-md">
           {onAddNew ? (
             <button
               type="button"
@@ -268,7 +262,55 @@ export function Select({
             <p className="px-4 py-2 text-sm text-[var(--color-icon-secondary)]">No matches</p>
           )}
         </div>
-      ) : null}
+    ) : null;
+
+  const field = (
+    <div
+      ref={containerRef}
+      className={`relative ${fullWidth ? "w-full min-w-0" : "min-w-fit w-fit"} ${className}`}
+    >
+      <div className="relative">
+        <InputField
+          type="text"
+          value={query}
+          disabled={disabled}
+          placeholder={placeholder}
+          id={label ? generatedId : undefined}
+          onFocus={() => setIsOpen(true)}
+          onClick={() => {
+            setIsOpen(true);
+            setIsFiltering(false);
+          }}
+          onChange={(event) => {
+            const text = event.target.value;
+            setQuery(text);
+            setIsFiltering(true);
+            if (allowCustomValue) {
+              onChange(text);
+            }
+            setIsOpen(true);
+          }}
+          className={`${fullWidth ? "w-full" : "w-[208px]"} pr-9`}
+        />
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            setIsFiltering(false);
+            const nextOpen = !isOpen;
+            setIsOpen(nextOpen);
+            if (!nextOpen && !allowCustomValue) {
+              setQuery(selectedOption?.label ?? "");
+            }
+          }}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)] disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)]"
+          aria-label="Toggle options list"
+        >
+          <ChevronDown className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {menuInPortal && menu && typeof document !== "undefined" ? createPortal(menu, document.body) : menu}
     </div>
   );
 

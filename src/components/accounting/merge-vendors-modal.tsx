@@ -51,13 +51,13 @@ export function MergeVendorsModal({
 
       <p className="mb-4 text-sm text-[var(--color-icon-secondary)]">Only vendors can be merged into each other. Customers and employees aren&apos;t listed here and are never changed.</p>
 
-      <Select label="Merge transactions from" value={fromId} onChange={(value) => { setFromId(value); if (value === intoId) setIntoId(""); }} options={options()} placeholder="Choose a vendor" allowCustomValue={false} />
+      <Select label="Merge transactions from" value={fromId} onChange={(value) => { setFromId(value); if (value === intoId) setIntoId(""); }} options={options()} placeholder="Choose a vendor" allowCustomValue={false} menuInPortal />
       <div className="my-4 flex justify-center">
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-container-background-accent)] text-[var(--color-text-global)]">
           <ArrowDown className="h-5 w-5" aria-hidden="true" />
         </span>
       </div>
-      <Select label="Into" value={intoId} onChange={setIntoId} options={options(fromId)} placeholder="Choose a vendor" allowCustomValue={false} />
+      <Select label="Into" value={intoId} onChange={setIntoId} options={options(fromId)} placeholder="Choose a vendor" allowCustomValue={false} menuInPortal />
 
       {error ? <p role="alert" className="mt-3 text-sm text-[var(--color-negative)]">{error}</p> : null}
       <div className="mt-6 flex justify-end gap-3 border-t border-[var(--color-divider-tertiary)] pt-5">
