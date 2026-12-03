@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Modal } from "@/components/ui/modal";
@@ -27,7 +27,7 @@ type Row = PayeeCandidate & { selected: boolean; kind: PayeeKind };
 export function UnlistedPayeesBanner() {
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
-  const { savePayee, hydrated, customers, vendors, employees } = useSavePayee();
+  const { savePayee, hydrated, loadError, customers, vendors, employees } = useSavePayee();
   const [txns, setTxns] = useState<Transaction[] | null>(null);
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
@@ -38,9 +38,35 @@ export function UnlistedPayeesBanner() {
   }, [services]);
 
   const candidates = useMemo(
-    () => (txns && hydrated ? findUnlistedPayees(txns, [...customers, ...vendors, ...employees].map((p) => p.name)) : []),
-    [txns, hydrated, customers, vendors, employees]
+    () => (txns && hydrated && !loadError ? findUnlistedPayees(txns, [...customers, ...vendors, ...employees].map((p) => p.name)) : []),
+    [txns, hydrated, loadError, customers, vendors, employees]
   );
+
+  // Names used on transactions are added to their lists automatically, like QuickBooks does
+  // (money out -> Vendors, money in -> Customers). Each name is tried once per visit; anything
+  // that fails stays in the banner below for a manual review.
+  const tried = useRef(new Set<string>());
+  const [autoAdding, setAutoAdding] = useState(false);
+  useEffect(() => {
+    const todo = candidates.filter((c) => !tried.current.has(c.name.toLowerCase()));
+    if (todo.length === 0 || autoAdding) return;
+    todo.forEach((c) => tried.current.add(c.name.toLowerCase()));
+    setAutoAdding(true);
+    void (async () => {
+      const counts: Record<PayeeKind, number> = { CUSTOMER: 0, VENDOR: 0, EMPLOYEE: 0 };
+      for (const c of todo) {
+        try {
+          const result = await savePayee({ id: crypto.randomUUID(), name: c.name, kind: c.suggestedKind });
+          if (result.created) counts[c.suggestedKind] += 1;
+        } catch {
+          // stays listed in the banner
+        }
+      }
+      const parts = (Object.keys(counts) as PayeeKind[]).filter((k) => counts[k] > 0).map((k) => `${counts[k]} to ${PAYEE_LIST_LABEL[k]}`);
+      if (parts.length > 0) toast({ variant: "success", title: "Payees from your transactions were added", description: parts.join(", ") });
+      setAutoAdding(false);
+    })();
+  }, [candidates, autoAdding, savePayee, toast]);
 
   function openDialog() {
     setRows(candidates.map((c) => ({ ...c, selected: true, kind: c.suggestedKind })));
@@ -71,7 +97,7 @@ export function UnlistedPayeesBanner() {
     );
   }
 
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0 || autoAdding) return null;
   const selectedCount = rows.filter((r) => r.selected).length;
 
   return (

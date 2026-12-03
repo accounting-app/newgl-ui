@@ -1,5 +1,6 @@
 "use client";
 
+import { CONTACTS_CHANGED_EVENT } from "@/lib/hooks/contacts-changed";
 import { useCallback, useEffect, useState } from "react";
 import {
   createEmployee,
@@ -35,6 +36,12 @@ export function useEmployees() {
 
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  // Another copy of this list added a record (e.g. a payee saved from a register): reload.
+  useEffect(() => {
+    window.addEventListener(CONTACTS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(CONTACTS_CHANGED_EVENT, refresh);
   }, [refresh]);
 
   const add = useCallback(async (input: CreateEmployeeInput): Promise<Employee> => {
