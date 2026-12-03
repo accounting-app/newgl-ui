@@ -49,6 +49,8 @@ export function MergeVendorsModal({
         <p>Save any addresses, phone numbers, or other details you want to keep. Once merged, all info from this contact will be permanently deleted.</p>
       </div>
 
+      <p className="mb-4 text-sm text-[var(--color-icon-secondary)]">Only vendors can be merged into each other. Customers and employees aren&apos;t listed here and are never changed.</p>
+
       <Select label="Merge transactions from" value={fromId} onChange={(value) => { setFromId(value); if (value === intoId) setIntoId(""); }} options={options()} placeholder="Choose a vendor" allowCustomValue={false} />
       <div className="my-4 flex justify-center">
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-container-background-accent)] text-[var(--color-text-global)]">
