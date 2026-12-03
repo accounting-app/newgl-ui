@@ -7,6 +7,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Download, Maximize2, MessageSqu
 import { useToast } from "@/components/ui/toast/toast-context";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { useCustomers } from "@/lib/hooks/use-customers";
+import { useVendors } from "@/lib/hooks/use-vendors";
 import { listInvoices } from "@/lib/services/invoices-service";
 import type { Invoice } from "@/lib/services/invoices-service";
 import { buildHierarchyRowsMulti, neededParentNames } from "@/lib/accounting/account-hierarchy";
@@ -68,17 +69,19 @@ function longDate(from: string, to: string): string {
 
 // QBO's report builder (/report/builder?token=PANDL&title=...). Only the
 // "Profit and Loss <name>" report exists today: the ledger P&L filtered to
-// the transactions filed under one customer.
+// the transactions filed under one customer or (kind=vendor) one vendor.
 export function ReportBuilderPage() {
   const params = useSearchParams();
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
   const customers = useCustomers();
+  const vendors = useVendors();
   const title = params.get("title") ?? "Profit And Loss";
   const nameId = params.get("nameId") ?? "";
-  const customer = customers.items.find((c) => c.id === nameId);
-  // QBO carries only the title; fall back to the name inside it.
-  const payeeName = customer?.name ?? title.replace(/^Profit And Loss\s*/i, "").trim();
+  const isVendor = params.get("kind") === "vendor";
+  const contact = (isVendor ? vendors.items : customers.items).find((c) => c.id === nameId);
+  // QBO carries only the title; fall back to the name inside it ("Profit And Loss Airtek (Vendor)").
+  const payeeName = contact?.name ?? title.replace(/^Profit And Loss\s*/i, "").replace(/\s*\((Vendor|Customer)\)\s*$/i, "").trim();
 
   const [preset, setPreset] = useState("this_year_to_date");
   const [{ from, to }, setRange] = useState(() => rangeFor("this_year_to_date"));
@@ -213,7 +216,7 @@ export function ReportBuilderPage() {
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-divider-tertiary)] px-6 pb-4 pt-4 print:hidden">
         <div>
           <div className="mb-3 flex items-center gap-4">
-            <Link href={nameId ? `/customerdetail?nameId=${nameId}` : "/reports"} className={`flex items-center gap-1 font-medium ${LINK}`}>
+            <Link href={nameId ? `/${isVendor ? "vendor" : "customer"}detail?nameId=${nameId}` : "/reports"} className={`flex items-center gap-1 font-medium ${LINK}`}>
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />Back to reports
             </Link>
             <div className="flex items-center overflow-hidden rounded border border-[var(--color-input-border-primary)]">
@@ -304,7 +307,7 @@ export function ReportBuilderPage() {
             <Total label="Net Income" value={netIncome} strong />
           </tbody>
         </table>
-        {empty && <p className="py-6 text-center text-[var(--color-icon-secondary)]">No transactions for {payeeName || "this customer"} in this period.</p>}
+        {empty && <p className="py-6 text-center text-[var(--color-icon-secondary)]">No transactions for {payeeName || (isVendor ? "this vendor" : "this customer")} in this period.</p>}
 
         <div className="mt-6 flex items-center gap-12 text-[var(--color-icon-secondary)]">
           <button type="button" onClick={soon("Notes")} className={`flex items-center gap-1.5 ${LINK} print:hidden`}><StickyNote className="h-4 w-4" aria-hidden="true" />Add note</button>

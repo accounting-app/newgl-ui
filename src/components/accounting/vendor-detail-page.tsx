@@ -179,7 +179,14 @@ export function VendorDetailPage() {
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => void copyToCustomer()} disabled={!vendor} className={RED_BUTTON}>Copy Info To Customer</button>
-          <button type="button" disabled title="Reports by vendor aren't available yet" className={RED_BUTTON}>Vendor P&amp;L</button>
+          <button
+            type="button"
+            disabled={!vendor}
+            onClick={() => vendor && router.push(`/report/builder?rptId=${crypto.randomUUID()}&type=temp&token=PANDL&title=${encodeURIComponent(`Profit And Loss ${vendor.name} (Vendor)`)}&nameId=${encodeURIComponent(vendor.id)}&kind=vendor`)}
+            className={RED_BUTTON}
+          >
+            Vendor P&amp;L
+          </button>
           <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             Give feedback
