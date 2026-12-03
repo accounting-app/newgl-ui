@@ -15,6 +15,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { MergeVendorsModal } from "@/components/accounting/merge-vendors-modal";
 import { VendorAttachments } from "@/components/accounting/vendor-attachments";
 import { VendorEditDrawer, type VendorEditSection } from "@/components/accounting/vendor-edit-drawer";
 import { maskedAccount } from "@/lib/contacts/ach-info";
@@ -114,6 +115,7 @@ export function VendorDetailPage() {
   const [dateRange, setDateRange] = useState("");
   const [extras, setExtras] = useState<ContactExtras>({});
   const [editing, setEditing] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [editSection, setEditSection] = useState<VendorEditSection | undefined>(undefined);
   // "Add payment info" on the Vendors list lands here with ?edit=ach and opens the panel at that section.
   useEffect(() => {
@@ -306,7 +308,7 @@ export function VendorDetailPage() {
               )}
               items={[
                 { label: "Make inactive", onSelect: () => void makeInactive() },
-                { label: "Merge contacts", disabled: true, onSelect: () => undefined }
+                { label: "Merge contacts", onSelect: () => setMergeOpen(true) }
               ]}
             />
           </div>
@@ -581,6 +583,26 @@ export function VendorDetailPage() {
         </div>
       </div>
 
+      {mergeOpen && vendor ? (
+        <MergeVendorsModal
+          vendors={vendors.items}
+          fromVendorId={vendor.id}
+          onClose={() => setMergeOpen(false)}
+          onMerge={async (fromId, intoId) => {
+            const result = await vendors.merge(fromId, intoId);
+            const into = vendors.items.find((v) => v.id === intoId);
+            const { transactions, bills, receipts } = result.moved;
+            toast({
+              variant: "success",
+              title: "Contacts merged",
+              description: `Moved ${transactions} ${transactions === 1 ? "transaction" : "transactions"}, ${bills} ${bills === 1 ? "bill" : "bills"} and ${receipts} ${receipts === 1 ? "receipt" : "receipts"} to ${into?.name ?? "the other vendor"}.`
+            });
+            setMergeOpen(false);
+            router.push(`/vendordetail?nameId=${encodeURIComponent(intoId)}`);
+            return result;
+          }}
+        />
+      ) : null}
       {editing && vendor ? <VendorEditDrawer vendor={vendor} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); }} /> : null}
     </div>
   );

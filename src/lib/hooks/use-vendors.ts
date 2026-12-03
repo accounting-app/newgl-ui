@@ -1,13 +1,15 @@
 "use client";
 
-import { CONTACTS_CHANGED_EVENT } from "@/lib/hooks/contacts-changed";
+import { CONTACTS_CHANGED_EVENT, announceContactsChanged } from "@/lib/hooks/contacts-changed";
 import { useCallback, useEffect, useState } from "react";
 import {
   createVendor,
   deleteVendor,
   listVendors,
+  mergeVendors,
   updateVendor,
   type CreateVendorInput,
+  type MergeVendorsResult,
   type UpdateVendorInput,
   type Vendor
 } from "@/lib/services/vendors-service";
@@ -71,5 +73,13 @@ export function useVendors() {
     setItems((current) => current.filter((v) => v.id !== id));
   }, []);
 
-  return { items, hydrated, error, add, update, remove, refresh };
+  /** Merge contacts: everything of `fromId` moves to `intoId`, and `fromId` is deleted. */
+  const merge = useCallback(async (fromId: string, intoId: string): Promise<MergeVendorsResult> => {
+    const result = await mergeVendors(fromId, intoId);
+    setItems((current) => current.filter((v) => v.id !== fromId));
+    announceContactsChanged();
+    return result;
+  }, []);
+
+  return { items, hydrated, error, add, update, remove, merge, refresh };
 }

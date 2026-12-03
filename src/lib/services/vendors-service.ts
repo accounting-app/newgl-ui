@@ -89,3 +89,10 @@ export function updateVendor(vendorId: string, patch: UpdateVendorInput): Promis
 export async function deleteVendor(vendorId: string): Promise<void> {
   await request(BASE_API_URL, `/vendors/${vendorId}`, { method: "DELETE" });
 }
+
+export type MergeVendorsResult = { vendor: Vendor; moved: { transactions: number; bills: number; receipts: number } };
+
+/** Moves every transaction, bill and receipt of `vendorId` to `intoVendorId`, then deletes `vendorId`. */
+export function mergeVendors(vendorId: string, intoVendorId: string): Promise<MergeVendorsResult> {
+  return request<MergeVendorsResult>(BASE_API_URL, `/vendors/${vendorId}/merge`, { method: "POST", body: JSON.stringify({ intoVendorId }) });
+}
