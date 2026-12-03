@@ -22,7 +22,9 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useVendors } from "@/lib/hooks/use-vendors";
+import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { useBills } from "@/lib/hooks/use-bills";
+import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
 import type { Vendor } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
@@ -61,11 +63,10 @@ export function VendorsPage() {
     [accounts]
   );
 
-  const openBalanceByVendor = useMemo(() => {
-    const totals = new Map<string, number>();
-    bills.filter((b) => b.status === "OPEN").forEach((b) => totals.set(b.vendorId, (totals.get(b.vendorId) ?? 0) + b.openBalance));
-    return totals;
-  }, [bills]);
+  // What you owe each vendor, from the ledger's Accounts Payable entries (like QuickBooks): a bill
+  // payment with no bill shows as a negative balance. The tiles above still count open bills.
+  const { balances } = usePayableBalances();
+  const openBalanceByVendor = useMemo(() => new Map(vendors.map((v) => [v.id, balanceFor(balances, v.name)])), [vendors, balances]);
   const paidLast30Days = useMemo(() => {
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     return bills.filter((b) => b.status === "PAID" && new Date(b.createdAt).getTime() >= cutoff);

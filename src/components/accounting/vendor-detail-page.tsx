@@ -19,7 +19,9 @@ import { VendorEditDrawer } from "@/components/accounting/vendor-edit-drawer";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
+import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { useBills } from "@/lib/hooks/use-bills";
+import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import type { UpdateVendorInput } from "@/lib/services/vendors-service";
@@ -125,11 +127,10 @@ export function VendorDetailPage() {
 
   const today = localTodayIso();
   const openBills = useMemo(() => bills.filter((b) => b.status === "OPEN"), [bills]);
-  const balanceByVendor = useMemo(() => {
-    const totals = new Map<string, number>();
-    openBills.forEach((b) => totals.set(b.vendorId, (totals.get(b.vendorId) ?? 0) + b.openBalance));
-    return totals;
-  }, [openBills]);
+  // What you owe each vendor comes from the ledger's Accounts Payable entries (like QuickBooks), so a
+  // bill payment with no bill shows as a negative balance. Overdue still comes from the open bills.
+  const { balances } = usePayableBalances();
+  const balanceByVendor = useMemo(() => new Map(vendors.items.map((v) => [v.id, balanceFor(balances, v.name)])), [vendors.items, balances]);
   const openBalance = balanceByVendor.get(nameId) ?? 0;
   const overdue = openBills.filter((b) => b.vendorId === nameId && b.dueDate < today).reduce((sum, b) => sum + b.openBalance, 0);
 
