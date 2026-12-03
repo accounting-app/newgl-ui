@@ -6,6 +6,7 @@ import { Suspense, forwardRef, useEffect, useRef, useState } from "react";
 import { BookOpen, Ellipsis, Home, Settings2 } from "lucide-react";
 import type { ComponentType, FocusEvent, KeyboardEvent, ReactNode } from "react";
 import { AppsFlyout, CategoryFlyout } from "@/components/layout/apps-flyout";
+import { FlyIn } from "@/components/layout/fly-in";
 import { ALL_APPS_CATEGORIES, MORE_APPS_CATEGORIES, PRIMARY_NAV_CATEGORIES, getActiveAppCategoryId } from "@/constants/apps";
 
 // Hover-intent delay before the flyout opens -- long enough that just
@@ -105,7 +106,7 @@ function FlyoutNavItem({
       }}
     >
       <NavSquareItem ref={trigger} label={label} icon={icon} href={href} active={active || open} />
-      {open ? <div className="absolute left-[90%] top-0 z-50">{children(close)}</div> : null}
+      {open ? <div className="absolute left-[90%] top-0 z-50"><FlyIn>{children(close)}</FlyIn></div> : null}
     </div>
   );
 }
@@ -238,7 +239,9 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
             />
             {isFlyoutOpen ? (
               <div className="absolute left-[90%] top-0 z-50">
-                <AppsFlyout onNavigate={cancelOpenAndClose} />
+                <FlyIn>
+                  <AppsFlyout onNavigate={cancelOpenAndClose} />
+                </FlyIn>
               </div>
             ) : null}
           </div>
