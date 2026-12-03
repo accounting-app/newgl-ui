@@ -3,8 +3,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronUp, MessageSquareText, Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronUp, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, Search, Share, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { requestConfirmation } from "@/components/ui/confirm-dialog";
+import { QBO_OUTLINE_BUTTON, QBO_OUTLINE_SPLIT_MAIN_BUTTON, QBO_OUTLINE_SPLIT_TOGGLE_BUTTON } from "@/components/ui/qbo-button-styles";
+import { useCompany } from "@/lib/company/company-provider";
+import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { printHtml } from "@/lib/print/transaction-print";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,8 +31,8 @@ const money = (value: number) => value.toLocaleString("en-US", { style: "currenc
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
 const LINK = "text-[var(--color-link-action)]";
-const RED_BUTTON = "h-9 rounded-md bg-[var(--color-negative)] px-4 text-sm text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60";
-const TH = "px-3 py-4 text-left text-[13px] font-semibold uppercase text-[var(--color-text-global)]";
+const PAGE_SIZE = 50;
+const TH = "px-3 py-3 text-left text-[13px] font-semibold uppercase text-[var(--color-text-global)]";
 const DATE_RANGES = [
   { value: "", label: "All" },
   { value: "30d", label: "Last 30 days" },
@@ -75,6 +81,11 @@ export function VendorDetailPage() {
   const [editing, setEditing] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const { activeCompany } = useCompany();
+  const [directoryOpen, setDirectoryOpen] = useState(true);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     services.transactionService.listTransactions({}).then(setTxns).catch(() => setTxns([]));
@@ -114,8 +125,42 @@ export function VendorDetailPage() {
   const mine = useMemo(() => (vendor ? txns.filter((t) => t.payee === vendor.name).sort((a, b) => b.transactionDate.localeCompare(a.transactionDate)) : []), [txns, vendor]);
   const typeOptions = useMemo(() => [{ value: "", label: "All transactions" }, ...[...new Set(mine.map((t) => t.type))].map((t) => ({ value: t, label: titleCase(t) }))], [mine]);
   const shown = mine.filter((t) => (!type || t.type === type) && (!status || t.status === status) && inRange(t.transactionDate, dateRange));
+  useEffect(() => {
+    setPage(1);
+    setSelected(new Set());
+  }, [type, status, dateRange, nameId]);
+  const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageStart = shown.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = Math.min(currentPage * PAGE_SIZE, shown.length);
+  const outputRows = selected.size > 0 ? shown.filter((t) => selected.has(t.id)) : shown;
   const total = shown.reduce((sum, t) => sum + (t.status === "VOIDED" ? 0 : AMOUNT(t)), 0);
 
+  function listData(): ListData {
+    return {
+      title: `${vendor?.name ?? "Vendor"} transactions`,
+      columns: ["Date", "Type", "No.", "Payee", "Category", "Memo", "Total", "Status"],
+      rows: outputRows.map((t) => [formatUsDate(t.transactionDate), titleCase(t.type), t.referenceNumber ?? "", t.payee ?? "", categoryOf(t), t.memo ?? "", money(AMOUNT(t)), t.status === "VOIDED" ? "Voided" : ""])
+    };
+  }
+  async function removeTransaction(t: Transaction, kind: "void" | "delete") {
+    const yes = await requestConfirmation({ warning: true, title: kind === "void" ? "Void transaction" : "Delete transaction", message: `Are you sure you want to ${kind} this transaction?`, confirmLabel: "Yes", cancelLabel: "No" });
+    if (!yes) return;
+    try {
+      if (kind === "void") await services.transactionService.voidTransaction(t.id);
+      else {
+        const { registerEntries } = await services.registerService.getTransactionDetail(t.id);
+        const entry = registerEntries.find((item) => item.accountId === t.sourceAccountId) ?? registerEntries[0];
+        if (!entry) throw new Error("This transaction has no register entry to delete.");
+        await services.registerService.deleteRegisterEntry(entry.id);
+      }
+      setTxns(await services.transactionService.listTransactions({}));
+      toast({ variant: "success", title: kind === "void" ? "Transaction voided" : "Transaction deleted" });
+    } catch (err) {
+      toast({ variant: "error", title: `Could not ${kind} this transaction`, description: err instanceof Error ? err.message : undefined });
+    }
+  }
   async function saveVendor(patch: UpdateVendorInput, nextExtras: ContactExtras) {
     if (!vendor) return;
     try {
@@ -178,12 +223,12 @@ export function VendorDetailPage() {
           Vendors
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void copyToCustomer()} disabled={!vendor} className={RED_BUTTON}>Copy Info To Customer</button>
+          <button type="button" onClick={() => void copyToCustomer()} disabled={!vendor} className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}>Copy Info To Customer</button>
           <button
             type="button"
             disabled={!vendor}
             onClick={() => vendor && router.push(`/report/builder?rptId=${crypto.randomUUID()}&type=temp&token=PANDL&title=${encodeURIComponent(`Profit And Loss ${vendor.name} (Vendor)`)}&nameId=${encodeURIComponent(vendor.id)}&kind=vendor`)}
-            className={RED_BUTTON}
+            className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}
           >
             Vendor P&amp;L
           </button>
@@ -192,10 +237,10 @@ export function VendorDetailPage() {
             Give feedback
           </button>
           <div className="inline-flex">
-            <button type="button" onClick={() => setEditing(true)} disabled={!vendor} className="h-10 rounded-l-md border border-[var(--color-qbo-green-border)] px-5 text-base text-[var(--color-qbo-green-text)] disabled:opacity-50">Edit</button>
+            <button type="button" onClick={() => setEditing(true)} disabled={!vendor} className={`${QBO_OUTLINE_SPLIT_MAIN_BUTTON} disabled:opacity-50`}>Edit</button>
             <DropdownMenu
               trigger={(props) => (
-                <button type="button" {...props} disabled={!vendor} aria-label="Edit menu" title="Edit menu" className="h-10 rounded-r-md border border-l-0 border-[var(--color-qbo-green-border)] px-2 text-[var(--color-qbo-green-text)] disabled:opacity-50">
+                <button type="button" {...props} disabled={!vendor} aria-label="Edit menu" title="Edit menu" className={`${QBO_OUTLINE_SPLIT_TOGGLE_BUTTON} disabled:opacity-50`}>
                   <ChevronDown className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
@@ -207,7 +252,7 @@ export function VendorDetailPage() {
           </div>
           <DropdownMenu
             trigger={(props) => (
-              <button type="button" {...props} disabled={!vendor} className="inline-flex h-10 items-center gap-2 rounded-md bg-[var(--color-qbo-green)] px-4 text-base font-medium text-white hover:bg-[var(--color-qbo-green-hover)] disabled:opacity-50">
+              <button type="button" {...props} disabled={!vendor} className="inline-flex h-[37px] items-center gap-2 rounded-md bg-[var(--color-qbo-green)] px-4 text-base font-medium text-white hover:bg-[var(--color-qbo-green-hover)] disabled:opacity-50">
                 New transaction <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
@@ -223,8 +268,10 @@ export function VendorDetailPage() {
       </div>
 
       <div className="flex flex-wrap items-start gap-4">
+        {directoryOpen ? (
         <aside className="w-[310px] shrink-0 rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-3">
-          <div className="mb-1 flex items-center justify-end gap-2">
+          <div className="mb-1 flex items-center justify-end gap-1">
+            <button type="button" aria-label="Hide the vendor list" title="Hide the vendor list" onClick={() => setDirectoryOpen(false)} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><PanelLeftClose className="h-5 w-5" aria-hidden="true" /></button>
             <button type="button" aria-label="New vendor" title="New vendor" onClick={() => router.push("/all-apps/expenses-bills/vendors?new=1")} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><Plus className="h-5 w-5" aria-hidden="true" /></button>
           </div>
           <p className="mb-2 text-sm">Filter by name or details</p>
@@ -252,6 +299,9 @@ export function VendorDetailPage() {
             {list.length === 0 ? <li className="px-4 py-3 text-sm">No matches</li> : null}
           </ul>
         </aside>
+        ) : (
+          <button type="button" aria-label="Show the vendor list" title="Show the vendor list" onClick={() => setDirectoryOpen(true)} className="rounded-md border border-[var(--color-divider-tertiary)] p-2 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><PanelLeftOpen className="h-5 w-5" aria-hidden="true" /></button>
+        )}
 
         <div className="min-w-[520px] flex-1">
           {!vendor ? (
@@ -262,7 +312,7 @@ export function VendorDetailPage() {
                 <section className="min-w-[420px] flex-1 rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-6">
                   <div className="flex items-start justify-between">
                     <h1 className="text-3xl text-[var(--color-text-global)]">{vendor.name}</h1>
-                    <p className="text-sm"><span className="font-semibold text-[var(--color-negative)]">Currency Type:</span> USD</p>
+                    <p className="text-sm"><span className="font-semibold text-[var(--color-text-global)]">Currency Type:</span> USD</p>
                   </div>
                   <dl className="mt-5 grid grid-cols-3 gap-x-8 gap-y-5 text-sm">
                     <div><dt>Company</dt><dd className="text-base text-[var(--color-text-global)]">{vendor.companyName ?? "-"}</dd></div>
@@ -291,38 +341,83 @@ export function VendorDetailPage() {
 
               {tab === "Transaction List" ? (
                 <div className="mt-4">
-                  <div className="mb-6 flex flex-wrap items-end gap-4">
-                    <div className="w-[240px]"><span className="mb-1 block text-sm">Type</span><Select value={type} onChange={setType} options={typeOptions} placeholder="All transactions" allowCustomValue={false} showCheckmark /></div>
-                    <div className="w-[200px]"><span className="mb-1 block text-sm">Status</span><Select value={status} onChange={setStatus} options={[{ value: "", label: "All" }, { value: "POSTED", label: "Posted" }, { value: "VOIDED", label: "Voided" }]} placeholder="All" allowCustomValue={false} /></div>
-                    <div className="w-[200px]"><span className="mb-1 block text-sm">Date</span><Select value={dateRange} onChange={setDateRange} options={DATE_RANGES} placeholder="All" allowCustomValue={false} /></div>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="w-[230px]"><Select value={type} onChange={setType} options={typeOptions} placeholder="All transactions" allowCustomValue={false} showCheckmark /></div>
+                      <div className="relative">
+                        <button type="button" onClick={() => setFilterOpen((v) => !v)} aria-expanded={filterOpen} className="flex items-center gap-2 px-3 py-1.5 text-base text-[var(--color-text-global)] hover:underline">
+                          <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+                          Filter{status ? " (1)" : ""}
+                        </button>
+                        {filterOpen ? (
+                          <div className="absolute left-0 top-full z-20 mt-2 w-60 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+                            <span className="mb-1 block text-sm">Status</span>
+                            <Select value={status} onChange={setStatus} options={[{ value: "", label: "All" }, { value: "POSTED", label: "Posted" }, { value: "VOIDED", label: "Voided" }]} placeholder="All" allowCustomValue={false} optionSize="sm" />
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="w-[190px]" title="Dates"><Select value={dateRange} onChange={setDateRange} options={DATE_RANGES.map((o) => ({ ...o, label: `Dates: ${o.label}` }))} placeholder="Dates: All" allowCustomValue={false} optionSize="sm" /></div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <IconButton icon={Share} label="Export" size="lg" disabled={shown.length === 0} onClick={() => downloadCsv(listData(), `${vendor.name}-transactions`)} />
+                      <IconButton icon={Printer} label="Print" size="lg" disabled={shown.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
+                    </div>
                   </div>
-                  <table className="w-full border-collapse text-base">
+                  <table className="w-full border-collapse text-sm">
                     <thead>
                       <tr className="border-b-2 border-[var(--color-divider-tertiary)]">
+                        <th className="w-10 px-3 py-3">
+                          <input
+                            type="checkbox"
+                            className="qbo-checkbox"
+                            aria-label="Select all transactions on this page"
+                            disabled={pageRows.length === 0}
+                            checked={pageRows.length > 0 && pageRows.every((t) => selected.has(t.id))}
+                            onChange={(e) => setSelected(e.target.checked ? new Set(pageRows.map((t) => t.id)) : new Set())}
+                          />
+                        </th>
                         <th className={TH}>Date</th><th className={TH}>Type</th><th className={TH}>No.</th><th className={TH}>Payee</th><th className={TH}>Category</th><th className={TH}>Memo</th><th className={`${TH} text-right`}>Total</th><th className={TH}>Status</th><th className={TH}>Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {shown.map((t) => (
+                      {pageRows.map((t) => (
                         <tr key={t.id} className="border-b border-[var(--color-divider-tertiary)]">
-                          <td className="px-3 py-4">{formatUsDate(t.transactionDate)}</td>
-                          <td className="px-3 py-4">{titleCase(t.type)}</td>
-                          <td className="px-3 py-4">{t.referenceNumber ?? ""}</td>
-                          <td className="px-3 py-4">{t.payee}</td>
-                          <td className="px-3 py-4">{categoryOf(t)}</td>
-                          <td className="px-3 py-4">{t.memo ?? ""}</td>
-                          <td className="px-3 py-4 text-right">{money(AMOUNT(t))}</td>
-                          <td className="px-3 py-4">{t.status === "VOIDED" ? "Voided" : ""}</td>
-                          <td className="px-3 py-4 text-sm">
-                            {FULL_FORM_PATHS[t.type] ? <Link href={`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`} className={`font-medium ${LINK} hover:underline`}>View/Edit</Link> : <span className="text-[var(--color-text-disabled)]">--</span>}
+                          <td className="px-3 py-3"><input type="checkbox" className="qbo-checkbox" aria-label="Select transaction" checked={selected.has(t.id)} onChange={() => setSelected((cur) => { const next = new Set(cur); if (next.has(t.id)) next.delete(t.id); else next.add(t.id); return next; })} /></td>
+                          <td className="whitespace-nowrap px-3 py-3">{formatUsDate(t.transactionDate)}</td>
+                          <td className="px-3 py-3">{titleCase(t.type)}</td>
+                          <td className="px-3 py-3">{t.referenceNumber ?? ""}</td>
+                          <td className="px-3 py-3">{t.payee}</td>
+                          <td className="px-3 py-3">{categoryOf(t)}</td>
+                          <td className="px-3 py-3">{t.memo ?? ""}</td>
+                          <td className="px-3 py-3 text-right">{money(AMOUNT(t))}</td>
+                          <td className="px-3 py-3">{t.status === "VOIDED" ? "Voided" : ""}</td>
+                          <td className="whitespace-nowrap px-3 py-3 text-sm">
+                            <span className="flex items-center gap-2">
+                              {FULL_FORM_PATHS[t.type] ? <Link href={`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`} className={`font-medium ${LINK} hover:underline`}>View/Edit</Link> : <span className="text-[var(--color-text-disabled)]">--</span>}
+                              <DropdownMenu
+                                trigger={(props) => (
+                                  <button type="button" {...props} aria-label="More actions" className={LINK}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
+                                )}
+                                items={[
+                                  { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") },
+                                  { label: "Delete", onSelect: () => void removeTransaction(t, "delete") }
+                                ]}
+                              />
+                            </span>
                           </td>
                         </tr>
                       ))}
-                      {shown.length === 0 ? <tr><td colSpan={9} className="px-3 py-6 text-center text-sm">No transactions yet</td></tr> : null}
-                      <tr className="font-semibold text-[var(--color-text-global)]"><td className="px-3 py-4" /><td className="px-3 py-4">Total</td><td colSpan={4} /><td className="px-3 py-4 text-right">{money(total)}</td><td colSpan={2} /></tr>
+                      {shown.length === 0 ? <tr><td colSpan={10} className="px-3 py-6 text-center text-sm">No transactions yet</td></tr> : null}
+                      <tr className="font-semibold text-[var(--color-text-global)]"><td /><td className="px-3 py-3" /><td className="px-3 py-3">Total</td><td colSpan={4} /><td className="px-3 py-3 text-right">{money(total)}</td><td colSpan={2} /></tr>
                     </tbody>
                   </table>
-                  <p className="mt-6 text-center text-sm">{shown.length === 0 ? "0 of 0" : `1 - ${shown.length} of ${shown.length}`}</p>
+                  <div className="mt-6 flex items-center justify-center gap-6 text-sm">
+                    <button type="button" disabled={currentPage <= 1} onClick={() => setPage(1)} className="disabled:text-[var(--color-text-disabled)]">First</button>
+                    <button type="button" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="disabled:text-[var(--color-text-disabled)]">Previous</button>
+                    <span className="font-semibold text-[var(--color-text-global)]">{shown.length === 0 ? "0 of 0" : `${pageStart} - ${pageEnd} of ${shown.length}`}</span>
+                    <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="disabled:text-[var(--color-text-disabled)]">Next</button>
+                    <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage(totalPages)} className="disabled:text-[var(--color-text-disabled)]">Last</button>
+                  </div>
                 </div>
               ) : tab === "Vendor Details" ? (
                 <div className="mt-4">
@@ -353,7 +448,8 @@ export function VendorDetailPage() {
                 </div>
               ) : (
                 <div className="mt-4">
-                  <div className="flex items-center justify-end border-b border-[var(--color-divider-tertiary)] pb-3">
+                  <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] pb-3">
+                    <button type="button" aria-label="Reload notes" title="Reload notes" onClick={() => vendor && setExtras(loadExtras(vendor.id))} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><RefreshCw className="h-5 w-5" aria-hidden="true" /></button>
                     <button type="button" onClick={() => setAddingNote((v) => !v)} className="text-base text-[var(--color-qbo-green-text)] hover:underline">+ Add note</button>
                   </div>
                   {addingNote ? (
