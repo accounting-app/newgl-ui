@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronUp, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, Search, Share, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronLeft, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, Search, Share, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { requestConfirmation } from "@/components/ui/confirm-dialog";
@@ -53,7 +53,8 @@ function inRange(iso: string, range: string): boolean {
   return d.getFullYear() === now.getFullYear();
 }
 
-type SortMode = "name-asc" | "name-desc" | "recent";
+type SortKey = "name" | "balance";
+const SORT_LABELS: Record<SortKey, string> = { name: "Sort by name", balance: "Sort by open balance" };
 const VENDOR_TABS = ["Transaction List", "Vendor Details", "Notes"] as const;
 
 // QBO's vendor detail screen (/vendordetail?nameId=...): the vendor directory
@@ -72,7 +73,34 @@ export function VendorDetailPage() {
   const vendor = vendors.items.find((v) => v.id === nameId);
 
   const [search, setSearch] = useState("");
-  const [sortMode, setSortMode] = useState<SortMode>("name-asc");
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    function handleMouseDown(event: MouseEvent) {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(event.target as Node)) setSortMenuOpen(false);
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSortMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [sortMenuOpen]);
+  // Picking the sort that is already on flips its direction; picking the other one starts ascending.
+  function chooseSort(key: SortKey) {
+    if (key === sortKey) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+    setSortMenuOpen(false);
+  }
   const [tab, setTab] = useState<(typeof VENDOR_TABS)[number]>("Transaction List");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
@@ -109,10 +137,11 @@ export function VendorDetailPage() {
     const q = search.trim().toLowerCase();
     const active = vendors.items.filter((v) => v.status === "ACTIVE");
     const filtered = active.filter((v) => !q || v.name.toLowerCase().includes(q) || (v.email ?? "").toLowerCase().includes(q) || (v.phone ?? "").toLowerCase().includes(q) || (v.companyName ?? "").toLowerCase().includes(q));
-    if (sortMode === "name-asc") return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-    if (sortMode === "name-desc") return [...filtered].sort((a, b) => b.name.localeCompare(a.name));
-    return [...filtered].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [vendors.items, search, sortMode]);
+    const sign = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) =>
+      sortKey === "name" ? sign * a.name.localeCompare(b.name) : sign * ((balanceByVendor.get(a.id) ?? 0) - (balanceByVendor.get(b.id) ?? 0)) || a.name.localeCompare(b.name)
+    );
+  }, [vendors.items, search, sortKey, sortDir, balanceByVendor]);
 
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const expenseAccountOptions = useMemo(() => accounts.filter((a) => a.category === "EXPENSE" || a.category === "OTHER_EXPENSE").map((a) => ({ value: a.id, label: a.name })), [accounts]);
@@ -213,7 +242,6 @@ export function VendorDetailPage() {
 
   const dash = (value?: string) => (value && value.trim() !== "" ? value : "-");
   const termsLabel = BILL_TERMS.find((t) => t.value === extras.terms)?.label;
-  const sortLabel = sortMode === "recent" ? "Sort by recent" : "Sort by name";
 
   return (
     <div className="text-[var(--color-text-primary)]">
@@ -279,14 +307,33 @@ export function VendorDetailPage() {
             <Search className="h-5 w-5 text-[var(--color-icon-secondary)]" aria-hidden="true" />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Search" className="w-full bg-transparent text-base outline-none" />
           </label>
-          <button
-            type="button"
-            onClick={() => setSortMode((m) => (m === "name-asc" ? "name-desc" : m === "name-desc" ? "recent" : "name-asc"))}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-md border border-[var(--color-qbo-green-border)] px-3 py-2 text-base text-[var(--color-qbo-green-text)]"
-          >
-            {sortLabel}
-            {sortMode === "name-asc" ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : sortMode === "name-desc" ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : null}
-          </button>
+          <div className="relative mt-3" ref={sortMenuRef}>
+            <button
+              type="button"
+              onClick={() => setSortMenuOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={sortMenuOpen}
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-[var(--color-qbo-green-border)] bg-[var(--color-container-background-primary)] px-3 py-2 text-base font-medium text-[var(--color-qbo-green-text)] hover:bg-[var(--color-action-passive-subtle-hover)]"
+            >
+              {SORT_LABELS[sortKey]}
+              <span aria-hidden="true" className="text-[10px] leading-none">{sortDir === "asc" ? "▲" : "▼"}</span>
+            </button>
+            {sortMenuOpen ? (
+              <div role="menu" className="absolute left-0 right-0 top-full z-30 mt-1 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
+                {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => chooseSort(key)}
+                    className="block w-full px-4 py-3 text-left text-base text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
+                  >
+                    {SORT_LABELS[key]}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <ul className="mt-3 max-h-[560px] overflow-y-auto">
             {list.map((v) => (
               <li key={v.id}>
