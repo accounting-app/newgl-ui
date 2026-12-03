@@ -54,7 +54,7 @@ export function ConfirmDialogHost() {
           <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#d52b1e] text-3xl font-bold text-white">
             !
           </span>
-          <p className="text-base leading-6 text-[var(--color-text-global)]">{pending.message}</p>
+          <p className="whitespace-pre-line text-base leading-6 text-[var(--color-text-global)]">{pending.message}</p>
         </div>
         <div className="flex justify-between gap-3 border-t border-[var(--color-divider-tertiary)] px-3 pt-5">
           <Button variant="secondary" onClick={() => settle(false)} className="min-w-[80px]">

@@ -26,6 +26,7 @@ import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
+import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
 import { VendorEditDrawer } from "@/components/accounting/vendor-edit-drawer";
 import type { CreateVendorInput, UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
@@ -207,6 +208,7 @@ export function VendorsPage() {
   }
   async function setSelectedActive(active: boolean) {
     const targets = selectedVendors.filter((v) => (v.status === "ACTIVE") !== active);
+    if (!active && !(await confirmMakeInactive(targets.filter((v) => (openBalanceByVendor.get(v.id) ?? 0) !== 0).map((v) => v.name)))) return;
     if (targets.length === 0) {
       toast({ variant: "info", title: active ? "Those vendors are already active" : "Those vendors are already inactive" });
       return;
@@ -257,6 +259,7 @@ export function VendorsPage() {
     toast(done === selectedVendors.length ? { variant: "success", title: `${done} ${done === 1 ? "vendor" : "vendors"} updated` } : { variant: "error", title: `Updated ${done} of ${selectedVendors.length} vendors` });
   }
   async function makeVendorInactive(vendor: Vendor) {
+    if (!(await confirmMakeInactive((openBalanceByVendor.get(vendor.id) ?? 0) !== 0 ? [vendor.name] : []))) return;
     try {
       await update(vendor.id, { status: "ARCHIVED" });
       toast({ variant: "success", title: "Vendor made inactive" });

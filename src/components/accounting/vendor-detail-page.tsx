@@ -15,6 +15,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
 import { MergeVendorsModal } from "@/components/accounting/merge-vendors-modal";
 import { VendorAttachments } from "@/components/accounting/vendor-attachments";
 import { VendorEditDrawer, type VendorEditSection } from "@/components/accounting/vendor-edit-drawer";
@@ -25,7 +26,6 @@ import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/conta
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
-import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import type { CreateVendorInput, UpdateVendorInput } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
@@ -74,7 +74,6 @@ export function VendorDetailPage() {
   const nameId = searchParams.get("nameId") ?? "";
   const services = useMemo(() => getServiceContainer(), []);
   const vendors = useVendors();
-  const customers = useCustomers();
   const { items: bills } = useBills();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [txns, setTxns] = useState<Transaction[]>([]);
@@ -239,21 +238,13 @@ export function VendorDetailPage() {
   }
   async function makeInactive() {
     if (!vendor) return;
+    if (!(await confirmMakeInactive(openBalance !== 0 ? [vendor.name] : []))) return;
     try {
       await vendors.update(vendor.id, { status: "ARCHIVED" });
       toast({ variant: "success", title: "Vendor made inactive" });
       router.push("/all-apps/expenses-bills/vendors");
     } catch (err) {
       toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });
-    }
-  }
-  async function copyToCustomer() {
-    if (!vendor) return;
-    try {
-      await customers.add({ name: vendor.name, companyName: vendor.companyName, email: vendor.email, phone: vendor.phone, address: vendor.address });
-      toast({ variant: "success", title: "Customer created", description: `${vendor.name} was copied to Customers.` });
-    } catch (err) {
-      toast({ variant: "error", title: "Could not copy to a customer", description: err instanceof Error ? err.message : undefined });
     }
   }
   function addNote() {
@@ -285,7 +276,14 @@ export function VendorDetailPage() {
           Vendors
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void copyToCustomer()} disabled={!vendor} className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}>Copy Info To Customer</button>
+          <button
+            type="button"
+            disabled
+            title="Will open the New customer form filled with this vendor's info, when the Customers screen is done"
+            className={`${QBO_OUTLINE_BUTTON} cursor-not-allowed opacity-50`}
+          >
+            Copy Info To Customer
+          </button>
           <button
             type="button"
             disabled={!vendor}
