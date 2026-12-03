@@ -17,6 +17,7 @@ export type ReceiptRecord = {
   uploadedAt: string;
   linkedTransactionId?: string;
   vendorId?: string;
+  customerId?: string;
   paymentAccountId?: string;
   categoryAccountId?: string;
   amount?: number;
@@ -46,7 +47,7 @@ export function listReceipts(zone?: ReceiptZone): Promise<ReceiptRecord[]> {
 // functions.
 export async function uploadReceipt(
   file: File,
-  fields: { zone?: ReceiptZone; linkedTransactionId?: string; vendorId?: string; paymentAccountId?: string; categoryAccountId?: string; amount?: number; taxAmount?: number; note?: string } = {}
+  fields: { zone?: ReceiptZone; linkedTransactionId?: string; vendorId?: string; customerId?: string; paymentAccountId?: string; categoryAccountId?: string; amount?: number; taxAmount?: number; note?: string } = {}
 ): Promise<ReceiptRecord> {
   const accessToken = await getAccessToken();
   const form = new FormData();

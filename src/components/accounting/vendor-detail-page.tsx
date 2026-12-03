@@ -15,11 +15,11 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
-import { stashCopiedContact } from "@/lib/contacts/copy-contact";
+import { copiedContactFrom, stashCopiedContact } from "@/lib/contacts/copy-contact";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { createClient } from "@/lib/supabase/client";
 import { MergeVendorsModal } from "@/components/accounting/merge-vendors-modal";
-import { VendorAttachments } from "@/components/accounting/vendor-attachments";
+import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import { VendorEditDrawer, type VendorEditSection } from "@/components/accounting/vendor-edit-drawer";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
@@ -280,7 +280,7 @@ export function VendorDetailPage() {
             title="Opens the New customer form filled with this vendor's info"
             onClick={() => {
               if (!vendor) return;
-              stashCopiedContact({ name: vendor.name, companyName: vendor.companyName, email: vendor.email, phone: vendor.phone, address: vendor.address });
+              stashCopiedContact(copiedContactFrom(vendor));
               router.push("/all-apps/customer-hub/customers?new=1&copy=1");
             }}
             className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -544,7 +544,7 @@ export function VendorDetailPage() {
                     </div>
                   </div>
                   <p className="mb-2 mt-8 text-base text-[var(--color-text-global)]">Attachments</p>
-                  <VendorAttachments vendorId={vendor.id} />
+                  <ContactAttachments vendorId={vendor.id} />
                 </div>
               ) : (
                 <ContactNotes

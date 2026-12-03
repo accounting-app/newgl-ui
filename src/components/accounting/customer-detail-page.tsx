@@ -13,7 +13,11 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { QBO_OUTLINE_BUTTON, QBO_OUTLINE_SPLIT_MAIN_BUTTON, QBO_OUTLINE_SPLIT_TOGGLE_BUTTON } from "@/components/ui/qbo-button-styles";
 import { useToast } from "@/components/ui/toast/toast-context";
-import { stashCopiedContact } from "@/lib/contacts/copy-contact";
+import { copiedContactFrom, stashCopiedContact } from "@/lib/contacts/copy-contact";
+import { CustomerEditDrawer } from "@/components/accounting/customer-edit-drawer";
+import { ContactAttachments } from "@/components/accounting/contact-attachments";
+import type { UpdateCustomerInput } from "@/lib/services/customers-service";
+import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { useCompany } from "@/lib/company/company-provider";
 import { createClient } from "@/lib/supabase/client";
@@ -64,6 +68,7 @@ const SORT_LABELS: Record<SortKey, string> = { name: "Name", balance: "Open bala
 const TABS = ["Transaction List", "Activity Feed", "Statements", "Recurring Transactions", "Customer Details", "Late Fees", "Notes", "Tasks"] as const;
 type Tab = (typeof TABS)[number];
 const SOON = "Not available yet";
+const DELIVERY_LABEL: Record<string, string> = { PRINT_LATER: "Print later", SEND_LATER: "Send later", NONE: "Don't send" };
 
 // QBO's customer detail screen (/customerdetail?nameId=...): the customer directory on the left; on the
 // right the customer's card with a financial summary, and the Transaction List, Activity Feed, Statements,
@@ -131,6 +136,29 @@ export function CustomerDetailPage() {
       setRecentIds([nameId]);
     }
   }, [nameId]);
+
+  // The shipping address and notes saved in this browser before the server had fields for them are moved to the customer, once.
+  const migrated = useRef(new Set<string>());
+  useEffect(() => {
+    if (!customer || migrated.current.has(customer.id)) return;
+    migrated.current.add(customer.id);
+    const local = loadExtras(customer.id);
+    const patch: UpdateCustomerInput = {};
+    if (local.shipping && !customer.shippingAddress) {
+      patch.shippingSameAsBilling = false;
+      patch.shippingStreet1 = local.shipping;
+    }
+    if (local.notes && !customer.notes) patch.notes = local.notes;
+    if (Object.keys(patch).length === 0) return;
+    customers
+      .update(customer.id, patch)
+      .then(() => {
+        const remaining: ContactExtras = { noteList: local.noteList, taskList: local.taskList };
+        saveExtras(customer.id, remaining);
+        setExtras(remaining);
+      })
+      .catch(() => migrated.current.delete(customer.id));
+  }, [customer, customers]);
 
   const today = localTodayIso();
   const { balances } = useReceivableBalances();
@@ -210,6 +238,7 @@ export function CustomerDetailPage() {
   const tasks = extras.taskList ?? [];
 
   if (!customers.hydrated) return <p className="text-sm">Loading…</p>;
+  const parentName = customers.items.find((c) => c.id === customer?.parentCustomerId)?.name;
   const dash = (value?: string) => (value && value.trim() !== "" ? value : "-");
   const addLink = (label: string, onClick: () => void) => (
     <button type="button" onClick={onClick} className={`text-base ${LINK} hover:underline`}>{label}</button>
@@ -230,7 +259,7 @@ export function CustomerDetailPage() {
             title="Opens the New vendor panel filled with this customer's info"
             onClick={() => {
               if (!customer) return;
-              stashCopiedContact({ name: customer.name, companyName: customer.companyName, email: customer.email, phone: customer.phone, address: customer.address });
+              stashCopiedContact(copiedContactFrom(customer));
               router.push("/all-apps/expenses-bills/vendors?new=1&copy=1");
             }}
             className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -372,8 +401,8 @@ export function CustomerDetailPage() {
                       <div><dt>Email</dt><dd className="text-base text-[var(--color-text-global)]">{customer.email ?? addLink("Add email", openEdit)}</dd></div>
                       <div><dt>Phone</dt><dd className="text-base text-[var(--color-text-global)]">{customer.phone ?? addLink("Add phone number", openEdit)}</dd></div>
                       <div><dt>Billing address</dt><dd className="text-base text-[var(--color-text-global)]">{customer.address ?? addLink("Add billing address", openEdit)}</dd></div>
-                      <div><dt>Shipping address</dt><dd className="text-base text-[var(--color-text-global)]">{extras.shipping ?? addLink("Add shipping address", openEdit)}</dd></div>
-                      <div><dt>Notes</dt><dd className="text-base text-[var(--color-text-global)]">{extras.notes ?? addLink("Add notes", openEdit)}</dd></div>
+                      <div><dt>Shipping address</dt><dd className="text-base text-[var(--color-text-global)]">{customer.shippingAddress ?? addLink("Add shipping address", openEdit)}</dd></div>
+                      <div><dt>Notes</dt><dd className="text-base text-[var(--color-text-global)]">{customer.notes ?? addLink("Add notes", openEdit)}</dd></div>
                       <div><dt>Custom Fields</dt><dd><button type="button" disabled title={SOON} className="cursor-not-allowed opacity-50" aria-label="Edit custom fields">✎</button></dd></div>
                     </dl>
                   </div>
@@ -525,7 +554,7 @@ export function CustomerDetailPage() {
                     <div>
                       <p className="mb-2 text-base text-[var(--color-text-global)]">Contact info</p>
                       <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
-                        {([["Customer", customer.name], ["Email", dash(customer.email)], ["Cc", dash(extras.cc)], ["Bcc", dash(extras.bcc)], ["Phone", dash(customer.phone)], ["Mobile", dash(extras.mobile)], ["Fax", dash(extras.fax)], ["Other", dash(extras.other)], ["Website", dash(extras.website)], ["Notes", dash(extras.notes)]] as const).map(([k, v]) => (
+                        {([["Customer", customer.name], ["Email", dash(customer.email)], ["Cc", dash(customer.cc)], ["Bcc", dash(customer.bcc)], ["Phone", dash(customer.phone)], ["Mobile", dash(customer.mobile)], ["Fax", dash(customer.fax)], ["Other", dash(customer.other)], ["Website", dash(customer.website)], ["Notes", dash(customer.notes)]] as const).map(([k, v]) => (
                           <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
                         ))}
                       </dl>
@@ -533,14 +562,14 @@ export function CustomerDetailPage() {
                     <div>
                       <p className="mb-2 text-base text-[var(--color-text-global)]">Additional info</p>
                       <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
-                        {([["Billing address", dash(customer.address)], ["Shipping address", dash(extras.shipping)], ["Terms", dash(extras.terms)], ["Company", dash(customer.companyName)]] as const).map(([k, v]) => (
+                        {([["Billing address", dash(customer.address)], ["Shipping address", dash(customer.shippingAddress)], ["Terms", dash(BILL_TERMS.find((t) => t.value === customer.terms)?.label)], ["Payment method", dash(customer.paymentMethod)], ["Delivery method", DELIVERY_LABEL[customer.deliveryOption ?? ""] ?? "None"], ["Customer language", dash(customer.language)], ["Tax exemption details", dash(customer.taxExemptionDetails)], ["Company", dash(customer.companyName)], ["Parent customer", dash(parentName)]] as const).map(([k, v]) => (
                           <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
                         ))}
                       </dl>
                     </div>
                   </div>
                   <p className="mb-2 mt-8 text-base text-[var(--color-text-global)]">Attachments</p>
-                  <p className="border-t border-[var(--color-divider-tertiary)] py-3 text-base text-[var(--color-text-disabled)]">None</p>
+                  <ContactAttachments customerId={customer.id} />
                 </div>
               ) : tab === "Late Fees" ? (
                 <p className="mt-4 text-base">To apply late fees, you&apos;ll first need to turn them on at a company level under <strong className="text-[var(--color-text-global)]">Account and Settings</strong></p>
@@ -582,17 +611,15 @@ export function CustomerDetailPage() {
       </div>
 
       {editing && customer ? (
-        <EditCustomerModal
+        <CustomerEditDrawer
           customer={customer}
-          shipping={extras.shipping ?? ""}
-          notes={extras.notes ?? ""}
-          onClose={() => setEditing(false)}
-          onSave={async (patch, local) => {
-            await customers.update(customer.id, patch);
-            saveExtra(local);
+          customers={customers.items}
+          onSave={async (body) => {
+            if (Object.keys(body).length > 0) await customers.update(customer.id, body as UpdateCustomerInput);
             setEditing(false);
             toast({ variant: "success", title: "Customer updated" });
           }}
+          onClose={() => setEditing(false)}
         />
       ) : null}
       {taskOpen ? (
@@ -606,56 +633,6 @@ export function CustomerDetailPage() {
         />
       ) : null}
     </div>
-  );
-}
-
-function EditCustomerModal({ customer, shipping, notes, onClose, onSave }: {
-  customer: { name: string; companyName?: string; email?: string; phone?: string; address?: string };
-  shipping: string;
-  notes: string;
-  onClose: () => void;
-  onSave: (patch: { name: string; companyName?: string; email?: string; phone?: string; address?: string }, local: { shipping?: string; notes?: string }) => Promise<void>;
-}) {
-  const [name, setName] = useState(customer.name);
-  const [company, setCompany] = useState(customer.companyName ?? "");
-  const [email, setEmail] = useState(customer.email ?? "");
-  const [phone, setPhone] = useState(customer.phone ?? "");
-  const [address, setAddress] = useState(customer.address ?? "");
-  const [ship, setShip] = useState(shipping);
-  const [note, setNote] = useState(notes);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  async function submit() {
-    setSaving(true);
-    setError("");
-    try {
-      await onSave(
-        { name: name.trim(), companyName: company.trim() || undefined, email: email.trim() || undefined, phone: phone.trim() || undefined, address: address.trim() || undefined },
-        { shipping: ship.trim() || undefined, notes: note.trim() || undefined }
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this customer");
-      setSaving(false);
-    }
-  }
-  return (
-    <Modal open onClose={onClose} title="Edit customer" size="md">
-      <div className="grid grid-cols-2 gap-4">
-        <InputField label="Customer display name" value={name} onChange={(e) => setName(e.target.value)} />
-        <InputField label="Company name" value={company} onChange={(e) => setCompany(e.target.value)} />
-        <InputField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <InputField label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <InputField label="Billing address" value={address} onChange={(e) => setAddress(e.target.value)} />
-        <InputField label="Shipping address" value={ship} onChange={(e) => setShip(e.target.value)} />
-        <div className="col-span-2"><InputField label="Notes" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-      </div>
-      <p className="mt-2 text-xs">Shipping address and notes are saved in this browser only.</p>
-      {error ? <p role="alert" className="mt-2 text-sm text-[var(--color-negative)]">{error}</p> : null}
-      <div className="mt-4 flex justify-end gap-3">
-        <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={() => void submit()} disabled={saving || name.trim() === ""}>{saving ? "Saving..." : "Save"}</Button>
-      </div>
-    </Modal>
   );
 }
 

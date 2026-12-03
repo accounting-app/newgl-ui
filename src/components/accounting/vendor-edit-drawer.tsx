@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Contact, FileText, Info, Landmark, MapPin, SquarePen, X } from "lucide-react";
-import { VendorAttachments } from "@/components/accounting/vendor-attachments";
+import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputField } from "@/components/ui/input-field";
@@ -177,7 +177,7 @@ export function VendorEditDrawer({
             <Textarea label="Notes" rows={4} value={form.notes} onChange={set("notes")} />
             <p className="mb-1 mt-4 text-sm text-[var(--color-text-primary)]">Attachments</p>
             {vendor ? (
-              <VendorAttachments vendorId={vendor.id} />
+              <ContactAttachments vendorId={vendor.id} />
             ) : (
               <p className="rounded-lg border border-dashed border-[var(--color-divider-tertiary)] px-4 py-6 text-center text-sm text-[var(--color-text-disabled)]">Save the vendor first, then add attachments.</p>
             )}

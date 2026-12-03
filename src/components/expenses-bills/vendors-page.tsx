@@ -2,7 +2,7 @@
 
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
-import { takeCopiedContact } from "@/lib/contacts/copy-contact";
+import { copiedContactValues, takeCopiedContact } from "@/lib/contacts/copy-contact";
 import type { VendorForm } from "@/lib/vendors/vendor-form";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import Link from "next/link";
@@ -116,7 +116,7 @@ export function VendorsPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
       const copied = params.get("copy") === "1" ? takeCopiedContact() : null;
-      if (copied) setCopiedValues({ name: copied.name, companyName: copied.companyName ?? "", email: copied.email ?? "", phone: copied.phone ?? "", street1: copied.address ?? "" });
+      if (copied) setCopiedValues(copiedContactValues(copied));
       setPanel("new");
       window.history.replaceState(null, "", window.location.pathname);
     }

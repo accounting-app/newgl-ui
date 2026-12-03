@@ -5,9 +5,9 @@ import { Paperclip, X } from "lucide-react";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/hooks/use-form-attachments";
 import { deleteReceipt, fetchReceiptFileUrl, listReceipts, uploadReceipt, type ReceiptRecord } from "@/lib/services/receipts-service";
 
-// A vendor's files, kept as receipts of the "forms" kind with the vendor's id on them. Adding a
+// A vendor's or customer's files, kept as receipts of the "forms" kind with their id on them. Adding a
 // file uploads it right away (max 20 MB), like QuickBooks; Remove deletes it.
-export function VendorAttachments({ vendorId }: { vendorId: string }) {
+export function ContactAttachments({ vendorId, customerId }: { vendorId?: string; customerId?: string }) {
   const [files, setFiles] = useState<ReceiptRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,9 +15,9 @@ export function VendorAttachments({ vendorId }: { vendorId: string }) {
 
   const load = useCallback(() => {
     listReceipts("forms")
-      .then((all) => setFiles(all.filter((r) => r.vendorId === vendorId)))
+      .then((all) => setFiles(all.filter((r) => (customerId ? r.customerId === customerId : r.vendorId === vendorId))))
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load attachments"));
-  }, [vendorId]);
+  }, [vendorId, customerId]);
   useEffect(load, [load]);
 
   async function add(list: FileList | null) {
@@ -27,7 +27,7 @@ export function VendorAttachments({ vendorId }: { vendorId: string }) {
     if (tooBig) return setError(`${tooBig.name} is over the 20 MB limit.`);
     setBusy(true);
     try {
-      for (const file of list) await uploadReceipt(file, { zone: "forms", vendorId });
+      for (const file of list) await uploadReceipt(file, { zone: "forms", ...(customerId ? { customerId } : { vendorId }) });
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload this file.");

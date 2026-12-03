@@ -3,16 +3,15 @@
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Printer, Search, Settings, Share } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
-import { takeCopiedContact } from "@/lib/contacts/copy-contact";
+import { copiedContactValues, takeCopiedContact } from "@/lib/contacts/copy-contact";
 import { useReceivableBalances } from "@/lib/hooks/use-receivable-balances";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { Button } from "@/components/ui/button";
@@ -28,6 +27,9 @@ import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
 import { useSalesData } from "@/components/sales/use-sales-data";
 import { ImportCustomersModal } from "@/components/customer-hub/import-customers-modal";
 import type { Invoice } from "@/lib/services/invoices-service";
+import { CustomerEditDrawer } from "@/components/accounting/customer-edit-drawer";
+import type { CustomerForm } from "@/lib/customers/customer-form";
+import type { CreateCustomerInput, Customer, UpdateCustomerInput } from "@/lib/services/customers-service";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -57,13 +59,10 @@ export function CustomersPage() {
 
   const [summaryOpen, setSummaryOpen] = useState(true);
   const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [companyName, setCompanyName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  // The Add / Edit customer panel: a customer to edit, "new" to add one, or null when closed.
+  const [panel, setPanel] = useState<Customer | "new" | null>(null);
+  // Fields carried over from a vendor ("Copy Info To Customer") for the New customer panel.
+  const [copiedValues, setCopiedValues] = useState<Partial<CustomerForm> | undefined>(undefined);
   const [newCustomerMenuOpen, setNewCustomerMenuOpen] = useState(false);
   const newCustomerMenuRef = useRef<HTMLDivElement>(null);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -82,14 +81,8 @@ export function CustomersPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") !== "1") return;
     const copied = params.get("copy") === "1" ? takeCopiedContact() : null;
-    if (copied) {
-      setName(copied.name);
-      setCompanyName(copied.companyName ?? "");
-      setEmail(copied.email ?? "");
-      setPhone(copied.phone ?? "");
-      setAddress(copied.address ?? "");
-    }
-    setShowForm(true);
+    if (copied) setCopiedValues(copiedContactValues(copied));
+    setPanel("new");
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
@@ -228,50 +221,17 @@ export function CustomersPage() {
     }
   }
 
-  function resetForm() {
-    setName("");
-    setCompanyName("");
-    setEmail("");
-    setPhone("");
-    setAddress("");
-    setEditingId(null);
-    setShowForm(false);
-  }
-
-  function startEdit(id: string) {
-    const customer = customers.find((c) => c.id === id);
-    if (!customer) return;
-    setEditingId(id);
-    setName(customer.name);
-    setCompanyName(customer.companyName ?? "");
-    setEmail(customer.email ?? "");
-    setPhone(customer.phone ?? "");
-    setAddress(customer.address ?? "");
-    setShowForm(true);
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    const patch = {
-      name: name.trim(),
-      companyName: companyName.trim() || undefined,
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      address: address.trim() || undefined
-    };
-    try {
-      if (editingId) {
-        await updateCustomer(editingId, patch);
-        toast({ variant: "success", title: "Customer updated" });
-      } else {
-        await addCustomerRecord(patch);
-        toast({ variant: "success", title: "Customer added" });
-      }
-      resetForm();
-    } catch (err) {
-      toast({ variant: "error", title: editingId ? "Could not update this customer" : "Could not add this customer", description: err instanceof Error ? err.message : undefined });
+  // Errors are thrown so the panel can show them; it closes only when saving worked.
+  async function savePanel(body: CreateCustomerInput | UpdateCustomerInput) {
+    if (panel === "new") {
+      await addCustomerRecord(body as CreateCustomerInput);
+      toast({ variant: "success", title: "Customer added" });
+    } else if (panel) {
+      if (Object.keys(body).length > 0) await updateCustomer(panel.id, body as UpdateCustomerInput);
+      toast({ variant: "success", title: "Customer updated" });
     }
+    setPanel(null);
+    setCopiedValues(undefined);
   }
 
   async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
@@ -303,7 +263,7 @@ export function CustomersPage() {
         </h1>
         <div className="relative" ref={newCustomerMenuRef}>
           <div className="flex overflow-hidden rounded-md">
-            <Button variant="primary" className="rounded-r-none" onClick={() => setShowForm(true)}>
+            <Button variant="primary" className="rounded-r-none" onClick={() => setPanel("new")}>
               New customer
             </Button>
             <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-customer options" onClick={() => setNewCustomerMenuOpen((v) => !v)}>
@@ -349,32 +309,18 @@ export function CustomersPage() {
 
       <UnlistedPayeesBanner />
 
-      {showForm ? (
-        <Card title={editingId ? "Edit customer" : "Add a customer"} className="mb-4">
-          <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Customer name" placeholder="e.g. Jane Smith" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Company name (optional)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <InputField label="Email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="w-40">
-              <InputField label="Phone (optional)" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
-            <div className="min-w-[200px] flex-1">
-              <InputField label="Address (optional)" value={address} onChange={(e) => setAddress(e.target.value)} />
-            </div>
-            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
-              {editingId ? "Save changes" : "Add customer"}
-            </Button>
-            <Button type="button" variant="secondary" onClick={resetForm}>
-              Cancel
-            </Button>
-          </form>
-        </Card>
+      {panel ? (
+        <CustomerEditDrawer
+          key={panel === "new" ? "new" : panel.id}
+          customer={panel === "new" ? undefined : panel}
+          customers={customers}
+          initialValues={panel === "new" ? copiedValues : undefined}
+          onSave={savePanel}
+          onClose={() => {
+            setPanel(null);
+            setCopiedValues(undefined);
+          }}
+        />
       ) : null}
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -509,7 +455,7 @@ export function CustomersPage() {
                         items={[
                           { label: "Receive payment", onSelect: () => router.push("/recvpayment") },
                           { label: "Create sales receipt", onSelect: () => router.push("/salesreceipt") },
-                          { label: "Edit", onSelect: () => startEdit(customer.id) },
+                          { label: "Edit", onSelect: () => setPanel(customer) },
                           { label: "Make inactive", disabled: customer.status !== "ACTIVE", onSelect: () => void makeInactive(customer) }
                         ]}
                       />
