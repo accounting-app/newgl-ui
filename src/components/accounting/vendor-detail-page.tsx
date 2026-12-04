@@ -297,7 +297,7 @@ export function VendorDetailPage() {
           <button
             type="button"
             disabled={!vendor}
-            onClick={() => vendor && router.push(`/report/builder?rptId=${crypto.randomUUID()}&type=temp&token=PANDL&title=${encodeURIComponent(`Profit And Loss ${vendor.name} (Vendor)`)}&nameId=${encodeURIComponent(vendor.id)}&kind=vendor`)}
+            onClick={() => vendor && router.push(`/report/builder?rptId=${crypto.randomUUID()}&type=temp&token=PANDL&title=${encodeURIComponent(`Profit And Loss ${vendor.name}`)}&nameId=${encodeURIComponent(vendor.id)}&kind=vendor`)}
             className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}
           >
             Vendor P&amp;L
