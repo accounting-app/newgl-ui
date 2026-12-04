@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, Search, Share, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronLeft, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, Printer, RefreshCw, Search, Settings, Share, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { requestConfirmation } from "@/components/ui/confirm-dialog";
@@ -11,6 +11,7 @@ import { QBO_OUTLINE_BUTTON, QBO_OUTLINE_SPLIT_MAIN_BUTTON, QBO_OUTLINE_SPLIT_TO
 import { useCompany } from "@/lib/company/company-provider";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { printHtml } from "@/lib/print/transaction-print";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
@@ -46,6 +47,7 @@ const PAGE_SIZE = 50;
 const TH = "px-3 py-3 text-left text-[13px] font-semibold uppercase text-[var(--color-text-global)]";
 const DATE_RANGES = [
   { value: "", label: "All" },
+  { value: "12m", label: "Last 12 months" },
   { value: "30d", label: "Last 30 days" },
   { value: "month", label: "This month" },
   { value: "lastmonth", label: "Last month" },
@@ -55,6 +57,7 @@ function inRange(iso: string, range: string): boolean {
   if (!range) return true;
   const now = new Date();
   const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  if (range === "12m") return d >= new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()) && d <= now;
   if (range === "30d") return d >= new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30) && d <= now;
   if (range === "month") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
   if (range === "lastmonth") {
@@ -115,7 +118,13 @@ export function VendorDetailPage() {
   const [tab, setTab] = useState<(typeof VENDOR_TABS)[number]>("Transaction List");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
-  const [dateRange, setDateRange] = useState("");
+  const [dateRange, setDateRange] = useState("12m");
+  // The gear above the table: which optional columns to show (kept in this browser).
+  const [hiddenCols, setHiddenCols] = useState<string[]>(() => { try { return JSON.parse(window.localStorage.getItem("newgl:vendor-txn-hidden-cols") ?? "[]") as string[]; } catch { return []; } });
+  const [colsOpen, setColsOpen] = useState(false);
+  const showMemo = !hiddenCols.includes("memo");
+  const showStatus = !hiddenCols.includes("status");
+  const toggleCol = (id: string, on: boolean) => setHiddenCols((cur) => { const next = on ? cur.filter((c) => c !== id) : [...cur, id]; window.localStorage.setItem("newgl:vendor-txn-hidden-cols", JSON.stringify(next)); return next; });
   const [extras, setExtras] = useState<ContactExtras>({});
   const customFields = useCustomFields("VENDOR");
   const contactNotes = useContactNotes("vendors", nameId);
@@ -462,6 +471,18 @@ export function VendorDetailPage() {
                     <div className="flex items-center gap-1">
                       <IconButton icon={Share} label="Export" size="lg" disabled={shown.length === 0} onClick={() => downloadCsv(listData(), `${vendor.name}-transactions`)} />
                       <IconButton icon={Printer} label="Print" size="lg" disabled={shown.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
+                      <div className="relative">
+                        <IconButton icon={Settings} label="Table settings" size="lg" onClick={() => setColsOpen((v) => !v)} />
+                        {colsOpen ? (
+                          <div className="absolute right-0 top-full z-20 mt-2 w-52 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+                            <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
+                            <div className="flex flex-col gap-2">
+                              <Checkbox label="Memo" checked={showMemo} onChange={(e) => toggleCol("memo", e.target.checked)} />
+                              <Checkbox label="Status" checked={showStatus} onChange={(e) => toggleCol("status", e.target.checked)} />
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                   <table className="w-full border-collapse text-sm">
@@ -477,7 +498,7 @@ export function VendorDetailPage() {
                             onChange={(e) => setSelected(e.target.checked ? new Set(pageRows.map((t) => t.id)) : new Set())}
                           />
                         </th>
-                        <th className={TH}>Date</th><th className={TH}>Type</th><th className={TH}>No.</th><th className={TH}>Payee</th><th className={TH}>Category</th><th className={TH}>Memo</th><th className={`${TH} text-right`}>Total</th><th className={TH}>Status</th><th className={TH}>Action</th>
+                        <th className={TH}>Date</th><th className={TH}>Type</th><th className={TH}>No.</th><th className={TH}>Payee</th><th className={TH}>Category</th>{showMemo ? <th className={TH}>Memo</th> : null}<th className={`${TH} text-right`}>Total</th>{showStatus ? <th className={TH}>Status</th> : null}<th className={TH}>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -489,9 +510,9 @@ export function VendorDetailPage() {
                           <td className="px-3 py-3">{t.referenceNumber ?? ""}</td>
                           <td className="px-3 py-3">{t.payee}</td>
                           <td className="px-3 py-3">{categoryOf(t)}</td>
-                          <td className="px-3 py-3">{t.memo ?? ""}</td>
+                          {showMemo ? <td className="px-3 py-3">{t.memo ?? ""}</td> : null}
                           <td className="px-3 py-3 text-right">{money(SIGNED(t))}</td>
-                          <td className="px-3 py-3">{t.status === "VOIDED" ? "Voided" : ""}</td>
+                          {showStatus ? <td className="px-3 py-3">{t.status === "VOIDED" ? "Voided" : ""}</td> : null}
                           <td className="whitespace-nowrap px-3 py-3 text-sm">
                             <span className="flex items-center gap-2">
                               {FULL_FORM_PATHS[t.type] ? <Link href={`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`} className={`font-medium ${LINK} hover:underline`}>View/Edit</Link> : <span className="text-[var(--color-text-disabled)]">--</span>}
@@ -500,16 +521,17 @@ export function VendorDetailPage() {
                                   <button type="button" {...props} aria-label="More actions" className={LINK}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
                                 )}
                                 items={[
-                                  { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") },
-                                  { label: "Delete", onSelect: () => void removeTransaction(t, "delete") }
+                                  { label: "Copy", disabled: true, onSelect: () => undefined },
+                                  { label: "Delete", onSelect: () => void removeTransaction(t, "delete") },
+                                  { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") }
                                 ]}
                               />
                             </span>
                           </td>
                         </tr>
                       ))}
-                      {shown.length === 0 ? <tr><td colSpan={10} className="px-3 py-6 text-center text-sm">No transactions yet</td></tr> : null}
-                      <tr className="font-semibold text-[var(--color-text-global)]"><td /><td className="px-3 py-3" /><td className="px-3 py-3">Total</td><td colSpan={4} /><td className="px-3 py-3 text-right">{money(total)}</td><td colSpan={2} /></tr>
+                      {shown.length === 0 ? <tr><td colSpan={8 + (showMemo ? 1 : 0) + (showStatus ? 1 : 0)} className="px-3 py-6 text-center text-sm">No transactions yet</td></tr> : null}
+                      <tr className="font-semibold text-[var(--color-text-global)]"><td /><td className="px-3 py-3" /><td className="px-3 py-3">Total</td><td colSpan={3 + (showMemo ? 1 : 0)} /><td className="px-3 py-3 text-right">{money(total)}</td><td colSpan={1 + (showStatus ? 1 : 0)} /></tr>
                     </tbody>
                   </table>
                   <div className="mt-6 flex items-center justify-center gap-6 text-sm">
