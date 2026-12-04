@@ -328,7 +328,7 @@ export function VendorDetailPage() {
 
       <div className="flex flex-wrap items-start gap-4">
         {directoryOpen ? (
-        <aside className="w-[310px] shrink-0 rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-3">
+        <aside className="sticky top-2 flex h-[calc(100vh-150px)] min-h-[420px] w-[310px] shrink-0 flex-col rounded-lg border border-[var(--color-container-border-secondary)] bg-[var(--color-container-background-primary)] p-3">
           <div className="mb-1 flex items-center justify-end gap-1">
             <button type="button" aria-label="Hide the vendor list" title="Hide the vendor list" onClick={() => setDirectoryOpen(false)} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><PanelLeftClose className="h-5 w-5" aria-hidden="true" /></button>
             <button type="button" aria-label="New vendor" title="New vendor" onClick={() => router.push("/all-apps/expenses-bills/vendors?new=1")} className="rounded p-1 text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)]"><Plus className="h-5 w-5" aria-hidden="true" /></button>
@@ -365,7 +365,7 @@ export function VendorDetailPage() {
               </div>
             ) : null}
           </div>
-          <ul className="mt-3 max-h-[560px] overflow-y-auto">
+          <ul className="mt-3 min-h-0 flex-1 overflow-y-auto">
             {list.map((v) => (
               <li key={v.id}>
                 <Link href={`/vendordetail?nameId=${encodeURIComponent(v.id)}`} className={`block px-4 py-3 text-base ${v.id === nameId ? "bg-[var(--color-action-passive-subtle-hover)]" : "hover:bg-[var(--color-action-passive-subtle-hover)]"}`}>
