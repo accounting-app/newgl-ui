@@ -4,7 +4,7 @@ import { useCustomers } from "@/lib/hooks/use-customers";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { useInvoices } from "@/lib/hooks/use-invoices";
 import { useEstimates } from "@/lib/hooks/use-estimates";
-import type { Customer } from "@/lib/services/customers-service";
+import type { CreateCustomerInput, Customer } from "@/lib/services/customers-service";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import type { CreateEstimateInput } from "@/lib/services/estimates-service";
 
@@ -29,7 +29,7 @@ export function useSalesData() {
   const { items: estimates, hydrated: estimatesHydrated, add: addEstimateRaw, update: updateEstimate, remove: removeEstimate } = useEstimates();
 
   /** Full customer record -- the "New customer" form on the Customers screen. */
-  async function addCustomerRecord(input: Omit<Customer, "id" | "createdAt" | "status">): Promise<Customer> {
+  async function addCustomerRecord(input: CreateCustomerInput): Promise<Customer> {
     return addCustomerRaw(input);
   }
 

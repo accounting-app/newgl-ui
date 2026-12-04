@@ -25,7 +25,42 @@ function table(heads: string[], rows: string[][], numeric: number[]): string {
   return `<table><thead><tr>${heads.map((h, i) => cell("th", h, i)).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v, i) => cell("td", v, i)).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
-export function transactionPrintHtml(txn: Transaction, accounts: Account[], companyName: string, layout: "document" | "check" = "document"): string {
+// QBO's printed sales receipt: company block, BILL TO beside the receipt number and date, a service table, TOTAL and BALANCE DUE.
+function salesReceiptHtml(txn: Transaction, accounts: Account[], companyName: string, productNames: ReadonlyMap<string, string>): string {
+  const source = txn.postings.find((p) => p.accountId === txn.sourceAccountId);
+  const lines = txn.postings.filter((p) => p !== source && p.type !== source?.type);
+  const total = lines.reduce((sum, p) => sum + p.amount, 0);
+  const num = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const number = txn.details?.number ?? txn.referenceNumber ?? "";
+  const billTo = [txn.payee ?? "", txn.details?.billing ?? ""].filter(Boolean).join("\n");
+  const rows = lines
+    .map((p) => {
+      const service = (p.details?.productId && productNames.get(p.details.productId)) || accounts.find((a) => a.id === p.accountId)?.name || "";
+      return `<tr><td>${escape(service)}</td><td>${escape(p.description ?? "")}</td><td class="n">${escape(p.details?.qty ?? "")}</td><td class="n">${escape(p.details?.rate ?? "")}</td><td class="n">${num(p.amount)}</td></tr>`;
+    })
+    .join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Sales Receipt${number ? ` ${escape(number)}` : ""}</title>
+<style>
+body{font:12px/1.5 Arial,Helvetica,sans-serif;color:#111;margin:40px 48px}
+.co{font-weight:bold;font-size:15px;margin:0 0 40px}h1{font-size:20px;font-weight:normal;color:#3d8dbd;margin:0 0 12px}
+.meta{display:flex;justify-content:space-between;margin-bottom:24px}.lbl{color:#777;font-size:11px;text-transform:uppercase}
+.kv{display:grid;grid-template-columns:auto auto;column-gap:48px}
+table{width:100%;border-collapse:collapse}th{background:#dde9f2;color:#3d8dbd;font-weight:normal;font-size:11px;text-transform:uppercase;text-align:left;padding:8px 6px}
+td{padding:12px 6px;border-bottom:1px dashed #aaa}.n{text-align:right}th.n{text-align:right}
+.tot{width:45%;margin:0 0 0 auto;border-collapse:collapse}.tot td{padding:12px 6px;border-bottom:1px dashed #aaa}.tot .lbl{border:0}
+.due td:last-child{font-size:16px;font-weight:bold}
+</style></head><body>
+<p class="co">${escape(companyName)}</p>
+<h1>SALES RECEIPT</h1>
+<div class="meta"><div><div class="lbl">Bill to</div>${multiline(billTo)}</div>
+<div class="kv"><span class="lbl">Sales</span><span>${escape(number)}</span><span class="lbl">Date</span><span>${usDate(txn.transactionDate)}</span></div></div>
+<table><thead><tr><th>Service</th><th>Description</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+<table class="tot"><tr><td class="lbl">TOTAL</td><td class="n">${num(total)}</td></tr><tr class="due"><td class="lbl">BALANCE DUE</td><td class="n">$0.00</td></tr></table>
+</body></html>`;
+}
+
+export function transactionPrintHtml(txn: Transaction, accounts: Account[], companyName: string, layout: "document" | "check" = "document", productNames: ReadonlyMap<string, string> = new Map()): string {
+  if (txn.type === "SALES_RECEIPT" && layout === "document") return salesReceiptHtml(txn, accounts, companyName, productNames);
   const accountName = (id: string) => accounts.find((account) => account.id === id)?.name ?? "";
   const source = txn.type === "JOURNAL_ENTRY" ? undefined : txn.postings.find((p) => p.accountId === txn.sourceAccountId);
   const total = source ? source.amount : txn.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);

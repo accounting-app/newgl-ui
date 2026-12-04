@@ -1,5 +1,6 @@
 "use client";
 
+import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
 import { DateField } from "@/components/ui/date-field";
@@ -59,7 +60,8 @@ export function SalesReceiptFormPage() {
   const params = useSearchParams();
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
-  const { items: customers, add: addCustomer } = useCustomers();
+  const { items: customers } = useCustomers();
+  const { savePayee } = useSavePayee();
   const { items: products, add: addProduct } = useProductsServices();
   const methods = usePaymentMethods();
   const attachments = useFormAttachments();
@@ -564,7 +566,7 @@ export function SalesReceiptFormPage() {
         open={customerModalOpen}
         onClose={() => setCustomerModalOpen(false)}
         onSave={(created) => {
-          addCustomer({ name: created.name }).then(() => setCustomer(created.name)).catch((err) => toast({ variant: "error", title: "Could not add customer", description: err instanceof Error ? err.message : undefined }));
+          savePayee(created).then(() => setCustomer(created.name)).catch((err) => toast({ variant: "error", title: "Could not add contact", description: err instanceof Error ? err.message : undefined }));
         }}
       />
       <ProductServicePanel

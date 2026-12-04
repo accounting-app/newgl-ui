@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 export type DropdownMenuItem = {
@@ -21,6 +21,16 @@ type DropdownMenuProps = {
 export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  // Opens upward when there is no room below the trigger and more room above.
+  const [flipUp, setFlipUp] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!open || !containerRef.current || !menuRef.current) return;
+    const trigger = containerRef.current.getBoundingClientRect();
+    const height = menuRef.current.offsetHeight + 4;
+    setFlipUp(window.innerHeight - trigger.bottom < height && trigger.top > window.innerHeight - trigger.bottom);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +54,8 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
       {open ? (
         <div
           role="menu"
-          className={`absolute z-40 mt-1 min-w-[10rem] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-md ${
+          ref={menuRef}
+          className={`absolute z-40 ${flipUp ? "bottom-full mb-1" : "mt-1"} min-w-[10rem] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-md ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

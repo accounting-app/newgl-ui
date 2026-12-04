@@ -1,5 +1,6 @@
 "use client";
 
+import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -373,7 +374,8 @@ export function BankTransactionsPage() {
     [accounts]
   );
   const { items: vendors, add: addVendor } = useVendors();
-  const { items: customers, add: addCustomer } = useCustomers();
+  const { items: customers } = useCustomers();
+  const { savePayee } = useSavePayee();
   // From/To lists both directories, each tagged with what it is.
   const vendorOptions = useMemo(
     () => [
@@ -1383,11 +1385,10 @@ export function BankTransactionsPage() {
         }}
         onSave={(payee) => {
           const targetId = addPayeeForId;
-          const create = payee.kind === "CUSTOMER" ? addCustomer({ name: payee.name }) : addVendor({ name: payee.name });
-          create
-            .then(() => {
+          savePayee(payee)
+            .then(({ listLabel, created }) => {
               if (targetId) update(targetId, { payee: payee.name, payeeKind: payee.kind === "CUSTOMER" ? "CUSTOMER" : "VENDOR" });
-              toast({ variant: "success", title: `"${payee.name}" added to ${payee.kind === "CUSTOMER" ? "Customers" : "Vendors"}` });
+              toast({ variant: "success", title: created ? `"${payee.name}" added to ${listLabel}` : `"${payee.name}" is already in ${listLabel}` });
             })
             .catch((err) => toast({ variant: "error", title: "Could not add contact", description: err instanceof Error ? err.message : undefined }));
         }}

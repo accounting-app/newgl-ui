@@ -36,6 +36,15 @@ export function InvoicesPage() {
   const { toast } = useToast();
   const { customers, productsServices, invoices, addInvoice, addCustomer, payInvoice, removeInvoice } = useSalesData();
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
+  // "New transaction > Invoice" on a customer page lands here with ?new=1&customer=<id>.
+  const [presetCustomerId, setPresetCustomerId] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    setPresetCustomerId(params.get("customer") ?? undefined);
+    setShowInvoiceDrawer(true);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   const [tab, setTab] = useState<InvoiceStatus>("OPEN");
 
   const services = useMemo(() => getServiceContainer(), []);
@@ -140,7 +149,7 @@ export function InvoicesPage() {
         </div>
 
         {showInvoiceDrawer ? (
-          <InvoiceFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
+          <InvoiceFormDrawer initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
         ) : null}
       </>
     );
@@ -226,7 +235,7 @@ export function InvoicesPage() {
       ) : null}
 
       {showInvoiceDrawer ? (
-        <InvoiceFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
+        <InvoiceFormDrawer initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
       ) : null}
 
       {payingInvoice ? (

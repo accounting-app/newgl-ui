@@ -1,9 +1,14 @@
 "use client";
 
+import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
+import { copiedContactValues, takeCopiedContact } from "@/lib/contacts/copy-contact";
+import type { VendorForm } from "@/lib/vendors/vendor-form";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MessageSquarePlus, Printer, Search, Settings, Share } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MessageSquarePlus, Printer, Search, Share, SlidersHorizontal } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,14 +16,21 @@ import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { Modal } from "@/components/ui/modal";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { printHtml } from "@/lib/print/transaction-print";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useVendors } from "@/lib/hooks/use-vendors";
+import { balanceFor } from "@/lib/accounting/vendor-balance";
+import { maskedAccount } from "@/lib/contacts/ach-info";
 import { useBills } from "@/lib/hooks/use-bills";
-import type { Vendor } from "@/lib/services/vendors-service";
+import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
+import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { VendorEditDrawer } from "@/components/accounting/vendor-edit-drawer";
+import type { CreateVendorInput, UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { MoneyTile } from "@/components/shared/money-tile";
@@ -42,6 +54,7 @@ const PAGE_SIZE_OPTIONS = [50, 75, 100, 150, 300];
 export function VendorsPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
+  const router = useRouter();
   const services = useMemo(() => getServiceContainer(), []);
   const { items: vendors, hydrated, add, update } = useVendors();
   const { items: bills } = useBills();
@@ -55,11 +68,10 @@ export function VendorsPage() {
     [accounts]
   );
 
-  const openBalanceByVendor = useMemo(() => {
-    const totals = new Map<string, number>();
-    bills.filter((b) => b.status === "OPEN").forEach((b) => totals.set(b.vendorId, (totals.get(b.vendorId) ?? 0) + b.openBalance));
-    return totals;
-  }, [bills]);
+  // What you owe each vendor, from the ledger's Accounts Payable entries (like QuickBooks): a bill
+  // payment with no bill shows as a negative balance. The tiles above still count open bills.
+  const { balances } = usePayableBalances();
+  const openBalanceByVendor = useMemo(() => new Map(vendors.map((v) => [v.id, balanceFor(balances, v.name)])), [vendors, balances]);
   const paidLast30Days = useMemo(() => {
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     return bills.filter((b) => b.status === "PAID" && new Date(b.createdAt).getTime() >= cutoff);
@@ -75,14 +87,10 @@ export function VendorsPage() {
 
   const [summaryOpen, setSummaryOpen] = useState(true);
   const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
-  const [companyName, setCompanyName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [defaultExpenseAccountId, setDefaultExpenseAccountId] = useState("");
-  const [is1099Contractor, setIs1099Contractor] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // The Add / Edit vendor panel: a vendor to edit, "new" to add one, or null when closed.
+  const [panel, setPanel] = useState<Vendor | "new" | null>(null);
+  // Fields carried over from a customer ("Copy Info To Vendor") for the New vendor panel.
+  const [copiedValues, setCopiedValues] = useState<Partial<VendorForm> | undefined>(undefined);
 
   const [newVendorMenuOpen, setNewVendorMenuOpen] = useState(false);
   const newVendorMenuRef = useRef<HTMLDivElement>(null);
@@ -98,66 +106,36 @@ export function VendorsPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  function resetForm() {
-    setName("");
-    setCompanyName("");
-    setEmail("");
-    setPhone("");
-    setDefaultExpenseAccountId("");
-    setIs1099Contractor(false);
-    setEditingId(null);
-    setShowForm(false);
-  }
-
   function startAdd() {
-    resetForm();
-    setShowForm(true);
+    setPanel("new");
     setNewVendorMenuOpen(false);
   }
 
-  // "Add vendor" on the Expenses overview opens the New vendor form straight away.
+  // "Add vendor" on the Expenses overview opens the New vendor panel straight away.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
-      setShowForm(true);
+      const copied = params.get("copy") === "1" ? takeCopiedContact() : null;
+      if (copied) setCopiedValues(copiedContactValues(copied));
+      setPanel("new");
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
 
   function startEdit(vendor: Vendor) {
-    setEditingId(vendor.id);
-    setName(vendor.name);
-    setCompanyName(vendor.companyName ?? "");
-    setEmail(vendor.email ?? "");
-    setPhone(vendor.phone ?? "");
-    setDefaultExpenseAccountId(vendor.defaultExpenseAccountId ?? "");
-    setIs1099Contractor(vendor.is1099Contractor);
-    setShowForm(true);
+    setPanel(vendor);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    const patch = {
-      name: name.trim(),
-      companyName: companyName.trim() || undefined,
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      defaultExpenseAccountId: defaultExpenseAccountId || undefined,
-      is1099Contractor
-    };
-    try {
-      if (editingId) {
-        await update(editingId, patch);
-        toast({ variant: "success", title: "Vendor updated" });
-      } else {
-        await add(patch);
-        toast({ variant: "success", title: "Vendor added" });
-      }
-      resetForm();
-    } catch (err) {
-      toast({ variant: "error", title: editingId ? "Could not update this vendor" : "Could not add this vendor", description: err instanceof Error ? err.message : undefined });
+  // Errors are thrown so the panel can show them; it closes only when saving worked.
+  async function savePanel(body: CreateVendorInput | UpdateVendorInput) {
+    if (panel === "new") {
+      await add(body as CreateVendorInput);
+      toast({ variant: "success", title: "Vendor added" });
+    } else if (panel) {
+      if (Object.keys(body).length > 0) await update(panel.id, body as UpdateVendorInput);
+      toast({ variant: "success", title: "Vendor updated" });
     }
+    setPanel(null);
   }
 
   // -- Columns / include-inactive / page size (persisted per company) --
@@ -236,6 +214,7 @@ export function VendorsPage() {
   }
   async function setSelectedActive(active: boolean) {
     const targets = selectedVendors.filter((v) => (v.status === "ACTIVE") !== active);
+    if (!active && !(await confirmMakeInactive(targets.filter((v) => (openBalanceByVendor.get(v.id) ?? 0) !== 0).map((v) => v.name)))) return;
     if (targets.length === 0) {
       toast({ variant: "info", title: active ? "Those vendors are already active" : "Those vendors are already inactive" });
       return;
@@ -257,6 +236,44 @@ export function VendorsPage() {
     );
   }
 
+  // -- Batch Edit Vendors: change one or two fields on every ticked vendor --
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchTracking, setBatchTracking] = useState("");
+  const [batchCategory, setBatchCategory] = useState("");
+  const [batchSaving, setBatchSaving] = useState(false);
+  async function applyBatchEdit() {
+    const patch: { is1099Contractor?: boolean; defaultExpenseAccountId?: string } = {};
+    if (batchTracking === "track") patch.is1099Contractor = true;
+    if (batchTracking === "untrack") patch.is1099Contractor = false;
+    if (batchCategory) patch.defaultExpenseAccountId = batchCategory;
+    if (Object.keys(patch).length === 0) return;
+    setBatchSaving(true);
+    let done = 0;
+    for (const v of selectedVendors) {
+      try {
+        await update(v.id, patch);
+        done += 1;
+      } catch {
+        // counted below
+      }
+    }
+    setBatchSaving(false);
+    setBatchOpen(false);
+    setBatchTracking("");
+    setBatchCategory("");
+    setSelected(new Set());
+    toast(done === selectedVendors.length ? { variant: "success", title: `${done} ${done === 1 ? "vendor" : "vendors"} updated` } : { variant: "error", title: `Updated ${done} of ${selectedVendors.length} vendors` });
+  }
+  async function makeVendorInactive(vendor: Vendor) {
+    if (!(await confirmMakeInactive((openBalanceByVendor.get(vendor.id) ?? 0) !== 0 ? [vendor.name] : []))) return;
+    try {
+      await update(vendor.id, { status: "ARCHIVED" });
+      toast({ variant: "success", title: "Vendor made inactive" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not make this vendor inactive", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
   function SortIcon({ column }: { column: SortKey }) {
     if (sortKey !== column) return null;
     return sortDir === "asc" ? <ChevronUp className="h-3 w-3" aria-hidden="true" /> : <ChevronDown className="h-3 w-3" aria-hidden="true" />;
@@ -270,7 +287,12 @@ export function VendorsPage() {
     <>
       <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Vendors" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE_CLASS}>Vendors</h1>
+        <h1 className={`flex items-baseline gap-4 ${PAGE_TITLE_CLASS}`}>
+          Vendors
+          <button type="button" onClick={() => setBatchOpen(true)} className="text-base font-normal text-[var(--color-negative)] hover:underline">
+            Batch Edit Vendors
+          </button>
+        </h1>
         <div className="flex items-center gap-4">
           <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
@@ -344,33 +366,17 @@ export function VendorsPage() {
         <IconButton icon={summaryOpen ? ChevronUp : ChevronDown} label={summaryOpen ? "Collapse summary" : "Expand summary"} size="sm" onClick={() => setSummaryOpen((v) => !v)} />
       </div>
 
-      {showForm ? (
-        <Card title={editingId ? "Edit vendor" : "Add a vendor"} className="mb-4">
-          <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Vendor name" placeholder="e.g. Acme Office Supply" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Company name (optional)" placeholder="Acme Office Supply LLC" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <InputField label="Email (optional)" type="email" placeholder="billing@acme.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="w-40">
-              <InputField label="Phone (optional)" placeholder="555-0100" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
-            <div className="w-56">
-              <Select label="Default expense account" value={defaultExpenseAccountId} onChange={setDefaultExpenseAccountId} options={expenseAccountOptions} placeholder="None" allowCustomValue={false} />
-            </div>
-            <Checkbox label="Track for 1099" checked={is1099Contractor} onChange={(e) => setIs1099Contractor(e.target.checked)} />
-            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
-              {editingId ? "Save changes" : "Add vendor"}
-            </Button>
-            <Button type="button" variant="secondary" onClick={resetForm}>
-              Cancel
-            </Button>
-          </form>
-        </Card>
+      <UnlistedPayeesBanner />
+
+      {panel ? (
+        <VendorEditDrawer
+          key={panel === "new" ? "new" : panel.id}
+          vendor={panel === "new" ? undefined : panel}
+          initialValues={panel === "new" ? copiedValues : undefined}
+          expenseAccountOptions={expenseAccountOptions}
+          onSave={savePanel}
+          onClose={() => { setPanel(null); setCopiedValues(undefined); }}
+        />
       ) : null}
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -382,7 +388,10 @@ export function VendorsPage() {
           <IconButton icon={Printer} label="Print" size="sm" disabled={visibleVendors.length === 0} onClick={() => printHtml(listPrintHtml(listData(), activeCompany.name))} />
           <IconButton icon={Share} label="Export" size="sm" disabled={visibleVendors.length === 0} onClick={() => downloadCsv(listData(), "vendors")} />
           <div className="relative" ref={settingsRef}>
-            <IconButton icon={Settings} label="Settings" size="sm" onClick={() => setSettingsOpen((v) => !v)} />
+            <button type="button" onClick={() => setSettingsOpen((v) => !v)} aria-expanded={settingsOpen} className="flex items-center gap-1.5 px-2 py-1 text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]">
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              Customize
+            </button>
             {settingsOpen ? (
               <div className="absolute right-0 top-full z-20 mt-2 w-64 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
                 <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
@@ -468,32 +477,41 @@ export function VendorsPage() {
                 </button>
               </th>
               {listSettings.columns.includes("billPayAch") ? <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Bill pay ACH info</th> : null}
+              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
             </tr>
           </thead>
           <tbody className="content-table">
             {!hydrated ? (
               <tr>
-                <td colSpan={9} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
+                <td colSpan={10} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
                   Loading…
                 </td>
               </tr>
             ) : pageRows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-3 py-16 text-center">
+                <td colSpan={10} className="px-3 py-16 text-center">
                   <p className="text-lg font-semibold text-[var(--color-text-global)]">No vendors found</p>
                   <p className="mt-1 text-sm text-[var(--color-text-disabled)]">Click &quot;New vendor&quot; to add one.</p>
                 </td>
               </tr>
             ) : (
               pageRows.map((vendor) => (
-                <tr key={vendor.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
+                <tr
+                  key={vendor.id}
+                  onClick={(event) => {
+                    // Anywhere on the row opens the vendor, except the checkbox, links, buttons and menus in it.
+                    if ((event.target as HTMLElement).closest("a, button, input, label, select, textarea, [role='menu'], [role='menuitem']")) return;
+                    router.push(`/vendordetail?nameId=${encodeURIComponent(vendor.id)}`);
+                  }}
+                  className="cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
+                >
                   <td className="p-2 align-top">
                     <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${vendor.name}`} checked={selected.has(vendor.id)} onChange={() => toggleRow(vendor.id)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
-                    <button type="button" onClick={() => startEdit(vendor)} className="font-medium text-[var(--color-text-global)] hover:underline">
+                    <Link href={`/vendordetail?nameId=${encodeURIComponent(vendor.id)}`} className="font-medium text-[var(--color-text-global)] hover:underline">
                       {vendor.name}
-                    </button>
+                    </Link>
                   </td>
                   {listSettings.columns.includes("companyName") ? (
                     <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{vendor.companyName || "--"}</td>
@@ -526,12 +544,37 @@ export function VendorsPage() {
                   </td>
                   {listSettings.columns.includes("billPayAch") ? (
                     <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
-                      <p className="text-[var(--color-text-disabled)]">Missing</p>
-                      <button type="button" onClick={() => toast({ variant: "info", title: "Not available yet" })} className="text-[var(--color-link-action)] hover:underline">
-                        Add payment info
-                      </button>
+                      {vendor.achAccountLast4 ? (
+                        <p className="text-[var(--color-text-global)]">On file {maskedAccount(vendor.achAccountLast4)}</p>
+                      ) : (
+                        <p className="text-[var(--color-text-disabled)]">Missing</p>
+                      )}
+                      <Link href={`/vendordetail?nameId=${encodeURIComponent(vendor.id)}&edit=ach`} className="text-[var(--color-link-action)] hover:underline">
+                        {vendor.achAccountLast4 ? "Edit payment info" : "Add payment info"}
+                      </Link>
                     </td>
                   ) : null}
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px]">
+                    <span className="inline-flex items-center gap-2">
+                      <Link href={`/all-apps/expenses-bills/bills?new=1&vendor=${encodeURIComponent(vendor.id)}`} className="font-medium text-[var(--color-link-action)] hover:underline">
+                        Create bill
+                      </Link>
+                      <DropdownMenu
+                        trigger={(props) => (
+                          <button type="button" {...props} aria-label={`More actions for ${vendor.name}`} className="border-l border-[var(--color-divider-tertiary)] pl-2 text-[var(--color-link-action)]">
+                            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
+                        items={[
+                          { label: "Create expense", onSelect: () => router.push("/expense") },
+                          { label: "Write check", onSelect: () => router.push("/check") },
+                          { label: "Edit", onSelect: () => startEdit(vendor) },
+                          { label: "Make inactive", disabled: vendor.status !== "ACTIVE", onSelect: () => void makeVendorInactive(vendor) },
+                          { label: "Ask for payment info", disabled: true, onSelect: () => undefined }
+                        ]}
+                      />
+                    </span>
+                  </td>
                 </tr>
               ))
             )}
@@ -547,6 +590,43 @@ export function VendorsPage() {
         <span className="flex h-7 w-8 items-center justify-center rounded border border-[var(--color-divider-tertiary)]">{currentPage}</span>
         <IconButton icon={ChevronRight} label="Next page" size="sm" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} />
       </div>
+
+      <Modal open={batchOpen} onClose={() => setBatchOpen(false)} title="Batch Edit Vendors" size="md">
+        {selectedVendors.length === 0 ? (
+          <p className="text-sm text-[var(--color-text-primary)]">Tick the vendors you want to change in the list first, then choose Batch Edit Vendors.</p>
+        ) : (
+          <>
+            <p className="mb-4 text-sm text-[var(--color-text-primary)]">
+              Changes apply to the {selectedVendors.length} selected {selectedVendors.length === 1 ? "vendor" : "vendors"}. Leave a field on "No change" to keep it as it is.
+            </p>
+            <div className="mb-4">
+              <Select
+                label="1099 tracking"
+                value={batchTracking}
+                onChange={setBatchTracking}
+                options={[
+                  { value: "", label: "No change" },
+                  { value: "track", label: "Track payments for 1099" },
+                  { value: "untrack", label: "Don't track for 1099" }
+                ]}
+                placeholder="No change"
+                allowCustomValue={false}
+              />
+            </div>
+            <div className="mb-4">
+              <Select label="Default expense category" value={batchCategory} onChange={setBatchCategory} options={[{ value: "", label: "No change" }, ...expenseAccountOptions]} placeholder="No change" allowCustomValue={false} />
+            </div>
+          </>
+        )}
+        <div className="mt-4 flex justify-end gap-3">
+          <Button variant="secondary" onClick={() => setBatchOpen(false)}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={() => void applyBatchEdit()} disabled={selectedVendors.length === 0 || batchSaving || (batchTracking === "" && batchCategory === "")}>
+            {batchSaving ? "Saving..." : "Apply"}
+          </Button>
+        </div>
+      </Modal>
 
       {showImportModal ? <ImportVendorsModal onClose={() => setShowImportModal(false)} onCreateVendor={add} /> : null}
     </>

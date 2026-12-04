@@ -209,10 +209,14 @@ export function BillsPage() {
   const [showNewBillModal, setShowNewBillModal] = useState(false);
   const [showPayBills, setShowPayBills] = useState(false);
   const [addBillMenuOpen, setAddBillMenuOpen] = useState(false);
+  const [newBillVendorId, setNewBillVendorId] = useState("");
   // Links from the Expenses overview ("Create bill", "Pay bills") open the right window straight away.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("new") === "1") setShowNewBillModal(true);
+    if (params.get("new") === "1") {
+      setNewBillVendorId(params.get("vendor") ?? "");
+      setShowNewBillModal(true);
+    }
     if (params.get("pay") === "1") setShowPayBills(true);
     if (params.has("new") || params.has("pay")) window.history.replaceState(null, "", window.location.pathname);
   }, []);
@@ -798,6 +802,7 @@ export function BillsPage() {
 
       {showNewBillModal ? (
         <TransactionFormModal
+          initialPayeeId={newBillVendorId}
           type="BILL"
           accounts={accounts}
           vendors={vendors}
@@ -813,7 +818,10 @@ export function BillsPage() {
               memo: input.memo || undefined
             });
           }}
-          onClose={() => setShowNewBillModal(false)}
+          onClose={() => {
+            setShowNewBillModal(false);
+            setNewBillVendorId("");
+          }}
         />
       ) : null}
 

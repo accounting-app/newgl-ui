@@ -1,5 +1,6 @@
 "use client";
 
+import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { nextCheckNumber } from "@/lib/accounting/next-check-number";
 import { formDetails } from "@/lib/hooks/use-saved-transaction";
@@ -74,8 +75,9 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const params = useSearchParams();
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
-  const { items: vendors, add: addVendor } = useVendors();
-  const { items: customers, add: addCustomer } = useCustomers();
+  const { items: vendors } = useVendors();
+  const { items: customers } = useCustomers();
+  const { savePayee } = useSavePayee();
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [payee, setPayee] = useState("");
@@ -781,8 +783,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
         open={payeeModalOpen}
         onClose={() => setPayeeModalOpen(false)}
         onSave={(created) => {
-          const make = created.kind === "CUSTOMER" ? addCustomer({ name: created.name }) : addVendor({ name: created.name });
-          make.then(() => setPayee(created.name)).catch((err) => toast({ variant: "error", title: "Could not add contact", description: err instanceof Error ? err.message : undefined }));
+          savePayee(created).then(() => setPayee(created.name)).catch((err) => toast({ variant: "error", title: "Could not add contact", description: err instanceof Error ? err.message : undefined }));
         }}
       />
       <ExpensePasteModal open={pasteOpen} accounts={categoryOptions.map((o) => ({ id: o.value, name: o.label }))} onClose={() => setPasteOpen(false)} onApply={applyPasted} onExportList={exportAccountList} />

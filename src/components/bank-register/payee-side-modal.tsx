@@ -12,13 +12,10 @@ import {
   PAYEE_MODAL_INITIAL_VENDOR_FORM
 } from "@/constants/ui";
 
-export type PayeeKind = "CUSTOMER" | "VENDOR" | "EMPLOYEE";
+import { accountNumberError, routingNumberError } from "@/lib/contacts/ach-info";
+import { contactDetails, vendorDetailsFromPayeeForm, type PayeeKind, type PayeeOption } from "@/lib/payees/payee-records";
 
-export type PayeeOption = {
-  id: string;
-  name: string;
-  kind: PayeeKind;
-};
+export type { PayeeKind, PayeeOption };
 
 type PayeeSideModalProps = {
   open: boolean;
@@ -174,7 +171,7 @@ export function PayeeSideModal({ open, prefill, onClose, onSave }: PayeeSideModa
             label="Profile type"
             value={kind}
             onChange={(value) => setKind(value as PayeeKind)}
-            options={["CUSTOMER", "VENDOR", "EMPLOYEE"]}
+            options={["CUSTOMER", "VENDOR"]}
           />
         </div>
 
@@ -222,6 +219,9 @@ export function PayeeSideModal({ open, prefill, onClose, onSave }: PayeeSideModa
                 <Field label="Bank account number" value={vendor.achBankAccount} onChange={(value) => setVendor((prev) => ({ ...prev, achBankAccount: value }))} />
                 <Field label="Routing number" value={vendor.achRouting} onChange={(value) => setVendor((prev) => ({ ...prev, achRouting: value }))} />
               </div>
+              <p className={PAYEE_MODAL_HELPER_TEXT_CLASS}>
+                {accountNumberError(vendor.achBankAccount) ?? routingNumberError(vendor.achRouting) ?? "Account number is 5-17 digits and the routing number 9. Only the last four digits of the account are kept."}
+              </p>
             </CollapsibleCard>
 
             <CollapsibleCard title="Additional info" icon="⚙️">
@@ -468,10 +468,24 @@ export function PayeeSideModal({ open, prefill, onClose, onSave }: PayeeSideModa
                 setError("Display name is required.");
                 return;
               }
+              if (kind === "VENDOR") {
+                const bankError = accountNumberError(vendor.achBankAccount) ?? routingNumberError(vendor.achRouting);
+                if (bankError) {
+                  setError(bankError);
+                  return;
+                }
+              }
+              const details =
+                kind === "VENDOR"
+                  ? vendorDetailsFromPayeeForm(vendor)
+                  : kind === "CUSTOMER"
+                    ? contactDetails(customer)
+                    : { email: employee.email.trim() || undefined, hireDate: employee.hireDate || undefined };
               onSave({
                 id: crypto.randomUUID(),
                 name: resolvedName,
-                kind
+                kind,
+                details
               });
               resetForms();
               onClose();

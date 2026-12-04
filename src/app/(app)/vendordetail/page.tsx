@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContactDetailPage } from "@/components/accounting/contact-detail-page";
+import { VendorDetailPage } from "@/components/accounting/vendor-detail-page";
 
 export const metadata: Metadata = {
   title: "Vendor details"
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function VendorDetailRoute() {
   return (
     <Suspense fallback={null}>
-      <ContactDetailPage kind="vendor" />
+      <VendorDetailPage />
     </Suspense>
   );
 }

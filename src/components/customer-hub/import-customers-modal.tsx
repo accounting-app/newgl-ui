@@ -1,7 +1,7 @@
 "use client";
 
 import { CsvImportWizard, type ImportField } from "@/components/shared/csv-import-wizard";
-import type { Customer } from "@/lib/services/customers-service";
+import type { CreateCustomerInput, Customer } from "@/lib/services/customers-service";
 
 const SAMPLE_CSV = "Customer Name,Company Name,Email,Phone\nAcme Corp,Acme Corp LLC,billing@acmecorp.com,555-0100\n";
 
@@ -20,7 +20,7 @@ export function ImportCustomersModal({
   onCreateCustomer
 }: {
   onClose: () => void;
-  onCreateCustomer: (input: Omit<Customer, "id" | "createdAt" | "status">) => Promise<Customer>;
+  onCreateCustomer: (input: CreateCustomerInput) => Promise<Customer>;
 }) {
   return (
     <CsvImportWizard

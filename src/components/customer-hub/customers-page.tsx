@@ -1,10 +1,19 @@
 "use client";
 
+import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronUp, Printer, Search, Settings, Share } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Printer, Search, Share, SlidersHorizontal } from "lucide-react";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { Modal } from "@/components/ui/modal";
+import { Select } from "@/components/ui/select";
+import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { copiedContactValues, takeCopiedContact } from "@/lib/contacts/copy-contact";
+import { useReceivableBalances } from "@/lib/hooks/use-receivable-balances";
+import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
@@ -18,6 +27,9 @@ import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
 import { useSalesData } from "@/components/sales/use-sales-data";
 import { ImportCustomersModal } from "@/components/customer-hub/import-customers-modal";
 import type { Invoice } from "@/lib/services/invoices-service";
+import { CustomerEditDrawer } from "@/components/accounting/customer-edit-drawer";
+import type { CustomerForm } from "@/lib/customers/customer-form";
+import type { CreateCustomerInput, Customer, UpdateCustomerInput } from "@/lib/services/customers-service";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -40,19 +52,17 @@ type SortKey = "name" | "companyName" | "openBalance";
 // filters" and per-invoice/credit balance detail beyond a plain sum are
 // honestly disabled -- see each control's title.
 export function CustomersPage() {
+  const router = useRouter();
   const { activeCompany } = useCompany();
   const { toast } = useToast();
   const { customers, invoices, productsServices, estimates, addCustomerRecord, updateCustomer, addInvoice, addCustomer } = useSalesData();
 
   const [summaryOpen, setSummaryOpen] = useState(true);
   const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [companyName, setCompanyName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  // The Add / Edit customer panel: a customer to edit, "new" to add one, or null when closed.
+  const [panel, setPanel] = useState<Customer | "new" | null>(null);
+  // Fields carried over from a vendor ("Copy Info To Customer") for the New customer panel.
+  const [copiedValues, setCopiedValues] = useState<Partial<CustomerForm> | undefined>(undefined);
   const [newCustomerMenuOpen, setNewCustomerMenuOpen] = useState(false);
   const newCustomerMenuRef = useRef<HTMLDivElement>(null);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -64,6 +74,16 @@ export function CustomersPage() {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // The "+" on a customer page lands here with ?new=1 and opens the new-customer form.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    const copied = params.get("copy") === "1" ? takeCopiedContact() : null;
+    if (copied) setCopiedValues(copiedContactValues(copied));
+    setPanel("new");
+    window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
   const settingsKey = activeCompany ? companyScopedKey(activeCompany.name, "customers-list-settings") : "newgl:phase1:pending:customers-list-settings";
@@ -92,11 +112,10 @@ export function CustomersPage() {
     }
   }
 
-  const openBalanceByCustomer = useMemo(() => {
-    const totals = new Map<string, number>();
-    invoices.filter((i) => i.status === "OPEN").forEach((i) => totals.set(i.customerId, (totals.get(i.customerId) ?? 0) + i.openBalance));
-    return totals;
-  }, [invoices]);
+  // What each customer owes comes from the ledger's Accounts Receivable entries (as in QuickBooks), so a
+  // payment with no invoice behind it shows as a negative balance.
+  const { balances } = useReceivableBalances();
+  const openBalanceByCustomer = useMemo(() => new Map(customers.map((c) => [c.id, balanceFor(balances, c.name)])), [customers, balances]);
 
   const estimatesOpen = useMemo(() => estimates.filter((e) => e.status === "OPEN"), [estimates]);
   const estimatesOpenTotal = useMemo(() => estimatesOpen.reduce((sum, e) => sum + e.amount, 0), [estimatesOpen]);
@@ -125,6 +144,15 @@ export function CustomersPage() {
       return sortDir === "asc" ? diff : -diff;
     });
   }, [customers, search, listSettings.includeInactive, sortKey, sortDir, openBalanceByCustomer]);
+
+  const PAGE_SIZE = 50;
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, listSettings.includeInactive]);
+  const totalPages = Math.max(1, Math.ceil(visibleCustomers.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = visibleCustomers.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = Math.min(currentPage * PAGE_SIZE, visibleCustomers.length);
+  const pageRows = visibleCustomers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   // -- Row selection, Print, Export and batch actions --
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -171,50 +199,39 @@ export function CustomersPage() {
     );
   }
 
-  function resetForm() {
-    setName("");
-    setCompanyName("");
-    setEmail("");
-    setPhone("");
-    setAddress("");
-    setEditingId(null);
-    setShowForm(false);
+  // -- Batch Edit Customers: one change on every ticked customer (only the status can change in bulk) --
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchStatus, setBatchStatus] = useState("");
+  const [batchSaving, setBatchSaving] = useState(false);
+  async function applyBatchEdit() {
+    if (batchStatus === "") return;
+    setBatchSaving(true);
+    await setSelectedActive(batchStatus === "active");
+    setBatchSaving(false);
+    setBatchOpen(false);
+    setBatchStatus("");
   }
-
-  function startEdit(id: string) {
-    const customer = customers.find((c) => c.id === id);
-    if (!customer) return;
-    setEditingId(id);
-    setName(customer.name);
-    setCompanyName(customer.companyName ?? "");
-    setEmail(customer.email ?? "");
-    setPhone(customer.phone ?? "");
-    setAddress(customer.address ?? "");
-    setShowForm(true);
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    const patch = {
-      name: name.trim(),
-      companyName: companyName.trim() || undefined,
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
-      address: address.trim() || undefined
-    };
+  async function makeInactive(customer: (typeof customers)[number]) {
+    if (!(await confirmMakeInactive((openBalanceByCustomer.get(customer.id) ?? 0) !== 0 ? [customer.name] : [], "customer"))) return;
     try {
-      if (editingId) {
-        await updateCustomer(editingId, patch);
-        toast({ variant: "success", title: "Customer updated" });
-      } else {
-        await addCustomerRecord(patch);
-        toast({ variant: "success", title: "Customer added" });
-      }
-      resetForm();
+      await updateCustomer(customer.id, { status: "ARCHIVED" });
+      toast({ variant: "success", title: "Customer made inactive" });
     } catch (err) {
-      toast({ variant: "error", title: editingId ? "Could not update this customer" : "Could not add this customer", description: err instanceof Error ? err.message : undefined });
+      toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });
     }
+  }
+
+  // Errors are thrown so the panel can show them; it closes only when saving worked.
+  async function savePanel(body: CreateCustomerInput | UpdateCustomerInput) {
+    if (panel === "new") {
+      await addCustomerRecord(body as CreateCustomerInput);
+      toast({ variant: "success", title: "Customer added" });
+    } else if (panel) {
+      if (Object.keys(body).length > 0) await updateCustomer(panel.id, body as UpdateCustomerInput);
+      toast({ variant: "success", title: "Customer updated" });
+    }
+    setPanel(null);
+    setCopiedValues(undefined);
   }
 
   async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
@@ -235,15 +252,15 @@ export function CustomersPage() {
     <>
       <PageBreadcrumb section="Sales &amp; Get Paid" title="Customers" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
-        <h1 className={`flex items-center gap-3 ${PAGE_TITLE_CLASS}`}>
-          Customers
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-sm font-medium text-[var(--color-link-action)] opacity-60">
+        <div>
+          <h1 className={PAGE_TITLE_CLASS}>Customers</h1>
+          <button type="button" disabled title="Not available yet" className="mt-1 block cursor-not-allowed text-base text-[var(--color-link-action)] underline opacity-60">
             Check out the new view with filters
           </button>
-        </h1>
+        </div>
         <div className="relative" ref={newCustomerMenuRef}>
           <div className="flex overflow-hidden rounded-md">
-            <Button variant="primary" className="rounded-r-none" onClick={() => setShowForm(true)}>
+            <Button variant="primary" className="rounded-r-none" onClick={() => setPanel("new")}>
               New customer
             </Button>
             <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More new-customer options" onClick={() => setNewCustomerMenuOpen((v) => !v)}>
@@ -267,52 +284,45 @@ export function CustomersPage() {
         </div>
       </div>
 
-      {summaryOpen ? (
-        <div className="mb-2 grid grid-cols-2 gap-x-px rounded bg-[var(--color-container-background-accent)] px-2 py-1 sm:grid-cols-4">
-          {[
-            { label: `${estimatesOpen.length} estimates`, value: estimatesOpenTotal, bar: "bg-cyan-400" },
-            { label: `${overdueInvoices.length} overdue invoices`, value: overdueTotal, bar: "bg-orange-400" },
-            { label: `${openInvoices.length} open invoices and credits`, value: openTotal, bar: "bg-[var(--color-icon-secondary)]" },
-            { label: `${recentlyPaid.length} recently paid`, value: recentlyPaidTotal, bar: "bg-[var(--color-positive)]" }
-          ].map((tile) => (
-            <div key={tile.label} className="px-1 py-3">
-              <p className="text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(tile.value)}</p>
-              <p className="text-xs text-[var(--color-text-primary)]">{tile.label}</p>
-              <div className={`mt-4 h-3 ${tile.bar}`} />
-            </div>
-          ))}
+      <div className="mb-2 rounded bg-[var(--color-container-background-accent)] px-2 py-1">
+        {summaryOpen ? (
+          <div className="grid grid-cols-2 gap-x-px sm:grid-cols-4">
+            {[
+              { label: `${estimatesOpen.length} estimates`, value: estimatesOpenTotal, bar: "bg-cyan-400" },
+              { label: `${overdueInvoices.length} overdue invoices`, value: overdueTotal, bar: "bg-orange-400" },
+              { label: `${openInvoices.length} open invoices and credits`, value: openTotal, bar: "bg-[var(--color-icon-secondary)]" },
+              { label: `${recentlyPaid.length} recently paid`, value: recentlyPaidTotal, bar: "bg-[var(--color-positive)]" }
+            ].map((tile) => (
+              <div key={tile.label} className="px-1 py-3">
+                <p className="text-xl font-semibold text-[var(--color-text-global)]">{formatMoney(tile.value)}</p>
+                <p className="text-xs text-[var(--color-text-primary)]">{tile.label}</p>
+                <div className={`mt-4 h-3 ${tile.bar}`} />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div className="flex justify-end">
+          <IconButton icon={summaryOpen ? ChevronUp : ChevronDown} label={summaryOpen ? "Collapse summary" : "Expand summary"} size="sm" onClick={() => setSummaryOpen((v) => !v)} />
         </div>
-      ) : null}
-      <div className="mb-4 flex justify-end">
-        <IconButton icon={summaryOpen ? ChevronUp : ChevronDown} label={summaryOpen ? "Collapse summary" : "Expand summary"} size="sm" onClick={() => setSummaryOpen((v) => !v)} />
       </div>
+      <button type="button" onClick={() => setBatchOpen(true)} className="mb-4 text-base text-[var(--color-negative)] hover:underline">
+        Batch Edit Customers
+      </button>
 
-      {showForm ? (
-        <Card title={editingId ? "Edit customer" : "Add a customer"} className="mb-4">
-          <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Customer name" placeholder="e.g. Jane Smith" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Company name (optional)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <InputField label="Email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="w-40">
-              <InputField label="Phone (optional)" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
-            <div className="min-w-[200px] flex-1">
-              <InputField label="Address (optional)" value={address} onChange={(e) => setAddress(e.target.value)} />
-            </div>
-            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
-              {editingId ? "Save changes" : "Add customer"}
-            </Button>
-            <Button type="button" variant="secondary" onClick={resetForm}>
-              Cancel
-            </Button>
-          </form>
-        </Card>
+      <UnlistedPayeesBanner />
+
+      {panel ? (
+        <CustomerEditDrawer
+          key={panel === "new" ? "new" : panel.id}
+          customer={panel === "new" ? undefined : panel}
+          customers={customers}
+          initialValues={panel === "new" ? copiedValues : undefined}
+          onSave={savePanel}
+          onClose={() => {
+            setPanel(null);
+            setCopiedValues(undefined);
+          }}
+        />
       ) : null}
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -324,7 +334,10 @@ export function CustomersPage() {
           <IconButton icon={Printer} label="Print" size="sm" disabled={visibleCustomers.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
           <IconButton icon={Share} label="Export" size="sm" disabled={visibleCustomers.length === 0} onClick={() => downloadCsv(listData(), "customers")} />
           <div className="relative" ref={settingsRef}>
-            <IconButton icon={Settings} label="Settings" size="sm" onClick={() => setSettingsOpen((v) => !v)} />
+            <button type="button" onClick={() => setSettingsOpen((v) => !v)} aria-expanded={settingsOpen} className="flex items-center gap-1.5 px-2 py-1 text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]">
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              Customize
+            </button>
             {settingsOpen ? (
               <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
                 <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
@@ -405,15 +418,23 @@ export function CustomersPage() {
                 </td>
               </tr>
             ) : (
-              visibleCustomers.map((customer) => (
-                <tr key={customer.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
+              pageRows.map((customer) => (
+                <tr
+                  key={customer.id}
+                  onClick={(event) => {
+                    // Anywhere on the row opens the customer, except the checkbox, links, buttons and menus in it.
+                    if ((event.target as HTMLElement).closest("a, button, input, label, select, textarea, [role='menu'], [role='menuitem']")) return;
+                    router.push(`/customerdetail?nameId=${encodeURIComponent(customer.id)}`);
+                  }}
+                  className="h-[57px] cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
+                >
                   <td className="p-2 align-top">
                     <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${customer.name}`} checked={selected.has(customer.id)} onChange={() => toggleRow(customer.id)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
-                    <button type="button" onClick={() => startEdit(customer.id)} className="font-medium text-[var(--color-text-global)] hover:underline">
+                    <Link href={`/customerdetail?nameId=${encodeURIComponent(customer.id)}`} className="font-medium text-[var(--color-text-global)] hover:underline">
                       {customer.name}
-                    </button>
+                    </Link>
                   </td>
                   {listSettings.columns.includes("companyName") ? (
                     <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{customer.companyName || "--"}</td>
@@ -434,9 +455,24 @@ export function CustomersPage() {
                     {formatMoney(openBalanceByCustomer.get(customer.id) ?? 0)}
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px]">
-                    <button type="button" onClick={() => setInvoiceDrawerFor(customer.id)} className="font-medium text-[var(--color-link-action)] hover:underline">
-                      Create invoice
-                    </button>
+                    <span className="inline-flex items-center gap-2">
+                      <button type="button" onClick={() => setInvoiceDrawerFor(customer.id)} className="font-medium text-[var(--color-link-action)] hover:underline">
+                        Create invoice
+                      </button>
+                      <DropdownMenu
+                        trigger={(props) => (
+                          <button type="button" {...props} aria-label={`More actions for ${customer.name}`} className="border-l border-[var(--color-divider-tertiary)] pl-2 text-[var(--color-link-action)]">
+                            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
+                        items={[
+                          { label: "Receive payment", onSelect: () => router.push("/recvpayment") },
+                          { label: "Create sales receipt", onSelect: () => router.push("/salesreceipt") },
+                          { label: "Edit", onSelect: () => setPanel(customer) },
+                          { label: "Make inactive", disabled: customer.status !== "ACTIVE", onSelect: () => void makeInactive(customer) }
+                        ]}
+                      />
+                    </span>
                   </td>
                 </tr>
               ))
@@ -444,6 +480,47 @@ export function CustomersPage() {
           </tbody>
         </table>
       </div>
+
+      <div className="mt-2 flex items-center justify-end gap-3 text-sm text-[var(--color-text-primary)]">
+        <span>{visibleCustomers.length === 0 ? "0 of 0 items" : `${pageStart} - ${pageEnd} of ${visibleCustomers.length} items`}</span>
+        <IconButton icon={ChevronLeft} label="Previous page" size="sm" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} />
+        <span>Page</span>
+        <span className="flex h-7 w-8 items-center justify-center rounded border border-[var(--color-divider-tertiary)]">{currentPage}</span>
+        <span>of {totalPages}</span>
+        <IconButton icon={ChevronRight} label="Next page" size="sm" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} />
+      </div>
+
+      <Modal open={batchOpen} onClose={() => setBatchOpen(false)} title="Batch Edit Customers" size="md">
+        {selectedCustomers.length === 0 ? (
+          <p className="text-sm text-[var(--color-text-primary)]">Tick the customers you want to change in the list first, then choose Batch Edit Customers.</p>
+        ) : (
+          <>
+            <p className="mb-4 text-sm text-[var(--color-text-primary)]">
+              Changes apply to the {selectedCustomers.length} selected {selectedCustomers.length === 1 ? "customer" : "customers"}. Leave a field on &quot;No change&quot; to keep it as it is.
+            </p>
+            <div className="mb-4">
+              <Select
+                label="Status"
+                value={batchStatus}
+                onChange={setBatchStatus}
+                options={[
+                  { value: "", label: "No change" },
+                  { value: "inactive", label: "Make inactive" },
+                  { value: "active", label: "Make active" }
+                ]}
+                placeholder="No change"
+                allowCustomValue={false}
+              />
+            </div>
+          </>
+        )}
+        <div className="mt-4 flex justify-end gap-3">
+          <Button variant="secondary" onClick={() => setBatchOpen(false)}>Cancel</Button>
+          <Button variant="primary" onClick={() => void applyBatchEdit()} disabled={selectedCustomers.length === 0 || batchSaving || batchStatus === ""}>
+            {batchSaving ? "Saving..." : "Apply"}
+          </Button>
+        </div>
+      </Modal>
 
       {invoiceDrawerFor ? (
         <InvoiceFormDrawer

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { AddTransactionForm } from "@/components/bank-register/add-transaction-form";
 import { ActionToolbar } from "@/components/bank-register/action-toolbar";
@@ -223,8 +224,9 @@ export function RegisterTable({
   const [lastTouchedEntryId, setLastTouchedEntryId] = useState<string | null>(null);
   const [jumpTargetId, setJumpTargetId] = useState<string | null>(null);
 
-  const { items: customers, add: addCustomer } = useCustomers();
-  const { items: vendors, add: addVendor } = useVendors();
+  const { items: customers } = useCustomers();
+  const { items: vendors } = useVendors();
+  const { savePayee } = useSavePayee();
   // The company's customers and vendors, then any other name already used in this register.
   const payeeOptions = useMemo(() => {
     const options = new Map<string, { value: string; label: string; rightLabel: string }>();
@@ -1062,12 +1064,8 @@ export function RegisterTable({
         open={isPayeeModalOpen}
         onClose={() => setIsPayeeModalOpen(false)}
         onSave={(payee) => {
-          // A new customer or vendor is saved to the company, not just this screen.
-          const known = [...customers, ...vendors].some((c) => c.name.toLowerCase() === payee.name.toLowerCase());
-          if (!known && (payee.kind === "CUSTOMER" || payee.kind === "VENDOR")) {
-            const save = payee.kind === "CUSTOMER" ? addCustomer({ name: payee.name }) : addVendor({ name: payee.name });
-            save.catch((err) => toast({ variant: "error", title: "Could not add contact", description: err instanceof Error ? err.message : undefined }));
-          }
+          // A new customer, vendor or employee is saved to its own list, not just this screen.
+          savePayee(payee).catch((err) => toast({ variant: "error", title: "Could not add contact", description: err instanceof Error ? err.message : undefined }));
           setPayees((previous) => {
             const exists = previous.some((item) => item.name.toLowerCase() === payee.name.toLowerCase());
             return exists ? previous : [...previous, payee];

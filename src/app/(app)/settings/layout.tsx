@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { Palette } from "lucide-react";
+import { Palette, PanelLeftClose } from "lucide-react";
+import { SlideSidebar } from "@/components/layout/slide-sidebar";
 import { SETTINGS_GROUPS } from "@/constants/apps";
 
 const IS_DEV = process.env.NODE_ENV === "development";
@@ -20,9 +21,25 @@ export default function SettingsLayout({ children }: SettingsLayoutProps) {
   const pathname = usePathname();
 
   return (
-    <div className="flex h-full min-h-0">
+    <SlideSidebar
+      storageKey="newgl:settings-submenu-open"
+      defaultOpen
+      widthClass="w-64"
+      contentClassName="bg-[var(--color-container-background-accent)] p-5"
+      sidebar={(collapse) => (
       <aside className="flex h-full w-64 shrink-0 flex-col overflow-y-auto border-r border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-4 py-8">
-        <h1 className="mb-6 px-2 text-xl font-semibold text-[var(--color-text-global)]">Settings</h1>
+        <div className="mb-6 flex items-center justify-between px-2">
+          <h1 className="text-xl font-semibold text-[var(--color-text-global)]">Settings</h1>
+          <button
+            type="button"
+            onClick={collapse}
+            aria-label="Hide sub menu"
+            title="Hide sub menu"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-icon-secondary)] hover:bg-[var(--color-action-passive-subtle-hover)] hover:text-[var(--color-text-global)]"
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
         <nav className="flex flex-col gap-6">
           {SETTINGS_GROUPS.map((group) => (
             <div key={group.id}>
@@ -76,8 +93,9 @@ export default function SettingsLayout({ children }: SettingsLayoutProps) {
           ) : null}
         </nav>
       </aside>
-
-      <div className="min-w-0 flex-1 overflow-y-auto bg-[var(--color-container-background-accent)] p-5">{children}</div>
-    </div>
+      )}
+    >
+      {children}
+    </SlideSidebar>
   );
 }
