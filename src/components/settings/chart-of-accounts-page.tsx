@@ -905,9 +905,9 @@ function AccountRowActions({
           </button>
           {hasRegister ? (
             <>
-              <button type="button" disabled title="Not available yet" className={DISABLED_MENU_ITEM_CLASS}>
+              <Link href={`/reports/account-quick?accountId=${account.id}`} onClick={() => setOpen(false)} className={MENU_ITEM_CLASS}>
                 Run report
-              </button>
+              </Link>
               <Link href={`/all-apps/reconcile?accountId=${account.id}`} onClick={() => setOpen(false)} className={MENU_ITEM_CLASS}>
                 Reconcile
               </Link>
