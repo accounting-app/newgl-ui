@@ -25,7 +25,7 @@ import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
-import { useContactNotes } from "@/lib/hooks/use-contact-records";
+import { useContactNotes, useCustomFields } from "@/lib/hooks/use-contact-records";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
@@ -116,6 +116,7 @@ export function VendorDetailPage() {
   const [status, setStatus] = useState("");
   const [dateRange, setDateRange] = useState("");
   const [extras, setExtras] = useState<ContactExtras>({});
+  const customFields = useCustomFields("VENDOR");
   const contactNotes = useContactNotes("vendors", nameId);
   const [editing, setEditing] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -533,7 +534,7 @@ export function VendorDetailPage() {
                     <div>
                       <p className="mb-2 text-base text-[var(--color-text-global)]">Additional info</p>
                       <dl className="border-t border-[var(--color-divider-tertiary)] text-base">
-                        {([["Bill Pay ACH info", vendor.achAccountLast4 ? maskedAccount(vendor.achAccountLast4) : "-"], ["Billing address", dash(vendor.address)], ["Terms", termsLabel ?? "-"], ["Company", dash(vendor.companyName)], ["Notes", dash(vendor.notes)]] as const).map(([k, v]) => (
+                        {([["Bill Pay ACH info", vendor.achAccountLast4 ? maskedAccount(vendor.achAccountLast4) : "-"], ["Billing address", dash(vendor.address)], ["Terms", termsLabel ?? "-"], ["Company", dash(vendor.companyName)], ["Notes", dash(vendor.notes)], ...customFields.fields.map((f) => [f.name, dash(vendor.customValues?.[f.id])] as const)] as ReadonlyArray<readonly [string, string]>).map(([k, v]) => (
                           <div key={k} className="grid grid-cols-[160px_1fr] border-b border-[var(--color-divider-tertiary)] px-3 py-3"><dt>{k}</dt><dd className="text-[var(--color-text-global)]">{v}</dd></div>
                         ))}
                       </dl>
@@ -575,7 +576,7 @@ export function VendorDetailPage() {
           }}
         />
       ) : null}
-      {editing && vendor ? <VendorEditDrawer vendor={vendor} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); }} /> : null}
+      {editing && vendor ? <VendorEditDrawer vendor={vendor} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); void customFields.reload(); }} /> : null}
     </div>
   );
 }

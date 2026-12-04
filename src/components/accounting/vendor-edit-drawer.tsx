@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Contact, FileText, Info, Landmark, MapPin, SquarePen, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Contact, FileText, Info, Landmark, MapPin, SquarePen, Wrench, X } from "lucide-react";
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
+import { CustomFieldsSection } from "@/components/accounting/custom-fields-section";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputField } from "@/components/ui/input-field";
@@ -19,7 +20,7 @@ import { localTodayIso } from "@/shared/utils/date";
 // shortcut icon for each. Every field is saved on the vendor (see newgl-api's vendors route).
 // The only required field is the display name.
 
-type SectionId = "contact" | "address" | "notes" | "ach" | "additional";
+type SectionId = "contact" | "address" | "notes" | "ach" | "additional" | "custom";
 export type VendorEditSection = SectionId;
 
 function Section({ id, icon, title, children, refs }: { id: SectionId; icon: ReactNode; title: string; children: ReactNode; refs: React.MutableRefObject<Partial<Record<SectionId, HTMLElement | null>>> }) {
@@ -251,6 +252,10 @@ export function VendorEditDrawer({
               <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} />
             </div>
             <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">What you already owed the vendor when you started. It is posted to Accounts Payable against Opening Balance Equity.</p>
+          </Section>
+
+          <Section id="custom" refs={refs} icon={<Wrench className="h-6 w-6" aria-hidden="true" />} title="Custom fields">
+            <CustomFieldsSection kind="VENDOR" values={form.customValues} onChange={(customValues) => setForm((c) => ({ ...c, customValues }))} />
           </Section>
         </div>
 
