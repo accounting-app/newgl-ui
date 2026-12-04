@@ -33,11 +33,14 @@ import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useInvoices } from "@/lib/hooks/use-invoices";
 import { useReceivableBalances } from "@/lib/hooks/use-receivable-balances";
+import { RECURRING_CHANGED_EVENT, describeSchedule, listRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import type { Transaction } from "@/modules/accounting/domain/models";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+const RECURRING_KIND_LABEL: Record<RecurringTemplate["kind"], string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry" };
+const RECURRING_MODE_LABEL: Record<RecurringTemplate["mode"], string> = { SCHEDULED: "Scheduled", REMINDER: "Reminder", UNSCHEDULED: "Unscheduled" };
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
 // Money coming back out to the customer (a refund or a deposit that reverses one) is listed as a negative.
@@ -120,6 +123,15 @@ export function CustomerDetailPage() {
   const [mergeOpen, setMergeOpen] = useState(false);
   const [editSection, setEditSection] = useState<CustomerEditSection | undefined>(undefined);
   const customFields = useCustomFields("CUSTOMER");
+  // Recurring templates saved for this customer (matched by the payee name, like the ledger does).
+  const [recurring, setRecurring] = useState<RecurringTemplate[]>([]);
+  const [recurringSearch, setRecurringSearch] = useState("");
+  useEffect(() => {
+    const load = () => void listRecurring().then(setRecurring).catch(() => setRecurring([]));
+    load();
+    window.addEventListener(RECURRING_CHANGED_EVENT, load);
+    return () => window.removeEventListener(RECURRING_CHANGED_EVENT, load);
+  }, []);
   const [taskOpen, setTaskOpen] = useState(false);
   // Recently viewed customers, newest first, kept in this browser.
   const [recentIds, setRecentIds] = useState<string[]>([]);
@@ -577,12 +589,29 @@ export function CustomerDetailPage() {
               ) : tab === "Recurring Transactions" ? (
                 <div className="mt-4">
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                    <div className="w-[300px]"><InputField label="Search by template name" aria-label="Search by template name" disabled /></div>
+                    <div className="w-[300px]"><InputField label="Search by template name" aria-label="Search by template name" value={recurringSearch} onChange={(e) => setRecurringSearch(e.target.value)} /></div>
                     <Link href="/all-apps/recurring-transactions" className={`${LINK} hover:underline`}>Manage recurring transactions</Link>
                   </div>
                   <table className="w-full border-collapse text-sm">
                     <thead><tr className="border-b-2 border-[var(--color-divider-tertiary)]">{["Name", "Type", "Txn type", "Interval", "Previous date", "Next date", "Amount", "Action"].map((h) => <th key={h} className={`${TH} uppercase`}>{h}</th>)}</tr></thead>
-                    <tbody><tr><td colSpan={8} className="px-3 py-10 text-center text-base">No matching recurring transactions found.</td></tr></tbody>
+                    <tbody>
+                      {(() => {
+                        const mineRecurring = recurring.filter((t) => customer && (t.payload.payee ?? "").trim().toLowerCase() === customer.name.trim().toLowerCase() && t.name.toLowerCase().includes(recurringSearch.trim().toLowerCase()));
+                        if (mineRecurring.length === 0) return <tr><td colSpan={8} className="px-3 py-10 text-center text-base">No matching recurring transactions found.</td></tr>;
+                        return mineRecurring.map((t) => (
+                          <tr key={t.id} className="border-b border-[var(--color-divider-tertiary)]">
+                            <td className="px-3 py-3">{t.name}</td>
+                            <td className="px-3 py-3">{RECURRING_MODE_LABEL[t.mode]}</td>
+                            <td className="px-3 py-3">{RECURRING_KIND_LABEL[t.kind]}</td>
+                            <td className="px-3 py-3">{describeSchedule(t.schedule) || "--"}</td>
+                            <td className="whitespace-nowrap px-3 py-3">{t.lastRun ? formatUsDate(t.lastRun) : "--"}</td>
+                            <td className="whitespace-nowrap px-3 py-3">{t.nextDate ? formatUsDate(t.nextDate) : "--"}</td>
+                            <td className="px-3 py-3">{money(t.payload.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0))}</td>
+                            <td className="px-3 py-3"><Link href="/all-apps/recurring-transactions" className={`font-medium ${LINK} hover:underline`}>Manage</Link></td>
+                          </tr>
+                        ));
+                      })()}
+                    </tbody>
                   </table>
                 </div>
               ) : tab === "Customer Details" ? (
