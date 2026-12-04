@@ -254,6 +254,7 @@ export function VendorDetailPage() {
     if (!vendor) return;
     if (Object.keys(body).length > 0) await vendors.update(vendor.id, body as UpdateVendorInput);
     setEditing(false);
+    void customFields.reload();
     toast({ variant: "success", title: "Vendor updated" });
   }
   async function makeInactive() {
