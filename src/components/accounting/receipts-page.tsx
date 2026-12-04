@@ -11,6 +11,8 @@ import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { useReceipts } from "@/lib/hooks/use-receipts";
 import type { ReceiptRecord } from "@/lib/services/receipts-service";
@@ -50,6 +52,16 @@ function receiptsInboxAddress(companyName: string): string {
 // amount); there's still no OCR auto-fill (a real AI feature, out of
 // scope for now). See @/lib/hooks/use-receipts and
 // newgl-specs/plans/qbo-free-features/QBO_FREE_FEATURES_PLAN.md.
+type ReceiptColumn = "date" | "vendor" | "payment" | "category";
+const RECEIPT_COLUMN_LABELS: Record<ReceiptColumn, string> = { date: "Date", vendor: "Vendor", payment: "Payment account", category: "Category" };
+// Classes that hide one optional column (cell 1 = checkbox, 2 = receipt, 3 = date, 4 = vendor, 5 = payment account, 6 = amount, 7 = category, 8 = action). Written out in full so Tailwind generates them.
+const RECEIPT_COLUMN_HIDE: Record<ReceiptColumn, string> = {
+  date: "[&_td:nth-child(3)]:hidden [&_th:nth-child(3)]:hidden",
+  vendor: "[&_td:nth-child(4)]:hidden [&_th:nth-child(4)]:hidden",
+  payment: "[&_td:nth-child(5)]:hidden [&_th:nth-child(5)]:hidden",
+  category: "[&_td:nth-child(7)]:hidden [&_th:nth-child(7)]:hidden"
+};
+
 export function ReceiptsPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
@@ -99,6 +111,16 @@ export function ReceiptsPage() {
   // -- Filter, sort and selection (all on this screen, nothing saved) --
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
+  // Customize: which optional columns show (kept per company in this browser).
+  const [hiddenColumns, setHiddenColumns] = usePersistedJSON<ReceiptColumn[]>(activeCompany ? companyScopedKey(activeCompany.name, "receipts-columns") : "newgl:phase1:pending:receipts-columns", []);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const customizeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!customizeOpen) return;
+    const close = (event: MouseEvent) => { if (customizeRef.current && !customizeRef.current.contains(event.target as Node)) setCustomizeOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [customizeOpen]);
   const [vendorFilter, setVendorFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -445,15 +467,27 @@ export function ReceiptsPage() {
             </div>
           ) : null}
         </div>
-        <button
-          type="button"
-          disabled
-          title="Not available yet"
-          className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-          Customize
-        </button>
+        <div className="relative" ref={customizeRef}>
+          <button
+            type="button"
+            onClick={() => setCustomizeOpen((v) => !v)}
+            aria-expanded={customizeOpen}
+            className="flex items-center gap-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            Customize
+          </button>
+          {customizeOpen ? (
+            <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+              <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
+              <div className="flex flex-col gap-2">
+                {(Object.keys(RECEIPT_COLUMN_LABELS) as ReceiptColumn[]).map((id) => (
+                  <Checkbox key={id} label={RECEIPT_COLUMN_LABELS[id]} checked={!hiddenColumns.includes(id)} onChange={(e) => setHiddenColumns((current) => (e.target.checked ? current.filter((c) => c !== id) : [...current, id]))} />
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {selected.size > 0 ? (
@@ -478,7 +512,7 @@ export function ReceiptsPage() {
           shape whether the tab has data or not -- only the tbody content
           swaps between real rows and the empty-state message. */}
       <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
-        <table className="w-full min-w-[1000px] border-collapse text-sm">
+        <table className={`w-full min-w-[1000px] border-collapse text-sm ${hiddenColumns.map((id) => RECEIPT_COLUMN_HIDE[id]).join(" ")}`}>
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
               <th className="w-10 px-2 pb-[5px] pt-2 text-left align-middle">

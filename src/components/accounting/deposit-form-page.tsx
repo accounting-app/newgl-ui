@@ -136,8 +136,8 @@ export function DepositFormPage() {
     }));
     while (next.length < 2) next.push(blankLine());
     setLines(next);
-    void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
-  });
+    if (txn.id) void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
+  }, params.get("copyFrom"));
   const savedSourceId = txnId ? loaded?.sourceAccountId ?? loaded?.postings.find((p) => p.type === "DEBIT")?.accountId : undefined;
 
   const active = useMemo(() => accounts.filter((a) => a.status === "ACTIVE").sort((a, b) => a.name.localeCompare(b.name)), [accounts]);

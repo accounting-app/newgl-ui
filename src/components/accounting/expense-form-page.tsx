@@ -200,7 +200,9 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     return () => document.removeEventListener("mousedown", onDown);
   }, [saveMenuOpen]);
 
-  const savedSourceId = loaded?.sourceAccountId;
+  // A copy keeps the original's paying account in the list, as editing it does, even if it is not a usual payment account.
+  const [copiedSourceId, setCopiedSourceId] = useState<string | undefined>(undefined);
+  const savedSourceId = loaded?.sourceAccountId ?? copiedSourceId;
   const paymentAccounts = useMemo(() => accounts.filter((a) => a.id === savedSourceId || (isCheck ? a.category === "BANK" : PAYMENT_CATEGORIES.has(a.category))).sort((a, b) => a.name.localeCompare(b.name)), [accounts, isCheck, savedSourceId]);
   const methodOptions = useMemo(() => [...new Set([...DEFAULT_METHODS, ...customMethods, ...(method ? [method] : [])])].sort((a, b) => a.localeCompare(b)).map((m) => ({ value: m, label: m })), [customMethods, method]);
   const payeeRecord = useMemo(() => vendors.find((v) => v.name === payee) ?? customers.find((c) => c.name === payee), [vendors, customers, payee]);
@@ -252,10 +254,13 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const printSaved = useTransactionPrint();
 
   useEffect(() => {
-    if (!txnId) return;
+    // ?copyFrom=<id> fills the form from a saved one but leaves it a new transaction (dated today, no number).
+    const copyFrom = params.get("copyFrom");
+    const sourceId = txnId ?? copyFrom;
+    if (!sourceId) return;
     let cancelled = false;
     services.transactionService
-      .getTransactionById(txnId)
+      .getTransactionById(sourceId)
       .then((txn) => {
         if (cancelled) return;
         if (txn.type !== (isCheck ? "CHECK" : "EXPENSE")) return setLoadError(`This transaction isn't ${isCheck ? "a check" : "an expense"}.`);
@@ -265,14 +270,19 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
         if (!sourceId || categoryLines.length !== txn.postings.length - 1 || categoryLines.some((p) => p.type !== "DEBIT")) {
           return setLoadError("This transaction has lines this form can't show. Edit it from the register or as a journal entry.");
         }
-        setLoaded({ ...txn, sourceAccountId: sourceId });
-        void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
+        if (!txnId) setCopiedSourceId(sourceId);
+        if (txnId) {
+          setLoaded({ ...txn, sourceAccountId: sourceId });
+          void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
+        }
         setPaymentAccountId(sourceId);
         setPayee(txn.payee ?? "");
-        setDate(txn.transactionDate);
+        if (txnId) setDate(txn.transactionDate);
         setMethod(txn.paymentMethod ?? "");
-        if (isCheck) setCheckNo(txn.referenceNumber ?? "");
-        else setRefNo(txn.referenceNumber ?? "");
+        if (txnId) {
+          if (isCheck) setCheckNo(txn.referenceNumber ?? "");
+          else setRefNo(txn.referenceNumber ?? "");
+        }
         setMemo(txn.memo ?? "");
         setMailing(txn.details?.mailing ?? "");
         setPrintLater(txn.details?.printLater === "1");

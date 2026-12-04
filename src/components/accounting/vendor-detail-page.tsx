@@ -25,7 +25,7 @@ import { VendorEditDrawer, type VendorEditSection } from "@/components/accountin
 import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
-import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
+import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
 import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
 import { useContactNotes, useCustomFields } from "@/lib/hooks/use-contact-records";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
@@ -254,6 +254,7 @@ export function VendorDetailPage() {
     if (!vendor) return;
     if (Object.keys(body).length > 0) await vendors.update(vendor.id, body as UpdateVendorInput);
     setEditing(false);
+    void customFields.reload();
     toast({ variant: "success", title: "Vendor updated" });
   }
   async function makeInactive() {
@@ -521,7 +522,7 @@ export function VendorDetailPage() {
                                   <button type="button" {...props} aria-label="More actions" className={LINK}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
                                 )}
                                 items={[
-                                  { label: "Copy", disabled: true, onSelect: () => undefined },
+                                  { label: "Copy", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } },
                                   { label: "Delete", onSelect: () => void removeTransaction(t, "delete") },
                                   { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") }
                                 ]}
