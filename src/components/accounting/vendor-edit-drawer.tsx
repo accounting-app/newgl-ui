@@ -5,11 +5,11 @@ import { ChevronDown, ChevronUp, Contact, FileText, Info, Landmark, MapPin, Squa
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import { CustomFieldsSection } from "@/components/accounting/custom-fields-section";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { OPENING_BALANCE_LOCKED_NOTE } from "@/lib/contacts/opening-balance-lock";
 import { accountNumberError, maskedAccount, routingNumberError } from "@/lib/contacts/ach-info";
 import { composeAddress } from "@/lib/contacts/contact-extras";
 import type { CreateVendorInput, UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
@@ -50,6 +50,7 @@ function Section({ id, icon, title, children, refs }: { id: SectionId; icon: Rea
 export function VendorEditDrawer({
   vendor,
   expenseAccountOptions,
+  openingBalanceLocked = false,
   initialSection,
   initialValues,
   onSave,
@@ -58,6 +59,8 @@ export function VendorEditDrawer({
   /** The vendor being edited; leave out to add a new one. */
   vendor?: Vendor;
   expenseAccountOptions: { value: string; label: string }[];
+  /** QuickBooks greys the opening balance out once the vendor has one or has other transactions. */
+  openingBalanceLocked?: boolean;
   /** Scrolls straight to this section when the panel opens (e.g. "ach" from "Add payment info"). */
   initialSection?: SectionId;
   /** For a new vendor: fields to start with (Copy Info To Vendor). */
@@ -254,15 +257,13 @@ export function VendorEditDrawer({
             </div>
             <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Accounting</p>
             <Select label="Default expense category" value={form.defaultExpenseAccountId} onChange={(value) => setForm((c) => ({ ...c, defaultExpenseAccountId: value }))} options={[{ value: "", label: "None" }, ...expenseAccountOptions]} placeholder="Choose account" allowCustomValue={false} />
-            <div className="mt-4">
-              <Checkbox label="Track payments for 1099" checked={form.is1099Contractor} onChange={(e) => setForm((c) => ({ ...c, is1099Contractor: e.target.checked }))} />
-            </div>
             <p className="mb-2 mt-6 flex items-center gap-2 text-base font-semibold text-[var(--color-text-global)]">Opening balance <span title="The amount you owed this vendor when you started. It is posted to Accounts Payable against Opening Balance Equity." className="cursor-help text-[var(--color-icon-secondary)]"><Info className="h-4 w-4" aria-hidden="true" /></span></p>
             <div className="grid grid-cols-2 gap-4">
-              <InputField label="Opening balance" type="number" min="0" step="0.01" value={form.openingBalance} onChange={set("openingBalance")} />
-              <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} />
+              <InputField label="Opening balance" type="number" min="0" step="0.01" value={form.openingBalance} onChange={set("openingBalance")} disabled={openingBalanceLocked} />
+              <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} disabled={openingBalanceLocked} />
             </div>
-            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">What you already owed the vendor when you started. It is posted to Accounts Payable against Opening Balance Equity.</p>
+            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">What you already owed the vendor when you started. It is posted to Accounts Payable against Opening Balance Equity. QuickBooks recommends leaving this blank and entering the unpaid bills instead.</p>
+            {openingBalanceLocked ? <p className="mt-1 text-xs text-[var(--color-icon-secondary)]">{OPENING_BALANCE_LOCKED_NOTE}</p> : null}
           </Section>
 
           <Section id="custom" refs={refs} icon={<Wrench className="h-6 w-6" aria-hidden="true" />} title="Custom fields">

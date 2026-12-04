@@ -23,6 +23,7 @@ import { ContactNotes } from "@/components/accounting/contact-notes";
 import { useCompany } from "@/lib/company/company-provider";
 import { createClient } from "@/lib/supabase/client";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
@@ -679,6 +680,7 @@ export function CustomerDetailPage() {
       {editing && customer ? (
         <CustomerEditDrawer
           customer={customer}
+          openingBalanceLocked={openingBalanceLocked(customer, mine.length > 0 || invoices.some((i) => i.customerId === customer.id))}
           initialSection={editSection}
           customers={customers.items}
           onSave={async (body) => {

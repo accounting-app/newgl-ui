@@ -21,6 +21,7 @@ import { createClient } from "@/lib/supabase/client";
 import { MergeVendorsModal } from "@/components/accounting/merge-vendors-modal";
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import { VendorEditDrawer, type VendorEditSection } from "@/components/accounting/vendor-edit-drawer";
+import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
@@ -576,7 +577,7 @@ export function VendorDetailPage() {
           }}
         />
       ) : null}
-      {editing && vendor ? <VendorEditDrawer vendor={vendor} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); void customFields.reload(); }} /> : null}
+      {editing && vendor ? <VendorEditDrawer vendor={vendor} openingBalanceLocked={openingBalanceLocked(vendor, mine.length > 0 || bills.some((b) => b.vendorId === vendor.id))} expenseAccountOptions={expenseAccountOptions} initialSection={editSection} onSave={saveVendor} onClose={() => { setEditing(false); setEditSection(undefined); void customFields.reload(); }} /> : null}
     </div>
   );
 }

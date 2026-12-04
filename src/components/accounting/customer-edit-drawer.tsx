@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Contact, CreditCard, FileText, MapPin, MessageSquareText, ShieldCheck, SquarePen, Wrench, X } from "lucide-react";
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
+import { OPENING_BALANCE_LOCKED_NOTE } from "@/lib/contacts/opening-balance-lock";
 import { CustomFieldsSection } from "@/components/accounting/custom-fields-section";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -52,9 +53,12 @@ export function CustomerEditDrawer({
   customers,
   initialSection,
   initialValues,
+  openingBalanceLocked = false,
   onSave,
   onClose
 }: {
+  /** QuickBooks greys the opening balance out once the customer has one or has other transactions. */
+  openingBalanceLocked?: boolean;
   /** The customer being edited; leave out to add a new one. */
   customer?: Customer;
   /** Every customer, for the "Parent customer" choice. */
@@ -266,10 +270,11 @@ export function CustomerEditDrawer({
             </div>
             <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Opening balance</p>
             <div className="grid grid-cols-2 gap-4">
-              <InputField label="Opening balance" type="number" min="0" step="0.01" value={form.openingBalance} onChange={set("openingBalance")} />
-              <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} />
+              <InputField label="Opening balance" type="number" min="0" step="0.01" value={form.openingBalance} onChange={set("openingBalance")} disabled={openingBalanceLocked} />
+              <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} disabled={openingBalanceLocked} />
             </div>
-            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">What the customer already owed you when you started. It is posted to Accounts Receivable against Opening Balance Equity.</p>
+            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">What the customer already owed you when you started. It is posted to Accounts Receivable against Opening Balance Equity. QuickBooks recommends leaving this blank and entering the unpaid invoices instead.</p>
+            {openingBalanceLocked ? <p className="mt-1 text-xs text-[var(--color-icon-secondary)]">{OPENING_BALANCE_LOCKED_NOTE}</p> : null}
           </Section>
 
           <Section id="custom" refs={refs} icon={<Wrench className="h-6 w-6" aria-hidden="true" />} title="Custom fields">

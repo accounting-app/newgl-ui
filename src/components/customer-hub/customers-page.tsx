@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
 import { copiedContactValues, takeCopiedContact } from "@/lib/contacts/copy-contact";
 import { useReceivableBalances } from "@/lib/hooks/use-receivable-balances";
+import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -330,6 +331,7 @@ export function CustomersPage() {
         <CustomerEditDrawer
           key={panel === "new" ? "new" : panel.id}
           customer={panel === "new" ? undefined : panel}
+          openingBalanceLocked={panel !== "new" && openingBalanceLocked(panel, (openBalanceByCustomer.get(panel.id) ?? 0) !== 0 || invoices.some((i) => i.customerId === panel.id))}
           customers={customers}
           initialValues={panel === "new" ? copiedValues : undefined}
           onSave={savePanel}
