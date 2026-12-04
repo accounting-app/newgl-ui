@@ -171,7 +171,7 @@ export function PayeeSideModal({ open, prefill, onClose, onSave }: PayeeSideModa
             label="Profile type"
             value={kind}
             onChange={(value) => setKind(value as PayeeKind)}
-            options={["CUSTOMER", "VENDOR", "EMPLOYEE"]}
+            options={["CUSTOMER", "VENDOR"]}
           />
         </div>
 

@@ -424,5 +424,6 @@ export function toDomainTransactionType(
 }
 
 export function getAllBankRegisterTransactionTypes(): BankRegisterTransactionTypeOption[] {
-  return BANK_REGISTER_TRANSACTION_TYPE_CATALOG;
+  // Employees are hidden app-wide (QBO's menu here has no Team), so their transaction types aren't offered; saved ones still resolve.
+  return BANK_REGISTER_TRANSACTION_TYPE_CATALOG.filter((option) => !option.id.startsWith("EMPLOYEE_"));
 }

@@ -1,4 +1,4 @@
-import { Banknote, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, Repeat, ScrollText, ShoppingCart, Sparkles, Users, UsersRound, Wallet } from "lucide-react";
+import { Banknote, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, Repeat, ScrollText, ShoppingCart, Sparkles, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type AppNavItem = {
@@ -92,25 +92,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Customers", href: "/all-apps/customer-hub/customers", icon: Users },
       { label: "Estimates", href: "/all-apps/customer-hub/estimates", icon: Handshake }
     ]
-  },
-  {
-    id: "team",
-    label: "Team",
-    icon: UsersRound,
-    items: [
-      // A real roster/directory -- no Payroll behind it (out of scope),
-      // so no pay rate, no paychecks, just name/role/contact info.
-      { label: "Employees", href: "/all-apps/team/employees", icon: Users },
-      // Same real screen and same underlying contractor list as Expenses &
-      // Bills' own Contractors item -- QBO links to the identical
-      // Contractors screen from both categories, distinguished only by
-      // ?jobId=team vs ?jobId=expenses on the same base URL, not a second
-      // copy or a data-level split.
-      { label: "Contractors", href: "/all-apps/expenses-bills/contractors?jobId=team", icon: Users }
-      // Workers' comp stays out entirely -- a real insurance product,
-      // same reasoning as excluding Lending/Business Tax.
-    ]
   }
+  // Team (Employees, Contractors) is hidden: QBO's menu here has no Team. Its pages and data are untouched.
 ];
 
 // QBO's side rail lists Accounting, Expenses and Sales directly, followed by

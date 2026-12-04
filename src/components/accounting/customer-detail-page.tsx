@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronLeft, ClipboardList, FilePlus2, Filter, MessageSquareText, MessageSquareHeart, FileText, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Share } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ClipboardList, FilePlus2, Filter, MessageSquareText, MessageSquareHeart, FileText, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Share } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
@@ -22,7 +22,8 @@ import { ContactNotes } from "@/components/accounting/contact-notes";
 import { useCompany } from "@/lib/company/company-provider";
 import { createClient } from "@/lib/supabase/client";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
-import { printHtml } from "@/lib/print/transaction-print";
+import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
+import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { loadExtras, saveExtras, type ContactExtras, type ContactNote, type ContactTask } from "@/lib/contacts/contact-extras";
@@ -41,6 +42,7 @@ const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").
 const SIGNED = (t: Transaction) => (t.type === "REFUND" || t.type === "DEPOSIT" ? -AMOUNT(t) : AMOUNT(t));
 const LINK = "text-[var(--color-link-action)]";
 const PAGE_SIZE = 50;
+type TxnStatus = { label: string; paid?: boolean };
 const TH = "px-3 py-3 text-left text-[13px] font-semibold text-[var(--color-text-global)]";
 const DATE_RANGES = [
   { value: "", label: "All" },
@@ -86,7 +88,7 @@ export function CustomerDetailPage() {
 
   const [tab, setTab] = useState<Tab>("Transaction List");
   const [search, setSearch] = useState("");
-  const [recent, setRecent] = useState(true);
+  const [recent, setRecent] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
@@ -193,11 +195,33 @@ export function CustomerDetailPage() {
   const outputRows = selected.size > 0 ? shown.filter((t) => selected.has(t.id)) : shown;
   const total = shown.reduce((sum, t) => sum + (t.status === "VOIDED" ? 0 : SIGNED(t)), 0);
 
+  // QBO's Status column: invoices by what is owed, payments by whether they were applied, receipts and refunds are paid.
+  const appliedPayments = useMemo(() => new Set(invoices.flatMap((i) => i.payments.map((p) => p.transactionId))), [invoices]);
+  const invoiceByTxn = useMemo(() => new Map(invoices.filter((i) => i.postedTransactionId).map((i) => [i.postedTransactionId as string, i])), [invoices]);
+  function statusOf(t: Transaction): TxnStatus | null {
+    if (t.status === "VOIDED") return { label: "Voided" };
+    const invoice = invoiceByTxn.get(t.id);
+    if (invoice) return invoice.openBalance <= 0 ? { label: "Paid", paid: true } : { label: invoice.dueDate < today ? "Overdue" : "Open" };
+    if (t.type === "RECEIVE_PAYMENT") return { label: appliedPayments.has(t.id) ? "Closed" : "Unapplied" };
+    if (t.type === "SALES_RECEIPT" || t.type === "REFUND") return { label: "Paid", paid: true };
+    return null;
+  }
+  const { items: products } = useProductsServices();
+  async function printTransaction(t: Transaction) {
+    try {
+      const [saved, accounts] = await Promise.all([services.transactionService.getTransactionById(t.id), services.accountService.listAccounts()]);
+      printHtml(transactionPrintHtml(saved, accounts, activeCompany?.label || activeCompany?.name || "", "document", new Map(products.map((p) => [p.id, p.name]))));
+    } catch (err) {
+      toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  const soonItem = (what: string) => () => toast({ variant: "info", title: `${what} isn't available yet` });
+
   function listData(): ListData {
     return {
       title: `${customer?.name ?? "Customer"} transactions`,
       columns: ["Date", "Type", "No.", "Customer", "Memo", "Amount", "Status"],
-      rows: outputRows.map((t) => [formatUsDate(t.transactionDate), titleCase(t.type), t.referenceNumber ?? "", t.payee ?? "", t.memo ?? "", money(SIGNED(t)), t.status === "VOIDED" ? "Voided" : ""])
+      rows: outputRows.map((t) => [formatUsDate(t.transactionDate), titleCase(t.type), t.referenceNumber ?? "", t.payee ?? "", t.memo ?? "", money(SIGNED(t)), statusOf(t)?.label ?? ""])
     };
   }
   async function removeTransaction(t: Transaction, kind: "void" | "delete") {
@@ -269,7 +293,7 @@ export function CustomerDetailPage() {
           <button
             type="button"
             disabled={!customer}
-            onClick={() => customer && router.push(`/report/builder?rptId=${crypto.randomUUID()}&type=temp&token=PANDL&title=${encodeURIComponent(`Profit And Loss ${customer.name} (Customer)`)}&nameId=${encodeURIComponent(customer.id)}&kind=customer`)}
+            onClick={() => customer && router.push(`/report/builder?rptId=${crypto.randomUUID()}&type=temp&token=PANDL&title=${encodeURIComponent(`Profit And Loss ${customer.name}`)}&nameId=${encodeURIComponent(customer.id)}&kind=customer`)}
             className={`${QBO_OUTLINE_BUTTON} disabled:cursor-not-allowed disabled:opacity-50`}
           >
             Customer P&amp;L
@@ -426,7 +450,7 @@ export function CustomerDetailPage() {
               </nav>
 
               {tab === "Transaction List" ? (
-                <div className="mt-4">
+                <div className="mt-8">
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                     <div className="flex flex-wrap items-end gap-3">
                       <DropdownMenu
@@ -476,15 +500,23 @@ export function CustomerDetailPage() {
                           <td className="px-3 py-3">{t.payee}</td>
                           <td className="px-3 py-3">{t.memo ?? ""}</td>
                           <td className="px-3 py-3 text-right">{money(SIGNED(t))}</td>
-                          <td className="px-3 py-3">{t.status === "VOIDED" ? "Voided" : ""}</td>
+                          <td className="whitespace-nowrap px-3 py-3">
+                            {(() => { const st = statusOf(t); return st ? <span className="flex items-center gap-2">{st.paid ? <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-qbo-green)] text-white"><Check className="h-3.5 w-3.5" /></span> : null}{st.label}</span> : null; })()}
+                          </td>
                           <td className="whitespace-nowrap px-3 py-3 text-sm">
                             <span className="flex items-center gap-2">
                               {FULL_FORM_PATHS[t.type] ? <Link href={`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`} className={`font-medium ${LINK} hover:underline`}>View/Edit</Link> : <span className="text-[var(--color-text-disabled)]">--</span>}
+                              {statusOf(t)?.paid ? <button type="button" onClick={() => void printTransaction(t)} className={`border-l border-[var(--color-divider-tertiary)] pl-2 font-medium ${LINK} hover:underline`}>Print</button> : null}
                               <DropdownMenu
                                 trigger={(props) => (<button type="button" {...props} aria-label="More actions" className={LINK}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>)}
                                 items={[
+                                  ...(FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : []),
+                                  { label: "Duplicate", onSelect: soonItem("Duplicate") },
+                                  { label: "Send", onSelect: soonItem("Send") },
+                                  { label: "Print packing slip", onSelect: soonItem("Print packing slip") },
                                   { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") },
-                                  { label: "Delete", onSelect: () => void removeTransaction(t, "delete") }
+                                  { label: "Delete", onSelect: () => void removeTransaction(t, "delete") },
+                                  { label: "View activity", onSelect: soonItem("View activity") }
                                 ]}
                               />
                             </span>
@@ -504,7 +536,7 @@ export function CustomerDetailPage() {
                   </div>
                 </div>
               ) : tab === "Activity Feed" ? (
-                <div className="mt-6 rounded-lg bg-[var(--color-action-passive-subtle-hover)] p-8">
+                <div className="mt-8 rounded-lg bg-[var(--color-action-passive-subtle-hover)] p-8">
                   <h2 className="text-4xl text-[var(--color-text-global)]">Keep track of every interaction</h2>
                   <p className="mt-3 max-w-[760px] text-lg">Strengthen your connection with {customer.name}. Add a note, task, feedback survey, or contract – new activities will appear here from now on.</p>
                   <div className="mt-6 grid max-w-[920px] grid-cols-2 gap-4">
@@ -526,7 +558,7 @@ export function CustomerDetailPage() {
                   </div>
                 </div>
               ) : tab === "Statements" ? (
-                <div className="mt-4">
+                <div className="mt-8">
                   <div className="mb-4 flex items-end gap-3">
                     <button type="button" disabled title={SOON} className="flex h-10 cursor-not-allowed items-center gap-2 rounded-md border border-[var(--color-qbo-green-border)] px-3 text-base text-[var(--color-text-disabled)]">Batch actions <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
                     <div className="w-[190px]"><Select label="Date" value="12m" onChange={() => undefined} options={[{ value: "12m", label: "Last 12 months" }]} placeholder="Last 12 months" allowCustomValue={false} optionSize="sm" /></div>

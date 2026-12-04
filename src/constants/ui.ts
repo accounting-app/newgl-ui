@@ -95,7 +95,6 @@ export const REPORT_PERIOD_OPTIONS: SelectFieldOption[] = [
 
 export const REPORT_DISPLAY_COLUMNS_OPTIONS: SelectFieldOption[] = [
   { value: "customer", label: "Customer" },
-  { value: "employee", label: "Employee" },
   { value: "product_service", label: "Product/Service" },
   { value: "days", label: "Days" },
   { value: "weeks", label: "Weeks" },

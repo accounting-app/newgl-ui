@@ -15,8 +15,7 @@ import type { Transaction } from "@/modules/accounting/domain/models";
 
 const KIND_OPTIONS: { value: PayeeKind; label: string }[] = [
   { value: "CUSTOMER", label: "Customer" },
-  { value: "VENDOR", label: "Vendor" },
-  { value: "EMPLOYEE", label: "Employee" }
+  { value: "VENDOR", label: "Vendor" }
 ];
 
 type Row = PayeeCandidate & { selected: boolean; kind: PayeeKind };
