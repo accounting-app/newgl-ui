@@ -85,7 +85,7 @@ export function ReportBuilderPage() {
 
   const [preset, setPreset] = useState("this_year_to_date");
   const [{ from, to }, setRange] = useState(() => rangeFor("this_year_to_date"));
-  const [method, setMethod] = useState<Method>("accrual");
+  const [method, setMethod] = useState<Method>("cash");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [txns, setTxns] = useState<Transaction[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);

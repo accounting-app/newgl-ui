@@ -738,7 +738,42 @@ export function BillsPage() {
                   optionSize="sm"
                 />
               </div>
-              <button type="button" disabled title="Multi-column sort isn't available yet" className="mb-6 cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)]">
+              {extraSorts.map((sort, index) => (
+                <div key={sort.key} className="mb-4 rounded-lg border border-[var(--color-divider-tertiary)] p-3">
+                  <div className="mb-2 flex items-center gap-2">
+                    <div className="flex-1">
+                      <Select
+                        value={sort.key}
+                        onChange={(v) => setExtraSorts((current) => current.map((x, i) => (i === index ? { ...x, key: v as ColumnId } : x)))}
+                        options={SORTABLE_COLUMNS.filter((id) => id === sort.key || (id !== listSettings.sortKey && !extraSorts.some((x) => x.key === id))).map((id) => ({ value: id, label: COLUMN_LABELS[id].toUpperCase() }))}
+                        placeholder="Then by"
+                        allowCustomValue={false}
+                        optionSize="sm"
+                      />
+                    </div>
+                    <button type="button" aria-label="Remove sort" onClick={() => setExtraSorts((current) => current.filter((_, i) => i !== index))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]">
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <Select
+                    value={sort.dir}
+                    onChange={(v) => setExtraSorts((current) => current.map((x, i) => (i === index ? { ...x, dir: v as "asc" | "desc" } : x)))}
+                    options={[{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }]}
+                    placeholder="Direction"
+                    allowCustomValue={false}
+                    optionSize="sm"
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                disabled={SORTABLE_COLUMNS.every((id) => id === listSettings.sortKey || extraSorts.some((x) => x.key === id))}
+                onClick={() => {
+                  const next = SORTABLE_COLUMNS.find((id) => id !== listSettings.sortKey && !extraSorts.some((x) => x.key === id));
+                  if (next) setExtraSorts((current) => [...current, { key: next, dir: "asc" }]);
+                }}
+                className="mb-6 text-sm font-medium text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)] disabled:no-underline"
+              >
                 + Add sort
               </button>
 

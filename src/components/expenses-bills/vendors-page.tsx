@@ -24,6 +24,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useVendors } from "@/lib/hooks/use-vendors";
+import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { useBills } from "@/lib/hooks/use-bills";
@@ -372,6 +373,7 @@ export function VendorsPage() {
         <VendorEditDrawer
           key={panel === "new" ? "new" : panel.id}
           vendor={panel === "new" ? undefined : panel}
+          openingBalanceLocked={panel !== "new" && openingBalanceLocked(panel, (openBalanceByVendor.get(panel.id) ?? 0) !== 0 || bills.some((b) => b.vendorId === panel.id))}
           initialValues={panel === "new" ? copiedValues : undefined}
           expenseAccountOptions={expenseAccountOptions}
           onSave={savePanel}

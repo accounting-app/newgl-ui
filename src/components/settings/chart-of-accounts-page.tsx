@@ -118,6 +118,8 @@ function formatMoney(value: number): string {
   });
 }
 
+const CHART_PAGE_SIZE = 50;
+
 export function ChartOfAccountsPage() {
   const services = useMemo(() => getServiceContainer(), []);
   const { toast } = useToast();
@@ -239,6 +241,24 @@ export function ChartOfAccountsPage() {
 
   // Rows actually shown (real accounts only, not synthetic rollup headers) -- drives the "1 - N" pager.
   const totalShown = useMemo(() => sections.reduce((sum, section) => sum + section.rows.filter((row) => section.accountByName.has(row.fullName)).length, 0), [sections]);
+
+  // Paging, 50 rows a page over the rows currently visible (collapsed groups hide their children).
+  const [page, setPage] = useState(1);
+  const pageSlices = useMemo(() => {
+    const visible = sections.map((section) => ({ section, rows: filterCollapsed(section.rows, collapsedNames) }));
+    const total = visible.reduce((sum, v) => sum + v.rows.length, 0);
+    const pages = Math.max(1, Math.ceil(total / CHART_PAGE_SIZE));
+    const current = Math.min(page, pages);
+    const start = (current - 1) * CHART_PAGE_SIZE;
+    let seen = 0;
+    const slices = visible.map(({ section, rows }) => {
+      const from = Math.max(0, start - seen);
+      const to = Math.max(0, start + CHART_PAGE_SIZE - seen);
+      seen += rows.length;
+      return { section, rows: rows.slice(from, to) };
+    });
+    return { slices, total, pages, current, from: total === 0 ? 0 : start + 1, to: Math.min(total, start + CHART_PAGE_SIZE) };
+  }, [sections, collapsedNames, page]);
 
   // Row selection (the checkboxes), real accounts only.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -615,15 +635,15 @@ export function ChartOfAccountsPage() {
         </div>
       </div>
       <div className="mb-3 flex items-center justify-end gap-5 text-[15px] text-[var(--color-text-primary)]">
-        <span className="flex items-center gap-1 text-[var(--color-text-disabled)]">
+        <button type="button" disabled={pageSlices.current <= 1} onClick={() => setPage(pageSlices.current - 1)} className="flex items-center gap-1 text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)]">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           Previous
-        </span>
-        <span className="text-[var(--color-text-global)]">{totalShown === 0 ? "0" : `1 - ${totalShown}`}</span>
-        <span className="flex items-center gap-1 text-[var(--color-text-disabled)]">
+        </button>
+        <span className="text-[var(--color-text-global)]">{pageSlices.total === 0 ? "0" : `${pageSlices.from} - ${pageSlices.to}`}</span>
+        <button type="button" disabled={pageSlices.current >= pageSlices.pages} onClick={() => setPage(pageSlices.current + 1)} className="flex items-center gap-1 text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)]">
           Next
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </span>
+        </button>
       </div>
 
       <div className="overflow-x-auto">
@@ -679,11 +699,11 @@ export function ChartOfAccountsPage() {
                 </td>
               </tr>
             ) : (
-              sections.map((section) =>
-                section.rows.length === 0 ? null : (
+              pageSlices.slices.map(({ section, rows: pageRows }) =>
+                pageRows.length === 0 ? null : (
                   <SectionRows
                     key={section.key}
-                    rows={filterCollapsed(section.rows, collapsedNames)}
+                    rows={pageRows}
                     accountByName={section.accountByName}
                     collapsedNames={collapsedNames}
                     onToggleCollapse={toggleCollapse}
@@ -905,9 +925,9 @@ function AccountRowActions({
           </button>
           {hasRegister ? (
             <>
-              <button type="button" disabled title="Not available yet" className={DISABLED_MENU_ITEM_CLASS}>
+              <Link href={`/reports/account-quick?accountId=${account.id}`} onClick={() => setOpen(false)} className={MENU_ITEM_CLASS}>
                 Run report
-              </button>
+              </Link>
               <Link href={`/all-apps/reconcile?accountId=${account.id}`} onClick={() => setOpen(false)} className={MENU_ITEM_CLASS}>
                 Reconcile
               </Link>
