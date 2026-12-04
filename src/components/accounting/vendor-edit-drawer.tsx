@@ -16,6 +16,14 @@ import type { CreateVendorInput, UpdateVendorInput, Vendor } from "@/lib/service
 import { emptyVendorForm, vendorFormFromVendor, vendorInputFromForm, vendorPatchFromForm, type VendorForm } from "@/lib/vendors/vendor-form";
 import { localTodayIso } from "@/shared/utils/date";
 
+/** QBO offers the display name as a list built from what is typed in the name fields. */
+function displayNameChoices(form: VendorForm): string[] {
+  const join = (...parts: string[]) => parts.map((p) => p.trim()).filter(Boolean).join(" ");
+  const person = join(form.firstName, form.middleName, form.lastName);
+  const choices = [form.companyName, join(form.title, form.firstName, form.middleName, form.lastName, form.suffix), person, join(form.lastName, form.firstName), join(form.firstName, form.lastName)];
+  return [...new Set(choices.map((c) => c.trim()).filter(Boolean))];
+}
+
 // QBO's "Vendor" panel for both Add and Edit: one scrolling panel with five sections and a
 // shortcut icon for each. Every field is saved on the vendor (see newgl-api's vendors route).
 // The only required field is the display name.
@@ -60,8 +68,8 @@ export function VendorEditDrawer({
 }) {
   const isNew = !vendor;
   const [form, setForm] = useState<VendorForm>(() => (vendor ? vendorFormFromVendor(vendor) : { ...emptyVendorForm(), ...initialValues }));
+  const [showTaxId, setShowTaxId] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const [showLines, setShowLines] = useState(Boolean(form.street2));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refs = useRef<Partial<Record<SectionId, HTMLElement | null>>>({});
@@ -123,7 +131,14 @@ export function VendorEditDrawer({
           <Section id="contact" refs={refs} icon={<Contact className="h-6 w-6" aria-hidden="true" />} title="Name and contact">
             <div className="grid grid-cols-2 gap-4">
               <InputField label="Company name" value={form.companyName} onChange={set("companyName")} />
-              <InputField label="Vendor display name *" value={form.name} onChange={set("name")} autoFocus={isNew} />
+              <Select
+                label="Vendor display name *"
+                value={form.name}
+                onChange={(value) => setForm((c) => ({ ...c, name: value }))}
+                options={displayNameChoices(form).map((choice) => ({ value: choice, label: choice }))}
+                placeholder=""
+                allowCustomValue
+              />
             </div>
             {renamed ? (
               <p className="mt-1 text-xs text-[var(--color-icon-secondary)]">
@@ -158,18 +173,12 @@ export function VendorEditDrawer({
           <Section id="address" refs={refs} icon={<MapPin className="h-6 w-6" aria-hidden="true" />} title="Address">
             <div className="grid grid-cols-2 gap-4">
               <InputField label="Street address 1" value={form.street1} onChange={set("street1")} />
-              {showLines ? <InputField label="Street address 2" value={form.street2} onChange={set("street2")} /> : <div />}
+              <InputField label="Street address 2" value={form.street2} onChange={set("street2")} />
               <InputField label="City" value={form.city} onChange={set("city")} />
               <InputField label="State" value={form.state} onChange={set("state")} />
               <InputField label="ZIP code" value={form.zip} onChange={set("zip")} />
               <InputField label="Country" value={form.country} onChange={set("country")} />
             </div>
-            {!showLines ? (
-              <button type="button" onClick={() => setShowLines(true)} className="mt-3 flex items-center gap-1 text-base text-[var(--color-text-primary)] hover:underline">
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                Add lines
-              </button>
-            ) : null}
             <button type="button" onClick={() => setShowPreview((v) => !v)} className="mt-4 block text-base text-[var(--color-link-action)] hover:underline">Preview address</button>
             {showPreview ? <p className="mt-2 text-base text-[var(--color-text-global)]">{preview ?? "No address entered yet."}</p> : null}
           </Section>
@@ -234,8 +243,10 @@ export function VendorEditDrawer({
           <Section id="additional" refs={refs} icon={<FileText className="h-6 w-6" aria-hidden="true" />} title="Additional info">
             <p className="mb-2 text-base font-semibold text-[var(--color-text-global)]">Sales tax</p>
             <div className="w-1/2">
-              <InputField label="Business ID No. / Social Security No." value={form.taxId} onChange={set("taxId")} />
+              <InputField label="Business ID No. / Social Security No." type={showTaxId ? "text" : "password"} autoComplete="off" value={form.taxId} onChange={set("taxId")} />
+              <button type="button" onClick={() => setShowTaxId((v) => !v)} className="mt-3 text-base text-[var(--color-link-action)] hover:underline">{showTaxId ? "Hide Business ID" : "View/Edit Business ID"}</button>
             </div>
+            <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Expense rates</p>
             <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Payments</p>
             <div className="grid grid-cols-2 gap-4">
               <Select label="Terms" value={form.terms} onChange={(value) => setForm((c) => ({ ...c, terms: value as VendorForm["terms"] }))} options={[{ value: "", label: "None" }, ...BILL_TERMS.map((t) => ({ value: t.value, label: t.label }))]} placeholder="" allowCustomValue={false} />
@@ -246,7 +257,7 @@ export function VendorEditDrawer({
             <div className="mt-4">
               <Checkbox label="Track payments for 1099" checked={form.is1099Contractor} onChange={(e) => setForm((c) => ({ ...c, is1099Contractor: e.target.checked }))} />
             </div>
-            <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Opening balance</p>
+            <p className="mb-2 mt-6 flex items-center gap-2 text-base font-semibold text-[var(--color-text-global)]">Opening balance <span title="The amount you owed this vendor when you started. It is posted to Accounts Payable against Opening Balance Equity." className="cursor-help text-[var(--color-icon-secondary)]"><Info className="h-4 w-4" aria-hidden="true" /></span></p>
             <div className="grid grid-cols-2 gap-4">
               <InputField label="Opening balance" type="number" min="0" step="0.01" value={form.openingBalance} onChange={set("openingBalance")} />
               <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} />
