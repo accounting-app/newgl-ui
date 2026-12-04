@@ -64,6 +64,11 @@ export type Customer = CustomerTextFields & {
   terms?: CustomerTerms;
   deliveryOption?: CustomerDelivery;
   status: "ACTIVE" | "ARCHIVED";
+  /** Opening balance (owed by the customer / to the vendor) and its "as of" date; posted to the ledger by the server. */
+  openingBalance?: number;
+  openingBalanceDate?: string;
+  /** Values of the company's custom fields, by field id. */
+  customValues?: Record<string, string>;
   createdAt: string;
 };
 
@@ -79,17 +84,29 @@ export type CreateCustomerInput = { name: string } & CustomerTextFields & {
   emailMarketingConsent?: boolean;
   terms?: CustomerTerms;
   deliveryOption?: CustomerDelivery;
+  openingBalance?: number;
+  openingBalanceDate?: string;
+  customValues?: Record<string, string>;
 };
 
 /** Sending null clears a field; leaving it out keeps it as it is. */
-export type UpdateCustomerInput = Nullable<Omit<CreateCustomerInput, "name" | "shippingSameAsBilling" | "isSubCustomer" | "billWithParent" | "emailMarketingConsent">> & {
+export type UpdateCustomerInput = Nullable<Omit<CreateCustomerInput, "name" | "shippingSameAsBilling" | "isSubCustomer" | "billWithParent" | "emailMarketingConsent" | "customValues">> & {
   name?: string;
   shippingSameAsBilling?: boolean;
   isSubCustomer?: boolean;
   billWithParent?: boolean;
   emailMarketingConsent?: boolean;
+  /** A value set to an empty string is removed. */
+  customValues?: Record<string, string>;
   status?: "ACTIVE" | "ARCHIVED";
 };
+
+export type MergeCustomersResult = { customer: Customer; moved: { transactions: number; invoices: number; estimates: number; receipts: number } };
+
+/** Moves every transaction, invoice, estimate, receipt, note and task of `customerId` to `intoCustomerId`, then deletes `customerId`. */
+export function mergeCustomers(customerId: string, intoCustomerId: string): Promise<MergeCustomersResult> {
+  return request<MergeCustomersResult>(BASE_API_URL, `/customers/${customerId}/merge`, { method: "POST", body: JSON.stringify({ intoCustomerId }) });
+}
 
 export function listCustomers(): Promise<Customer[]> {
   return request<Customer[]>(BASE_API_URL, "/customers");

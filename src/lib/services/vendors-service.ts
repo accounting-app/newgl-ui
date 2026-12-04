@@ -55,6 +55,11 @@ export type Vendor = VendorTextFields & {
   /** Whether this contractor's W-9 has actually been collected -- matches QBO's own "W-9 status" column on the 1099s screen. */
   w9Received: boolean;
   status: "ACTIVE" | "ARCHIVED";
+  /** Opening balance (owed by the customer / to the vendor) and its "as of" date; posted to the ledger by the server. */
+  openingBalance?: number;
+  openingBalanceDate?: string;
+  /** Values of the company's custom fields, by field id. */
+  customValues?: Record<string, string>;
   createdAt: string;
 };
 
@@ -67,12 +72,15 @@ export type CreateVendorInput = VendorTextFields & {
   achAccountNumber?: string;
   is1099Contractor?: boolean;
   w9Received?: boolean;
+  openingBalance?: number;
+  openingBalanceDate?: string;
+  customValues?: Record<string, string>;
 };
 
 /** A field set to null is cleared; a field left out is kept. */
 export type UpdateVendorInput = {
-  [K in keyof Omit<CreateVendorInput, "name">]?: CreateVendorInput[K] | null;
-} & { name?: string; status?: "ACTIVE" | "ARCHIVED" };
+  [K in keyof Omit<CreateVendorInput, "name" | "customValues">]?: CreateVendorInput[K] | null;
+} & { name?: string; customValues?: Record<string, string>; status?: "ACTIVE" | "ARCHIVED" };
 
 export function listVendors(): Promise<Vendor[]> {
   return request<Vendor[]>(BASE_API_URL, "/vendors");

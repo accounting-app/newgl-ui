@@ -1,14 +1,16 @@
 "use client";
 
-import { CONTACTS_CHANGED_EVENT } from "@/lib/hooks/contacts-changed";
+import { announceContactsChanged, CONTACTS_CHANGED_EVENT } from "@/lib/hooks/contacts-changed";
 import { useCallback, useEffect, useState } from "react";
 import {
   createCustomer,
   deleteCustomer,
   listCustomers,
+  mergeCustomers,
   updateCustomer,
   type CreateCustomerInput,
   type Customer,
+  type MergeCustomersResult,
   type UpdateCustomerInput
 } from "@/lib/services/customers-service";
 
@@ -50,12 +52,14 @@ export function useCustomers() {
   const add = useCallback(async (input: CreateCustomerInput): Promise<Customer> => {
     const created = await createCustomer(input);
     setItems((current) => [...current, created]);
+    if (input.openingBalance) announceContactsChanged();
     return created;
   }, []);
 
   const update = useCallback(async (id: string, patch: UpdateCustomerInput): Promise<Customer> => {
     const updated = await updateCustomer(id, patch);
     setItems((current) => current.map((c) => (c.id === id ? updated : c)));
+    if (patch.openingBalance !== undefined || patch.openingBalanceDate !== undefined) announceContactsChanged();
     return updated;
   }, []);
 
@@ -64,5 +68,13 @@ export function useCustomers() {
     setItems((current) => current.filter((c) => c.id !== id));
   }, []);
 
-  return { items, hydrated, error, add, update, remove, refresh };
+  /** Merge contacts: everything of `fromId` moves to `intoId`, and `fromId` is deleted. */
+  const merge = useCallback(async (fromId: string, intoId: string): Promise<MergeCustomersResult> => {
+    const result = await mergeCustomers(fromId, intoId);
+    setItems((current) => current.filter((c) => c.id !== fromId));
+    announceContactsChanged();
+    return result;
+  }, []);
+
+  return { items, hydrated, error, add, update, remove, merge, refresh };
 }

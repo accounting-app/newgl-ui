@@ -24,7 +24,8 @@ import { VendorEditDrawer, type VendorEditSection } from "@/components/accountin
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
-import { loadExtras, saveExtras, type ContactExtras, type ContactNote } from "@/lib/contacts/contact-extras";
+import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
+import { useContactNotes } from "@/lib/hooks/use-contact-records";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
@@ -115,6 +116,7 @@ export function VendorDetailPage() {
   const [status, setStatus] = useState("");
   const [dateRange, setDateRange] = useState("");
   const [extras, setExtras] = useState<ContactExtras>({});
+  const contactNotes = useContactNotes("vendors", nameId);
   const [editing, setEditing] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [editSection, setEditSection] = useState<VendorEditSection | undefined>(undefined);
@@ -253,12 +255,6 @@ export function VendorDetailPage() {
     } catch (err) {
       toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });
     }
-  }
-  function saveNotes(noteList: ContactNote[]) {
-    if (!vendor) return;
-    const next = { ...extras, noteList };
-    saveExtras(vendor.id, next);
-    setExtras(next);
   }
 
   if (!vendors.hydrated) return <p className="text-sm">Loading…</p>;
@@ -548,10 +544,10 @@ export function VendorDetailPage() {
                 </div>
               ) : (
                 <ContactNotes
-                  notes={extras.noteList ?? []}
+                  notes={contactNotes.notes}
                   author={noteAuthor}
-                  onChange={saveNotes}
-                  onReload={() => vendor && setExtras(loadExtras(vendor.id))}
+                  onChange={(list) => void contactNotes.save(list)}
+                  onReload={() => void contactNotes.reload()}
                 />
               )}
             </>

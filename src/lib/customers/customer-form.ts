@@ -1,3 +1,4 @@
+import { contactExtraFormFrom, contactExtraInput, contactExtraPatch, emptyContactExtraForm, type ContactExtraForm } from "@/lib/contacts/contact-extra-form";
 import { CUSTOMER_TEXT_KEYS, type CreateCustomerInput, type Customer, type CustomerDelivery, type CustomerTerms, type UpdateCustomerInput } from "@/lib/services/customers-service";
 
 // The Add / Edit customer panel's fields as the user sees them (all text), and how they map to
@@ -5,7 +6,7 @@ import { CUSTOMER_TEXT_KEYS, type CreateCustomerInput, type Customer, type Custo
 
 type TextForm = { [K in (typeof CUSTOMER_TEXT_KEYS)[number]]: string };
 
-export type CustomerForm = TextForm & {
+export type CustomerForm = TextForm & ContactExtraForm & {
   name: string;
   isSubCustomer: boolean;
   parentCustomerId: string;
@@ -19,7 +20,7 @@ export type CustomerForm = TextForm & {
 export function emptyCustomerForm(): CustomerForm {
   const text = Object.fromEntries(CUSTOMER_TEXT_KEYS.map((key) => [key, ""])) as TextForm;
   // QuickBooks starts invoices in English.
-  return { ...text, language: "English", name: "", isSubCustomer: false, parentCustomerId: "", billWithParent: false, emailMarketingConsent: false, shippingSameAsBilling: true, terms: "", deliveryOption: "" };
+  return { ...text, ...emptyContactExtraForm(), language: "English", name: "", isSubCustomer: false, parentCustomerId: "", billWithParent: false, emailMarketingConsent: false, shippingSameAsBilling: true, terms: "", deliveryOption: "" };
 }
 
 export function customerFormFromCustomer(customer: Customer): CustomerForm {
@@ -36,6 +37,7 @@ export function customerFormFromCustomer(customer: Customer): CustomerForm {
   form.shippingSameAsBilling = customer.shippingSameAsBilling;
   form.terms = customer.terms ?? "";
   form.deliveryOption = customer.deliveryOption ?? "";
+  Object.assign(form, contactExtraFormFrom(customer));
   return form;
 }
 
@@ -55,7 +57,7 @@ export function customerInputFromForm(form: CustomerForm): CreateCustomerInput {
   if (form.emailMarketingConsent) input.emailMarketingConsent = true;
   if (form.terms) input.terms = form.terms;
   if (form.deliveryOption) input.deliveryOption = form.deliveryOption;
-  return input;
+  return { ...input, ...contactExtraInput(form) };
 }
 
 /** The body for an edit: only what changed, with emptied fields as null. */
@@ -75,5 +77,5 @@ export function customerPatchFromForm(customer: Customer, form: CustomerForm): U
   if (form.emailMarketingConsent !== original.emailMarketingConsent) patch.emailMarketingConsent = form.emailMarketingConsent;
   if (form.terms !== original.terms) patch.terms = form.terms === "" ? null : form.terms;
   if (form.deliveryOption !== original.deliveryOption) patch.deliveryOption = form.deliveryOption === "" ? null : form.deliveryOption;
-  return patch;
+  return { ...patch, ...contactExtraPatch(original, form) };
 }

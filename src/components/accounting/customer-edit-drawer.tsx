@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Contact, CreditCard, FileText, MapPin, MessageSquareText, ShieldCheck, SquarePen, Wrench, X } from "lucide-react";
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
+import { CustomFieldsSection } from "@/components/accounting/custom-fields-section";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputField } from "@/components/ui/input-field";
@@ -12,7 +13,7 @@ import { BILL_TERMS } from "@/lib/accounting/bill-terms";
 import { composeAddress } from "@/lib/contacts/contact-extras";
 import { customerFormFromCustomer, customerInputFromForm, customerPatchFromForm, emptyCustomerForm, type CustomerForm } from "@/lib/customers/customer-form";
 import type { CreateCustomerInput, Customer, UpdateCustomerInput } from "@/lib/services/customers-service";
-import { formatUsDate, localTodayIso } from "@/shared/utils/date";
+import { localTodayIso } from "@/shared/utils/date";
 
 // QBO's "Customer" panel for both Add and Edit: one scrolling panel with seven sections and a
 // shortcut icon for each. Every field is saved on the customer (see newgl-api's customers route).
@@ -264,14 +265,15 @@ export function CustomerEditDrawer({
               <InputField label="Exemption details" value={form.taxExemptionDetails} onChange={set("taxExemptionDetails")} />
             </div>
             <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Opening balance</p>
-            <div className="grid grid-cols-2 gap-4" title="Opening balances aren't supported for customers yet">
-              <InputField label="Opening balance" disabled value="" onChange={() => undefined} />
-              <InputField label="As of" disabled value={formatUsDate(localTodayIso())} onChange={() => undefined} />
+            <div className="grid grid-cols-2 gap-4">
+              <InputField label="Opening balance" type="number" min="0" step="0.01" value={form.openingBalance} onChange={set("openingBalance")} />
+              <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} />
             </div>
+            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">What the customer already owed you when you started. It is posted to Accounts Receivable against Opening Balance Equity.</p>
           </Section>
 
           <Section id="custom" refs={refs} icon={<Wrench className="h-6 w-6" aria-hidden="true" />} title="Custom fields">
-            <p className="text-sm text-[var(--color-icon-secondary)]">Custom fields aren&apos;t available yet.</p>
+            <CustomFieldsSection kind="CUSTOMER" values={form.customValues} onChange={(customValues) => setForm((c) => ({ ...c, customValues }))} />
           </Section>
         </div>
 

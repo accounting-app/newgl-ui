@@ -1,9 +1,10 @@
+import { contactExtraFormFrom, contactExtraInput, contactExtraPatch, emptyContactExtraForm, type ContactExtraForm } from "@/lib/contacts/contact-extra-form";
 import { VENDOR_TEXT_KEYS, type CreateVendorInput, type UpdateVendorInput, type Vendor, type VendorTerms } from "@/lib/services/vendors-service";
 
 // The Add / Edit vendor panel's fields as the user sees them (all text), and how they map to
 // the API. Only the name is required; an emptied field is sent as null so the server clears it.
 
-export type VendorForm = {
+export type VendorForm = ContactExtraForm & {
   name: string;
   companyName: string;
   email: string;
@@ -39,6 +40,7 @@ export type VendorForm = {
 
 export function emptyVendorForm(): VendorForm {
   return {
+    ...emptyContactExtraForm(),
     name: "", companyName: "", email: "", phone: "", taxId: "", defaultExpenseAccountId: "", title: "", firstName: "", middleName: "", lastName: "", suffix: "",
     cc: "", bcc: "", mobile: "", fax: "", other: "", website: "", printName: "", street1: "", street2: "", city: "", state: "", zip: "", country: "",
     notes: "", accountNo: "", terms: "", achRouting: "", achAccountNumber: "", is1099Contractor: false
@@ -54,6 +56,7 @@ export function vendorFormFromVendor(vendor: Vendor): VendorForm {
   form.terms = vendor.terms ?? "";
   form.achRouting = vendor.achRouting ?? "";
   form.is1099Contractor = vendor.is1099Contractor;
+  Object.assign(form, contactExtraFormFrom(vendor));
   return form;
 }
 
@@ -66,7 +69,7 @@ export function vendorInputFromForm(form: VendorForm): CreateVendorInput {
   if (form.terms) input.terms = form.terms;
   if (clean(form.achRouting) !== "") input.achRouting = clean(form.achRouting);
   if (clean(form.achAccountNumber) !== "") input.achAccountNumber = clean(form.achAccountNumber).replace(/\s|-/g, "");
-  return input;
+  return { ...input, ...contactExtraInput(form) };
 }
 
 /** The body for an edit: only what changed, with emptied fields as null. */
@@ -81,5 +84,5 @@ export function vendorPatchFromForm(vendor: Vendor, form: VendorForm): UpdateVen
   if (clean(form.achRouting) !== clean(original.achRouting)) patch.achRouting = clean(form.achRouting) === "" ? null : clean(form.achRouting);
   if (clean(form.achAccountNumber) !== "") patch.achAccountNumber = clean(form.achAccountNumber).replace(/\s|-/g, "");
   if (form.is1099Contractor !== original.is1099Contractor) patch.is1099Contractor = form.is1099Contractor;
-  return patch;
+  return { ...patch, ...contactExtraPatch(original, form) };
 }

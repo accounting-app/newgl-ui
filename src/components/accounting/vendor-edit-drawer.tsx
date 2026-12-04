@@ -13,7 +13,7 @@ import { accountNumberError, maskedAccount, routingNumberError } from "@/lib/con
 import { composeAddress } from "@/lib/contacts/contact-extras";
 import type { CreateVendorInput, UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
 import { emptyVendorForm, vendorFormFromVendor, vendorInputFromForm, vendorPatchFromForm, type VendorForm } from "@/lib/vendors/vendor-form";
-import { formatUsDate, localTodayIso } from "@/shared/utils/date";
+import { localTodayIso } from "@/shared/utils/date";
 
 // QBO's "Vendor" panel for both Add and Edit: one scrolling panel with five sections and a
 // shortcut icon for each. Every field is saved on the vendor (see newgl-api's vendors route).
@@ -246,10 +246,11 @@ export function VendorEditDrawer({
               <Checkbox label="Track payments for 1099" checked={form.is1099Contractor} onChange={(e) => setForm((c) => ({ ...c, is1099Contractor: e.target.checked }))} />
             </div>
             <p className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Opening balance</p>
-            <div className="grid grid-cols-2 gap-4" title="Opening balances aren't supported for vendors yet">
-              <InputField label="Opening balance" disabled value="" onChange={() => undefined} />
-              <InputField label="As of" disabled value={formatUsDate(localTodayIso())} onChange={() => undefined} />
+            <div className="grid grid-cols-2 gap-4">
+              <InputField label="Opening balance" type="number" min="0" step="0.01" value={form.openingBalance} onChange={set("openingBalance")} />
+              <InputField label="As of" type="date" value={form.openingBalanceDate || localTodayIso()} onChange={set("openingBalanceDate")} />
             </div>
+            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">What you already owed the vendor when you started. It is posted to Accounts Payable against Opening Balance Equity.</p>
           </Section>
         </div>
 

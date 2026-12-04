@@ -59,12 +59,14 @@ export function useVendors() {
   const add = useCallback(async (input: CreateVendorInput): Promise<Vendor> => {
     const created = await createVendor(input);
     setItems((current) => [...current, created]);
+    if (input.openingBalance) announceContactsChanged();
     return created;
   }, []);
 
   const update = useCallback(async (id: string, patch: UpdateVendorInput): Promise<Vendor> => {
     const updated = await updateVendor(id, patch);
     setItems((current) => current.map((v) => (v.id === id ? updated : v)));
+    if (patch.openingBalance !== undefined || patch.openingBalanceDate !== undefined) announceContactsChanged();
     return updated;
   }, []);
 

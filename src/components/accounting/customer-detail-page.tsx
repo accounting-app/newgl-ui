@@ -7,6 +7,7 @@ import { Check, ChevronDown, ChevronLeft, ClipboardList, FilePlus2, Filter, Mess
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/ui/input-field";
+import { MergeVendorsModal } from "@/components/accounting/merge-vendors-modal";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
@@ -14,7 +15,7 @@ import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { QBO_OUTLINE_BUTTON, QBO_OUTLINE_SPLIT_MAIN_BUTTON, QBO_OUTLINE_SPLIT_TOGGLE_BUTTON } from "@/components/ui/qbo-button-styles";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { copiedContactFrom, stashCopiedContact } from "@/lib/contacts/copy-contact";
-import { CustomerEditDrawer } from "@/components/accounting/customer-edit-drawer";
+import { CustomerEditDrawer, type CustomerEditSection } from "@/components/accounting/customer-edit-drawer";
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import type { UpdateCustomerInput } from "@/lib/services/customers-service";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
@@ -26,7 +27,8 @@ import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
-import { loadExtras, saveExtras, type ContactExtras, type ContactNote, type ContactTask } from "@/lib/contacts/contact-extras";
+import { loadExtras, saveExtras, type ContactExtras, type ContactTask } from "@/lib/contacts/contact-extras";
+import { useContactNotes, useContactTasks, useCustomFields } from "@/lib/hooks/use-contact-records";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useInvoices } from "@/lib/hooks/use-invoices";
@@ -110,8 +112,14 @@ export function CustomerDetailPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const [extras, setExtras] = useState<ContactExtras>({});
+  const contactNotes = useContactNotes("customers", nameId);
+  const contactTasks = useContactTasks("customers", nameId);
+  const tasks = contactTasks.tasks;
   const [noteAuthor, setNoteAuthor] = useState("You");
   const [editing, setEditing] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [editSection, setEditSection] = useState<CustomerEditSection | undefined>(undefined);
+  const customFields = useCustomFields("CUSTOMER");
   const [taskOpen, setTaskOpen] = useState(false);
   // Recently viewed customers, newest first, kept in this browser.
   const [recentIds, setRecentIds] = useState<string[]>([]);
@@ -252,14 +260,6 @@ export function CustomerDetailPage() {
       toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });
     }
   }
-  function saveExtra(patch: Partial<ContactExtras>) {
-    if (!customer) return;
-    const next = { ...extras, ...patch };
-    saveExtras(customer.id, next);
-    setExtras(next);
-  }
-  const saveNotes = (noteList: ContactNote[]) => saveExtra({ noteList });
-  const tasks = extras.taskList ?? [];
 
   if (!customers.hydrated) return <p className="text-sm">Loading…</p>;
   const parentName = customers.items.find((c) => c.id === customer?.parentCustomerId)?.name;
@@ -267,7 +267,7 @@ export function CustomerDetailPage() {
   const addLink = (label: string, onClick: () => void) => (
     <button type="button" onClick={onClick} className={`text-base ${LINK} hover:underline`}>{label}</button>
   );
-  const openEdit = () => setEditing(true);
+  const openEdit = () => { setEditSection(undefined); setEditing(true); };
 
   return (
     <div className="text-[var(--color-text-primary)]">
@@ -312,7 +312,7 @@ export function CustomerDetailPage() {
               )}
               items={[
                 { label: "Make inactive", onSelect: () => void makeInactive() },
-                { label: "Merge contacts", disabled: true, onSelect: () => undefined }
+                { label: "Merge contacts", onSelect: () => setMergeOpen(true) }
               ]}
             />
           </div>
@@ -427,7 +427,13 @@ export function CustomerDetailPage() {
                       <div><dt>Billing address</dt><dd className="text-base text-[var(--color-text-global)]">{customer.address ?? addLink("Add billing address", openEdit)}</dd></div>
                       <div><dt>Shipping address</dt><dd className="text-base text-[var(--color-text-global)]">{customer.shippingAddress ?? addLink("Add shipping address", openEdit)}</dd></div>
                       <div><dt>Notes</dt><dd className="text-base text-[var(--color-text-global)]">{customer.notes ?? addLink("Add notes", openEdit)}</dd></div>
-                      <div><dt>Custom Fields</dt><dd><button type="button" disabled title={SOON} className="cursor-not-allowed opacity-50" aria-label="Edit custom fields">✎</button></dd></div>
+                      <div>
+                        <dt>Custom Fields</dt>
+                        <dd className="text-base text-[var(--color-text-global)]">
+                          {customFields.fields.map((field) => <p key={field.id} className="text-sm">{field.name}: {customer.customValues?.[field.id] || "-"}</p>)}
+                          <button type="button" onClick={() => { setEditSection("custom"); setEditing(true); }} className={LINK} aria-label="Edit custom fields">✎</button>
+                        </dd>
+                      </div>
                     </dl>
                   </div>
                 </section>
@@ -606,7 +612,7 @@ export function CustomerDetailPage() {
               ) : tab === "Late Fees" ? (
                 <p className="mt-4 text-base">To apply late fees, you&apos;ll first need to turn them on at a company level under <strong className="text-[var(--color-text-global)]">Account and Settings</strong></p>
               ) : tab === "Notes" ? (
-                <ContactNotes notes={extras.noteList ?? []} author={noteAuthor} onChange={saveNotes} onReload={() => setExtras(loadExtras(customer.id))} />
+                <ContactNotes notes={contactNotes.notes} author={noteAuthor} onChange={(list) => void contactNotes.save(list)} onReload={() => void contactNotes.reload()} />
               ) : (
                 <div className="mt-4">
                   <div className="mb-2 flex items-center justify-end gap-3">
@@ -622,7 +628,7 @@ export function CustomerDetailPage() {
                           <td className="px-3 py-3">{task.priority}</td>
                           <td className="px-3 py-3">{task.assignedTo}</td>
                           <td className="px-3 py-3">{task.dueDate ? formatUsDate(task.dueDate) : "-"}</td>
-                          <td className="px-3 py-3"><button type="button" onClick={() => saveExtra({ taskList: tasks.filter((x) => x.id !== task.id) })} className={`${LINK} hover:underline`}>Mark done</button></td>
+                          <td className="px-3 py-3"><button type="button" onClick={() => void contactTasks.complete(task.id)} className={`${LINK} hover:underline`}>Mark done</button></td>
                         </tr>
                       ))}
                     </tbody>
@@ -634,7 +640,6 @@ export function CustomerDetailPage() {
                       <p className="text-base">You don&apos;t have any tasks to do. Check back soon to stay on top of things.</p>
                     </div>
                   ) : null}
-                  <p className="mt-2 text-xs">Tasks are saved in this browser only.</p>
                 </div>
               )}
             </>
@@ -645,13 +650,37 @@ export function CustomerDetailPage() {
       {editing && customer ? (
         <CustomerEditDrawer
           customer={customer}
+          initialSection={editSection}
           customers={customers.items}
           onSave={async (body) => {
             if (Object.keys(body).length > 0) await customers.update(customer.id, body as UpdateCustomerInput);
             setEditing(false);
+            void customFields.reload();
             toast({ variant: "success", title: "Customer updated" });
           }}
-          onClose={() => setEditing(false)}
+          onClose={() => { setEditing(false); void customFields.reload(); }}
+        />
+      ) : null}
+      {mergeOpen && customer ? (
+        <MergeVendorsModal
+          noun="customer"
+          vendors={customers.items}
+          fromVendorId={customer.id}
+          onClose={() => setMergeOpen(false)}
+          onMerge={async (fromId, intoId) => {
+            const result = await customers.merge(fromId, intoId);
+            const into = customers.items.find((c) => c.id === intoId);
+            const { transactions, invoices, estimates, receipts } = result.moved;
+            const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+            toast({
+              variant: "success",
+              title: "Contacts merged",
+              description: `Moved ${count(transactions, "transaction", "transactions")}, ${count(invoices, "invoice", "invoices")}, ${count(estimates, "estimate", "estimates")} and ${count(receipts, "receipt", "receipts")} to ${into?.name ?? "the other customer"}.`
+            });
+            setMergeOpen(false);
+            router.push(`/customerdetail?nameId=${encodeURIComponent(intoId)}`);
+            return result;
+          }}
         />
       ) : null}
       {taskOpen ? (
@@ -659,7 +688,7 @@ export function CustomerDetailPage() {
           assignedTo={noteAuthor}
           onClose={() => setTaskOpen(false)}
           onSave={(task) => {
-            saveExtra({ taskList: [...tasks, task] });
+            void contactTasks.add(task);
             setTaskOpen(false);
           }}
         />
