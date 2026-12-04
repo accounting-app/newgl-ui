@@ -26,7 +26,7 @@ import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-exp
 import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
-import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
+import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
 import { loadExtras, saveExtras, type ContactExtras, type ContactTask } from "@/lib/contacts/contact-extras";
 import { useContactNotes, useContactTasks, useCustomFields } from "@/lib/hooks/use-contact-records";
@@ -530,7 +530,7 @@ export function CustomerDetailPage() {
                                 trigger={(props) => (<button type="button" {...props} aria-label="More actions" className={LINK}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>)}
                                 items={[
                                   ...(FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : []),
-                                  { label: "Duplicate", onSelect: soonItem("Duplicate") },
+                                  { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } },
                                   { label: "Send", onSelect: soonItem("Send") },
                                   { label: "Print packing slip", onSelect: soonItem("Print packing slip") },
                                   { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") },

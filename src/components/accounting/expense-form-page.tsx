@@ -252,10 +252,13 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const printSaved = useTransactionPrint();
 
   useEffect(() => {
-    if (!txnId) return;
+    // ?copyFrom=<id> fills the form from a saved one but leaves it a new transaction (dated today, no number).
+    const copyFrom = params.get("copyFrom");
+    const sourceId = txnId ?? copyFrom;
+    if (!sourceId) return;
     let cancelled = false;
     services.transactionService
-      .getTransactionById(txnId)
+      .getTransactionById(sourceId)
       .then((txn) => {
         if (cancelled) return;
         if (txn.type !== (isCheck ? "CHECK" : "EXPENSE")) return setLoadError(`This transaction isn't ${isCheck ? "a check" : "an expense"}.`);
@@ -265,14 +268,18 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
         if (!sourceId || categoryLines.length !== txn.postings.length - 1 || categoryLines.some((p) => p.type !== "DEBIT")) {
           return setLoadError("This transaction has lines this form can't show. Edit it from the register or as a journal entry.");
         }
-        setLoaded({ ...txn, sourceAccountId: sourceId });
-        void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
+        if (txnId) {
+          setLoaded({ ...txn, sourceAccountId: sourceId });
+          void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
+        }
         setPaymentAccountId(sourceId);
         setPayee(txn.payee ?? "");
-        setDate(txn.transactionDate);
+        if (txnId) setDate(txn.transactionDate);
         setMethod(txn.paymentMethod ?? "");
-        if (isCheck) setCheckNo(txn.referenceNumber ?? "");
-        else setRefNo(txn.referenceNumber ?? "");
+        if (txnId) {
+          if (isCheck) setCheckNo(txn.referenceNumber ?? "");
+          else setRefNo(txn.referenceNumber ?? "");
+        }
         setMemo(txn.memo ?? "");
         setMailing(txn.details?.mailing ?? "");
         setPrintLater(txn.details?.printLater === "1");
