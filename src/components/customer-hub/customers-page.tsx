@@ -51,6 +51,8 @@ type SortKey = "name" | "companyName" | "openBalance";
 // local-only, their own steps later). "Check out the new view with
 // filters" and per-invoice/credit balance detail beyond a plain sum are
 // honestly disabled -- see each control's title.
+const LAST_CLICK_KEY = "newgl:customers:last-click";
+
 export function CustomersPage() {
   const router = useRouter();
   const { activeCompany } = useCompany();
@@ -58,6 +60,10 @@ export function CustomersPage() {
   const { customers, invoices, productsServices, estimates, addCustomerRecord, updateCustomer, addInvoice, addCustomer } = useSalesData();
 
   const [summaryOpen, setSummaryOpen] = useState(true);
+  // "Jump to Last Click": the customer you last opened (kept for the browser tab), so you can find your place again.
+  const [lastClickId, setLastClickId] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  useEffect(() => { setLastClickId(window.sessionStorage.getItem(LAST_CLICK_KEY)); }, []);
   const [search, setSearch] = useState("");
   // The Add / Edit customer panel: a customer to edit, "new" to add one, or null when closed.
   const [panel, setPanel] = useState<Customer | "new" | null>(null);
@@ -153,6 +159,15 @@ export function CustomersPage() {
   const pageStart = visibleCustomers.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const pageEnd = Math.min(currentPage * PAGE_SIZE, visibleCustomers.length);
   const pageRows = visibleCustomers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  function jumpToLastClick() {
+    const index = visibleCustomers.findIndex((c) => c.id === lastClickId);
+    if (index < 0 || lastClickId === null) return;
+    setPage(Math.floor(index / PAGE_SIZE) + 1);
+    setFlashId(lastClickId);
+    window.setTimeout(() => document.getElementById(`customer-row-${lastClickId}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+    window.setTimeout(() => setFlashId(null), 2000);
+  }
 
   // -- Row selection, Print, Export and batch actions --
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -331,6 +346,9 @@ export function CustomersPage() {
           <InputField placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
         <div className="flex items-center gap-1">
+          <Button size="sm" variant="secondary" disabled={lastClickId === null || !visibleCustomers.some((c) => c.id === lastClickId)} title={lastClickId === null ? "Open a customer first" : undefined} onClick={jumpToLastClick}>
+            Jump to Last Click
+          </Button>
           <IconButton icon={Printer} label="Print" size="sm" disabled={visibleCustomers.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
           <IconButton icon={Share} label="Export" size="sm" disabled={visibleCustomers.length === 0} onClick={() => downloadCsv(listData(), "customers")} />
           <div className="relative" ref={settingsRef}>
@@ -421,12 +439,14 @@ export function CustomersPage() {
               pageRows.map((customer) => (
                 <tr
                   key={customer.id}
+                  id={`customer-row-${customer.id}`}
+                  onClickCapture={() => { window.sessionStorage.setItem(LAST_CLICK_KEY, customer.id); setLastClickId(customer.id); }}
                   onClick={(event) => {
                     // Anywhere on the row opens the customer, except the checkbox, links, buttons and menus in it.
                     if ((event.target as HTMLElement).closest("a, button, input, label, select, textarea, [role='menu'], [role='menuitem']")) return;
                     router.push(`/customerdetail?nameId=${encodeURIComponent(customer.id)}`);
                   }}
-                  className="h-[57px] cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
+                  className={`h-[57px] cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${flashId === customer.id ? "bg-[var(--color-container-background-accent)]" : ""}`}
                 >
                   <td className="p-2 align-top">
                     <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${customer.name}`} checked={selected.has(customer.id)} onChange={() => toggleRow(customer.id)} />
