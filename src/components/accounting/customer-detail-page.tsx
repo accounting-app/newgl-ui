@@ -24,7 +24,7 @@ import { useCompany } from "@/lib/company/company-provider";
 import { createClient } from "@/lib/supabase/client";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
-import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
+import { packingSlipHtml, printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
@@ -232,6 +232,14 @@ export function CustomerDetailPage() {
     try {
       const [saved, accounts] = await Promise.all([services.transactionService.getTransactionById(t.id), services.accountService.listAccounts()]);
       printHtml(transactionPrintHtml(saved, accounts, activeCompany?.label || activeCompany?.name || "", "document", new Map(products.map((p) => [p.id, p.name]))));
+    } catch (err) {
+      toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  async function printPackingSlip(t: Transaction) {
+    try {
+      const [saved, accounts] = await Promise.all([services.transactionService.getTransactionById(t.id), services.accountService.listAccounts()]);
+      printHtml(packingSlipHtml(saved, accounts, activeCompany?.label || activeCompany?.name || "", new Map(products.map((p) => [p.id, p.name]))));
     } catch (err) {
       toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
     }
@@ -532,10 +540,10 @@ export function CustomerDetailPage() {
                                   ...(FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : []),
                                   { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } },
                                   { label: "Send", onSelect: soonItem("Send") },
-                                  { label: "Print packing slip", onSelect: soonItem("Print packing slip") },
+                                  { label: "Print packing slip", disabled: t.type !== "SALES_RECEIPT" && t.type !== "JOURNAL_ENTRY", onSelect: () => void printPackingSlip(t) },
                                   { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") },
                                   { label: "Delete", onSelect: () => void removeTransaction(t, "delete") },
-                                  { label: "View activity", onSelect: soonItem("View activity") }
+                                  { label: "View activity", onSelect: () => setTab("Activity Feed") }
                                 ]}
                               />
                             </span>
