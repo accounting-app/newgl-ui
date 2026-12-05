@@ -245,6 +245,20 @@ export function CustomerDetailPage() {
     }
   }
   const soonItem = (what: string) => () => toast({ variant: "info", title: `${what} isn't available yet` });
+  // QuickBooks shows a different menu for each kind of row: a payment can only be printed, voided or deleted;
+  // a sales receipt or invoice can also print a packing slip; everything else gets the general menu.
+  const rowMenuItems = (t: Transaction) => {
+    const viewEdit = FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : [];
+    const duplicate = { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } };
+    const send = { label: "Send", onSelect: soonItem("Send") };
+    const packingSlip = { label: "Print packing slip", onSelect: () => void printPackingSlip(t) };
+    const voidItem = { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") };
+    const deleteItem = { label: "Delete", onSelect: () => void removeTransaction(t, "delete") };
+    const activity = { label: "View activity", onSelect: () => setTab("Activity Feed") };
+    if (t.type === "RECEIVE_PAYMENT") return [{ label: "Print", onSelect: () => void printTransaction(t) }, voidItem, deleteItem, activity];
+    const sells = t.type === "SALES_RECEIPT" || (t.type === "JOURNAL_ENTRY" && Boolean(t.referenceNumber));
+    return [...viewEdit, duplicate, send, ...(sells ? [packingSlip] : []), voidItem, deleteItem, activity];
+  };
 
   function listData(): ListData {
     return {
@@ -536,15 +550,7 @@ export function CustomerDetailPage() {
                               {statusOf(t)?.paid ? <button type="button" onClick={() => void printTransaction(t)} className={`border-l border-[var(--color-divider-tertiary)] pl-2 font-medium ${LINK} hover:underline`}>Print</button> : null}
                               <DropdownMenu
                                 trigger={(props) => (<button type="button" {...props} aria-label="More actions" className={LINK}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>)}
-                                items={[
-                                  ...(FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : []),
-                                  { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } },
-                                  { label: "Send", onSelect: soonItem("Send") },
-                                  { label: "Print packing slip", disabled: t.type !== "SALES_RECEIPT" && t.type !== "JOURNAL_ENTRY", onSelect: () => void printPackingSlip(t) },
-                                  { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") },
-                                  { label: "Delete", onSelect: () => void removeTransaction(t, "delete") },
-                                  { label: "View activity", onSelect: () => setTab("Activity Feed") }
-                                ]}
+                                items={rowMenuItems(t)}
                               />
                             </span>
                           </td>
