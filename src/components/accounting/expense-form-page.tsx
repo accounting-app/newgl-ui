@@ -422,10 +422,10 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
       // not persisted
     }
   }
-  // Only Expense exists in NewGL so far: it opens a new form pre-filled with this one.
+  // Expense and Check share this form: copying to either opens a new one pre-filled with this one.
   function copyTo() {
     if (!copyTarget) return;
-    if (copyTarget !== "Expense") {
+    if (copyTarget !== "Expense" && copyTarget !== "Check") {
       toast({ variant: "info", title: `Copying to ${copyTarget} isn't available yet` });
       return;
     }
@@ -435,7 +435,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
       toast({ variant: "error", title: "Could not copy this expense" });
       return;
     }
-    window.open(`/expense?rtAccountId=${encodeURIComponent(paymentAccountId)}&rt=close&copy=1`, "_blank");
+    window.open(`/${copyTarget === "Check" ? "check" : "expense"}?rtAccountId=${encodeURIComponent(paymentAccountId)}&rt=close&copy=1`, "_blank");
     setPanel(null);
     setCopyTarget("");
   }
