@@ -15,8 +15,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ChartCleanupHistory } from "@/components/settings/chart-cleanup-history";
 import { ChartCleanupIntroModal, CLEANUP_INTRO_HIDDEN_KEY } from "@/components/settings/chart-cleanup-intro-modal";
-import { ChartEditMode } from "@/components/settings/chart-edit-mode";
-import { useCleanupLog, type CleanupJob } from "@/lib/accounting/chart-cleanup-log";
+import { ChartEditMode, ChartEditSettingsPanel, type EditColumn } from "@/components/settings/chart-edit-mode";
+import { addCleanupEntry, type CleanupJob } from "@/lib/services/chart-cleanup-service";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -155,8 +155,10 @@ function ChartOfAccountsMain() {
   // Clean up: "Start cleanup session" asks first, then opens the review; "Open chart of accounts in edit mode" opens it directly.
   const [editMode, setEditMode] = useState<CleanupJob | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
-  const cleanupLog = useCleanupLog(activeCompany?.name ?? "");
-  const [lockedIds, setLockedIds] = usePersistedJSON<string[]>(companyScopedKey(activeCompany?.name ?? "", "chart-locked-accounts"), []);
+  const [editSettingsOpen, setEditSettingsOpen] = useState(false);
+  const [editColumns, setEditColumns] = usePersistedJSON<EditColumn[]>(companyScopedKey(activeCompany?.name ?? "", "chart-edit-columns"), []);
+  // The cleanup history is saved on the server; a failure to save an entry must never block the change itself.
+  const recordCleanup = (job: CleanupJob, description: string) => void addCleanupEntry(job, description).catch(() => toast({ variant: "error", title: "Could not save this to the cleanup history" }));
   const [defaultFilter, setDefaultFilterState] = useState("default");
   useEffect(() => {
     try {
@@ -399,7 +401,7 @@ function ChartOfAccountsMain() {
       openingBalance: input.openingBalance
     });
     toast({ variant: "success", title: "Account created", description: `"${input.name}" was added to the chart of accounts.` });
-    if (editMode) cleanupLog.record(editMode, `Added the account "${input.name}"`);
+    if (editMode) recordCleanup(editMode, `Added the account "${input.name}"`);
     await loadAccounts();
     return created;
   }
@@ -547,9 +549,15 @@ function ChartOfAccountsMain() {
               Reconcile Dashboard
             </button>
             {editMode ? (
-              <button type="button" onClick={() => setEditMode(null)} className={QBO_SPLIT_MAIN_BUTTON}>
-                Done
-              </button>
+              <>
+                <button type="button" onClick={() => setEditSettingsOpen(true)} className={`${OUTLINE_BUTTON} gap-2`}>
+                  <Settings className="h-4 w-4" aria-hidden="true" />
+                  Settings
+                </button>
+                <button type="button" onClick={() => setEditMode(null)} className={QBO_SPLIT_MAIN_BUTTON}>
+                  Done
+                </button>
+              </>
             ) : (
               <>
                 <DropdownMenu
@@ -604,6 +612,8 @@ function ChartOfAccountsMain() {
         }
       />
 
+      <ChartEditSettingsPanel open={editSettingsOpen && editMode !== null} columns={editColumns} onChange={setEditColumns} onClose={() => setEditSettingsOpen(false)} />
+
       <ChartCleanupIntroModal open={introOpen} onCancel={() => setIntroOpen(false)} onContinue={continueCleanup} />
 
       <ReconciliationDashboardPanel open={dashboardOpen} onClose={() => setDashboardOpen(false)} />
@@ -653,12 +663,11 @@ function ChartOfAccountsMain() {
         <ChartEditMode
           accounts={accounts}
           accountService={services.accountService}
-          lockedIds={lockedIds}
-          onLockedChange={setLockedIds}
+          columns={editColumns}
           onReload={loadAccounts}
           onAdd={startAdd}
           onAddSubaccount={startSubaccount}
-          onLog={(description) => cleanupLog.record(editMode, description)}
+          onLog={(description) => recordCleanup(editMode, description)}
         />
       ) : (
         <>

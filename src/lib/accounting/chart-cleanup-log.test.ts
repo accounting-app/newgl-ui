@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { filterCleanupEntries, type CleanupEntry } from "./chart-cleanup-log";
+import type { CleanupEntry } from "@/lib/services/chart-cleanup-service";
+import { filterCleanupEntries } from "./chart-cleanup-log";
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-12-05T12:00:00Z");

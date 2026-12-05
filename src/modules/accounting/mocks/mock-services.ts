@@ -16,6 +16,7 @@ import type {
   UpdateAccountInput
 } from "@/modules/accounting/domain/models";
 import type {
+  AccountMove,
   AccountService,
   BatchRegisterEntryUpdate,
   LedgerService,
@@ -530,6 +531,15 @@ export class MockAccountService implements AccountService {
     const account = requireAccount(this.store, id);
     Object.assign(account, input, { updatedAt: nowIso() });
     return account;
+  }
+
+  async reorderAccounts(moves: AccountMove[]): Promise<Account[]> {
+    return moves.map((move) => {
+      const account = requireAccount(this.store, move.id);
+      if (move.name !== undefined) account.name = move.name;
+      account.sortOrder = move.sortOrder;
+      return account;
+    });
   }
 
   async closeAccount(id: string): Promise<void> {

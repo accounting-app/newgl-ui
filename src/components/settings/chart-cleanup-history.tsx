@@ -1,18 +1,25 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Select } from "@/components/ui/select";
-import { useCompany } from "@/lib/company/company-provider";
-import { CLEANUP_DATE_RANGES, CLEANUP_JOBS, filterCleanupEntries, useCleanupLog } from "@/lib/accounting/chart-cleanup-log";
+import { CLEANUP_DATE_RANGES, filterCleanupEntries } from "@/lib/accounting/chart-cleanup-log";
+import { CLEANUP_JOBS, listCleanupEntries, type CleanupEntry } from "@/lib/services/chart-cleanup-service";
 
 const usDateTime = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" });
 
 // QBO's Chart of accounts / Cleanup history: filters (date, job, approved by) over a table of what was changed.
 export function ChartCleanupHistory() {
-  const { activeCompany } = useCompany();
-  const { entries } = useCleanupLog(activeCompany?.name ?? "");
+  const [entries, setEntries] = useState<CleanupEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    listCleanupEntries()
+      .then(setEntries)
+      .catch((err: unknown) => setLoadError(err instanceof Error ? err.message : "Could not load the cleanup history"))
+      .finally(() => setLoading(false));
+  }, []);
   const [range, setRange] = useState("90");
   const [job, setJob] = useState("all");
   const [approvedBy, setApprovedBy] = useState("anyone");
@@ -63,8 +70,8 @@ export function ChartCleanupHistory() {
           ))}
           {shown.length === 0 ? (
             <tr>
-              <td colSpan={5} className="py-12 text-center text-2xl text-[var(--color-text-global)]">
-                No cleanups in this date range.
+              <td colSpan={5} className={`py-12 text-center text-2xl ${loadError ? "text-[var(--color-negative)]" : "text-[var(--color-text-global)]"}`}>
+                {loading ? "Loading…" : (loadError ?? "No cleanups in this date range.")}
               </td>
             </tr>
           ) : null}

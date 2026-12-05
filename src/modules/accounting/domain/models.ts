@@ -28,6 +28,10 @@ export const accountSchema = z.object({
   openingBalance: z.number().min(0).optional(),
   currentBalance: z.number().default(0),
   allowManualEntries: z.boolean().default(true),
+  // Chart of accounts edit mode: locked accounts keep their name and detail type; sortOrder is the position among siblings.
+  locked: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+  description: z.string().optional(),
   status: accountStatusSchema,
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime().optional(),
@@ -214,7 +218,7 @@ export type CreateAccountInput = Pick<
 > & { subtype?: string };
 
 export type UpdateAccountInput = Partial<
-  Pick<Account, "name" | "status" | "subtype" | "allowManualEntries">
+  Pick<Account, "name" | "status" | "subtype" | "allowManualEntries" | "locked" | "sortOrder" | "description">
 >;
 
 export type CreateTransactionInput = Pick<
