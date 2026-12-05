@@ -461,7 +461,7 @@ export function CustomerDetailPage() {
 
               <nav className="mt-6 flex flex-wrap gap-x-8 border-b border-[var(--color-divider-tertiary)]" aria-label="Customer sections">
                 {TABS.map((t) => (
-                  <button key={t} type="button" onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
+                  <button key={t} type="button" disabled={t === "Statements"} title={t === "Statements" ? SOON : undefined} onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${t === "Statements" ? "cursor-not-allowed border-transparent text-[var(--color-text-disabled)]" : tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
                     {t}
                     {t === "Tasks" ? <span className="rounded bg-pink-600 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-white">New</span> : null}
                   </button>
