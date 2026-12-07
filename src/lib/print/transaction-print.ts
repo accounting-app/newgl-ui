@@ -112,6 +112,35 @@ ${field("Memo", txn.memo)}
 </body></html>`;
 }
 
+/** A packing slip: who it ships to, the number and date, and what is in the box. No prices. */
+export function packingSlipHtml(txn: Transaction, accounts: Account[], companyName: string, productNames: ReadonlyMap<string, string> = new Map()): string {
+  const source = txn.postings.find((p) => p.accountId === txn.sourceAccountId);
+  const lines = txn.type === "SALES_RECEIPT" ? txn.postings.filter((p) => p !== source && p.type !== source?.type) : txn.postings.filter((p) => p.type === "CREDIT");
+  const number = txn.details?.number ?? txn.referenceNumber ?? "";
+  const shipTo = [txn.payee ?? "", txn.details?.shipping ?? txn.details?.billing ?? ""].filter(Boolean).join("\n");
+  const rows = lines
+    .map((p) => {
+      const item = (p.details?.productId && productNames.get(p.details.productId)) || accounts.find((a) => a.id === p.accountId)?.name || "";
+      return `<tr><td>${escape(item)}</td><td>${escape(p.description ?? "")}</td><td class="n">${escape(p.details?.qty ?? "")}</td></tr>`;
+    })
+    .join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Packing slip${number ? ` ${escape(number)}` : ""}</title>
+<style>
+body{font:12px/1.5 Arial,Helvetica,sans-serif;color:#111;margin:40px 48px}
+.co{font-weight:bold;font-size:15px;margin:0 0 32px}h1{font-size:20px;font-weight:normal;margin:0 0 12px}
+.meta{display:flex;justify-content:space-between;margin-bottom:24px}.lbl{color:#777;font-size:11px;text-transform:uppercase}
+.kv{display:grid;grid-template-columns:auto auto;column-gap:48px}
+table{width:100%;border-collapse:collapse}th{background:#eee;font-weight:normal;font-size:11px;text-transform:uppercase;text-align:left;padding:8px 6px}
+td{padding:12px 6px;border-bottom:1px dashed #aaa}.n{text-align:right}th.n{text-align:right}
+</style></head><body>
+<p class="co">${escape(companyName)}</p>
+<h1>PACKING SLIP</h1>
+<div class="meta"><div><div class="lbl">Ship to</div>${multiline(shipTo)}</div>
+<div class="kv"><span class="lbl">No.</span><span>${escape(number)}</span><span class="lbl">Date</span><span>${usDate(txn.transactionDate)}</span></div></div>
+<table><thead><tr><th>Item</th><th>Description</th><th class="n">Qty</th></tr></thead><tbody>${rows}</tbody></table>
+</body></html>`;
+}
+
 /** Prints through a hidden frame, so no pop-up window is needed. */
 export function printHtml(html: string): void {
   const frame = document.createElement("iframe");

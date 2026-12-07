@@ -17,17 +17,18 @@ import { useCallback, useEffect, useState } from "react";
  */
 export function useLocalCollection<T extends { id: string }>(storageKey: string) {
   const [items, setItems] = useState<T[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  // The key `items` was read for: a changed key must not write the old items under the new key before the stored ones are read.
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  const hydrated = hydratedKey === storageKey;
 
   useEffect(() => {
-    setHydrated(false);
     try {
       const raw = window.localStorage.getItem(storageKey);
       setItems(raw ? (JSON.parse(raw) as T[]) : []);
     } catch {
       setItems([]);
     } finally {
-      setHydrated(true);
+      setHydratedKey(storageKey);
     }
   }, [storageKey]);
 
@@ -75,17 +76,19 @@ export function useLocalCollection<T extends { id: string }>(storageKey: string)
  */
 export function usePersistedJSON<T>(storageKey: string, initialValue: T) {
   const [value, setValue] = useState<T>(initialValue);
-  const [hydrated, setHydrated] = useState(false);
+  // The key the current `value` was read for. When the key changes (e.g. the company name arrives after the first render),
+  // the old value must not be written under the new key before the stored one has been read.
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  const hydrated = hydratedKey === storageKey;
 
   useEffect(() => {
-    setHydrated(false);
     try {
       const raw = window.localStorage.getItem(storageKey);
       setValue(raw ? (JSON.parse(raw) as T) : initialValue);
     } catch {
       setValue(initialValue);
     } finally {
-      setHydrated(true);
+      setHydratedKey(storageKey);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);

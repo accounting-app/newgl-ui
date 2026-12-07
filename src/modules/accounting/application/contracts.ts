@@ -18,9 +18,13 @@ import type {
   UpdateBankRuleInput
 } from "@/modules/accounting/domain/models";
 
+export type AccountMove = { id: string; name?: string; sortOrder: number };
+
 export interface AccountService {
   createAccount(input: CreateAccountInput): Promise<Account>;
   updateAccount(id: string, input: UpdateAccountInput): Promise<Account>;
+  /** Drag and drop in edit mode: new positions (and new names for sub-accounts moved under another parent), all or nothing. */
+  reorderAccounts(moves: AccountMove[]): Promise<Account[]>;
   closeAccount(id: string): Promise<void>;
   /** Permanently removes an account with zero posting activity. Rejects if any transaction posts to it -- use closeAccount (Archive) instead for accounts with history. */
   deleteAccount(id: string): Promise<void>;

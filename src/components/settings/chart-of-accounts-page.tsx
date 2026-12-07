@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Maximize, MessageSquarePlus, Pencil, Printer, Search, Settings, Share, SquareArrowOutUpRight } from "lucide-react";
 import { ReconciliationDashboardPanel } from "@/components/accounting/reconciliation-dashboard-panel";
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
@@ -12,6 +12,11 @@ import { QBO_OUTLINE_BUTTON, QBO_SPLIT_MAIN_BUTTON, QBO_SPLIT_TOGGLE_BUTTON } fr
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { ChartCleanupHistory } from "@/components/settings/chart-cleanup-history";
+import { ChartCleanupIntroModal, CLEANUP_INTRO_HIDDEN_KEY } from "@/components/settings/chart-cleanup-intro-modal";
+import { ChartEditMode, ChartEditSettingsPanel, type EditColumn } from "@/components/settings/chart-edit-mode";
+import { addCleanupEntry, type CleanupJob } from "@/lib/services/chart-cleanup-service";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -121,6 +126,11 @@ function formatMoney(value: number): string {
 const CHART_PAGE_SIZE = 50;
 
 export function ChartOfAccountsPage() {
+  const view = useSearchParams().get("view");
+  return view === "cleanup-history" ? <ChartCleanupHistory /> : <ChartOfAccountsMain />;
+}
+
+function ChartOfAccountsMain() {
   const services = useMemo(() => getServiceContainer(), []);
   const { toast } = useToast();
   const router = useRouter();
@@ -142,6 +152,13 @@ export function ChartOfAccountsPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [dashboardOpen, setDashboardOpen] = useState(false);
+  // Clean up: "Start cleanup session" asks first, then opens the review; "Open chart of accounts in edit mode" opens it directly.
+  const [editMode, setEditMode] = useState<CleanupJob | null>(null);
+  const [introOpen, setIntroOpen] = useState(false);
+  const [editSettingsOpen, setEditSettingsOpen] = useState(false);
+  const [editColumns, setEditColumns] = usePersistedJSON<EditColumn[]>(companyScopedKey(activeCompany?.name ?? "", "chart-edit-columns"), []);
+  // The cleanup history is saved on the server; a failure to save an entry must never block the change itself.
+  const recordCleanup = (job: CleanupJob, description: string) => void addCleanupEntry(job, description).catch(() => toast({ variant: "error", title: "Could not save this to the cleanup history" }));
   const [defaultFilter, setDefaultFilterState] = useState("default");
   useEffect(() => {
     try {
@@ -384,6 +401,7 @@ export function ChartOfAccountsPage() {
       openingBalance: input.openingBalance
     });
     toast({ variant: "success", title: "Account created", description: `"${input.name}" was added to the chart of accounts.` });
+    if (editMode) recordCleanup(editMode, `Added the account "${input.name}"`);
     await loadAccounts();
     return created;
   }
@@ -450,6 +468,29 @@ export function ChartOfAccountsPage() {
     }
   }
 
+  function startCleanupSession() {
+    let hidden = false;
+    try {
+      hidden = window.localStorage.getItem(CLEANUP_INTRO_HIDDEN_KEY) === "1";
+    } catch {
+      // storage unavailable: always ask
+    }
+    if (hidden) setEditMode("Cleanup session");
+    else setIntroOpen(true);
+  }
+
+  function continueCleanup(hideNextTime: boolean) {
+    if (hideNextTime) {
+      try {
+        window.localStorage.setItem(CLEANUP_INTRO_HIDDEN_KEY, "1");
+      } catch {
+        // not persisted
+      }
+    }
+    setIntroOpen(false);
+    setEditMode("Cleanup session");
+  }
+
   function startBatchEdit() {
     setBatchDrafts(Object.fromEntries(activeAccounts.map((a) => [a.id, a.name])));
     setBatchEditOpen(true);
@@ -507,13 +548,37 @@ export function ChartOfAccountsPage() {
             <button type="button" onClick={() => setDashboardOpen(true)} className="mr-[10px] inline-flex h-[37px] items-center rounded-md bg-[var(--color-action-standard)] px-4 text-[15px] font-semibold text-white hover:brightness-90">
               Reconcile Dashboard
             </button>
-            <button type="button" onClick={() => toast({ variant: "info", title: "Clean up isn't available yet" })} className={`${OUTLINE_BUTTON} !px-3`}>
-              Clean up
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button type="button" onClick={() => router.push("/reports/trial-balance")} className={OUTLINE_BUTTON} title="Opens the Trial balance, which lists every account with its balance">
-              Run report
-            </button>
+            {editMode ? (
+              <>
+                <button type="button" onClick={() => setEditSettingsOpen(true)} className={`${OUTLINE_BUTTON} gap-2`}>
+                  <Settings className="h-4 w-4" aria-hidden="true" />
+                  Settings
+                </button>
+                <button type="button" onClick={() => setEditMode(null)} className={QBO_SPLIT_MAIN_BUTTON}>
+                  Done
+                </button>
+              </>
+            ) : (
+              <>
+                <DropdownMenu
+                  trigger={(props) => (
+                    <button type="button" {...props} className={`${OUTLINE_BUTTON} !px-3`}>
+                      Clean up
+                      <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                  items={[
+                    { label: "Start cleanup session", onSelect: startCleanupSession },
+                    { label: "Open chart of accounts in edit mode", onSelect: () => setEditMode("Edit mode") },
+                    { label: "View cleanup history", onSelect: () => router.push("/all-apps/chart-of-accounts?view=cleanup-history") }
+                  ]}
+                />
+                <button type="button" onClick={() => router.push("/reports/trial-balance")} className={OUTLINE_BUTTON} title="Opens the Trial balance, which lists every account with its balance">
+                  Run report
+                </button>
+              </>
+            )}
+            {editMode ? null : (
             <div className="relative inline-flex" ref={newAccountMenuRef}>
               <button type="button" onClick={startAdd} className={QBO_SPLIT_MAIN_BUTTON}>
                 New account
@@ -542,9 +607,14 @@ export function ChartOfAccountsPage() {
                 </div>
               ) : null}
             </div>
+            )}
           </div>
         }
       />
+
+      <ChartEditSettingsPanel open={editSettingsOpen && editMode !== null} columns={editColumns} onChange={setEditColumns} onClose={() => setEditSettingsOpen(false)} />
+
+      <ChartCleanupIntroModal open={introOpen} onCancel={() => setIntroOpen(false)} onContinue={continueCleanup} />
 
       <ReconciliationDashboardPanel open={dashboardOpen} onClose={() => setDashboardOpen(false)} />
 
@@ -589,6 +659,18 @@ export function ChartOfAccountsPage() {
         </Card>
       ) : null}
 
+      {editMode ? (
+        <ChartEditMode
+          accounts={accounts}
+          accountService={services.accountService}
+          columns={editColumns}
+          onReload={loadAccounts}
+          onAdd={startAdd}
+          onAddSubaccount={startSubaccount}
+          onLog={(description) => recordCleanup(editMode, description)}
+        />
+      ) : (
+        <>
       {/* Toolbar + table sit straight on the page, as in QBO (no bordered panel). */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -724,6 +806,8 @@ export function ChartOfAccountsPage() {
           </tbody>
         </table>
       </div>
+        </>
+      )}
 
       {batchEditOpen ? (
         <div className="sticky bottom-0 mt-3 flex justify-end gap-2 border-t border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-3">

@@ -24,7 +24,7 @@ import { useCompany } from "@/lib/company/company-provider";
 import { createClient } from "@/lib/supabase/client";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
-import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
+import { packingSlipHtml, printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
 import { balanceFor } from "@/lib/accounting/vendor-balance";
@@ -236,7 +236,29 @@ export function CustomerDetailPage() {
       toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
     }
   }
+  async function printPackingSlip(t: Transaction) {
+    try {
+      const [saved, accounts] = await Promise.all([services.transactionService.getTransactionById(t.id), services.accountService.listAccounts()]);
+      printHtml(packingSlipHtml(saved, accounts, activeCompany?.label || activeCompany?.name || "", new Map(products.map((p) => [p.id, p.name]))));
+    } catch (err) {
+      toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
+    }
+  }
   const soonItem = (what: string) => () => toast({ variant: "info", title: `${what} isn't available yet` });
+  // QuickBooks shows a different menu for each kind of row: a payment can only be printed, voided or deleted;
+  // a sales receipt or invoice can also print a packing slip; everything else gets the general menu.
+  const rowMenuItems = (t: Transaction) => {
+    const viewEdit = FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : [];
+    const duplicate = { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } };
+    const send = { label: "Send", onSelect: soonItem("Send") };
+    const packingSlip = { label: "Print packing slip", onSelect: () => void printPackingSlip(t) };
+    const voidItem = { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") };
+    const deleteItem = { label: "Delete", onSelect: () => void removeTransaction(t, "delete") };
+    const activity = { label: "View activity", onSelect: () => setTab("Activity Feed") };
+    if (t.type === "RECEIVE_PAYMENT") return [{ label: "Print", onSelect: () => void printTransaction(t) }, voidItem, deleteItem, activity];
+    const sells = t.type === "SALES_RECEIPT" || (t.type === "JOURNAL_ENTRY" && Boolean(t.referenceNumber));
+    return [...viewEdit, duplicate, send, ...(sells ? [packingSlip] : []), voidItem, deleteItem, activity];
+  };
 
   function listData(): ListData {
     return {
@@ -461,7 +483,7 @@ export function CustomerDetailPage() {
 
               <nav className="mt-6 flex flex-wrap gap-x-8 border-b border-[var(--color-divider-tertiary)]" aria-label="Customer sections">
                 {TABS.map((t) => (
-                  <button key={t} type="button" onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
+                  <button key={t} type="button" disabled={t === "Statements"} title={t === "Statements" ? SOON : undefined} onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${t === "Statements" ? "cursor-not-allowed border-transparent text-[var(--color-text-disabled)]" : tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
                     {t}
                     {t === "Tasks" ? <span className="rounded bg-pink-600 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-white">New</span> : null}
                   </button>
@@ -528,15 +550,7 @@ export function CustomerDetailPage() {
                               {statusOf(t)?.paid ? <button type="button" onClick={() => void printTransaction(t)} className={`border-l border-[var(--color-divider-tertiary)] pl-2 font-medium ${LINK} hover:underline`}>Print</button> : null}
                               <DropdownMenu
                                 trigger={(props) => (<button type="button" {...props} aria-label="More actions" className={LINK}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>)}
-                                items={[
-                                  ...(FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : []),
-                                  { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } },
-                                  { label: "Send", onSelect: soonItem("Send") },
-                                  { label: "Print packing slip", onSelect: soonItem("Print packing slip") },
-                                  { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") },
-                                  { label: "Delete", onSelect: () => void removeTransaction(t, "delete") },
-                                  { label: "View activity", onSelect: soonItem("View activity") }
-                                ]}
+                                items={rowMenuItems(t)}
                               />
                             </span>
                           </td>

@@ -22,6 +22,7 @@ import type {
   UpdateBankRuleInput
 } from "@/modules/accounting/domain/models";
 import type {
+  AccountMove,
   AccountService,
   BankRuleService,
   BatchRegisterEntryUpdate,
@@ -181,6 +182,10 @@ export class HttpAccountService implements AccountService {
       method: "PATCH",
       body: JSON.stringify(input)
     });
+  }
+
+  reorderAccounts(moves: AccountMove[]): Promise<Account[]> {
+    return request(this.baseUrl, "/accounts/reorder", { method: "POST", body: JSON.stringify({ moves }) });
   }
 
   async closeAccount(id: string): Promise<void> {
