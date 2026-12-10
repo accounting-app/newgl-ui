@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { nextCheckNumber } from "@/lib/accounting/next-check-number";
@@ -585,7 +586,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
       {isCheck ? (
         <>
           <button type="button" onClick={() => void printSaved(loaded, "check")} className={FOOTER_LINK}>Print check</button>
-          <button type="button" disabled title="Ordering checks isn't available yet" className={`${FOOTER_LINK} cursor-not-allowed opacity-60`}>Order checks</button>
+          <OrderChecksLink className={FOOTER_LINK} />
         </>
       ) : null}
       <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>

@@ -28,3 +28,6 @@ export const PRIMARY_LEDGER_NAME = "company";
 // restricted in Google Cloud to this site's address. Empty means the Drive option stays off.
 export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 export const GOOGLE_PICKER_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY ?? "";
+
+// Where "Order checks" sends people: the check-printing partner's ordering page. Empty keeps the option off.
+export const ORDER_CHECKS_URL = process.env.NEXT_PUBLIC_ORDER_CHECKS_URL ?? "";

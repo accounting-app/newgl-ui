@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
 import { useRef, useState } from "react";
@@ -583,9 +584,7 @@ export function TransactionFormModal({
               <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-[var(--color-text-disabled)]">
                 Print check
               </button>
-              <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-[var(--color-text-disabled)]">
-                Order checks
-              </button>
+              <OrderChecksLink className="text-[var(--color-link-action)] hover:underline" disabledClassName="cursor-not-allowed text-[var(--color-text-disabled)]" />
             </>
           ) : null}
           {type === "BILL" ? (
