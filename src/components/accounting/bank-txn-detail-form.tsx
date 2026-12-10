@@ -39,6 +39,8 @@ type BankTxnDetailFormProps = {
   onAddProduct: () => void;
   onSplit: () => void;
   onAddSuggestedPayee: (prefill: { name: string; website: string | null }) => void;
+  matches: { id: string; date: string; type: string; payee: string; memo: string; amount: number }[];
+  onMatch: (transactionId: string) => void;
   onPost: () => void;
   onExclude: () => void;
   onClose: () => void;
@@ -69,7 +71,8 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (che
 // field here edits the same staged row the table cells do, so the two stay in
 // step. Match and Files are shown but disabled until
 // those features exist.
-export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange, onAddPayee, onAddSuggestedPayee, productOptions, onAddProduct, onSplit, onPost, onExclude, onClose }: BankTxnDetailFormProps) {
+export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange, onAddPayee, onAddSuggestedPayee, productOptions, onAddProduct, onSplit, matches, onMatch, onPost, onExclude, onClose }: BankTxnDetailFormProps) {
+  const [mode, setMode] = useState<"match" | "categorize">("categorize");
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const direction = txn.received ? "in" : "out";
@@ -79,12 +82,42 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
       : [{ value: "Expense", label: "Expense" }, { value: "Transfer", label: "Transfer" }];
   const txnType = txn.txnType ?? (direction === "in" ? "Deposit" : "Expense");
 
+  if (mode === "match") {
+    return (
+      <div className="border-t border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-7 pb-5 pt-4">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="inline-flex gap-0.5 rounded-md bg-[var(--color-segmented-background)] p-0.5 text-sm">
+            <button type="button" aria-pressed className="h-7 rounded-[5px] bg-[var(--color-container-background-primary)] px-3 text-[var(--color-text-global)] shadow-sm">Match{matches.length > 0 ? ` (${matches.length})` : ""}</button>
+            <button type="button" onClick={() => setMode("categorize")} className="h-7 rounded-[5px] px-3 text-[var(--color-text-global)]">Categorize</button>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]"><X className="h-5 w-5" aria-hidden="true" /></button>
+        </div>
+        {matches.length === 0 ? (
+          <p className="text-sm text-[var(--color-text-primary)]">No existing transaction in this account has the same amount within two weeks of {txn.description}. Use Categorize to add it.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead><tr className="border-b border-[var(--color-divider-tertiary)]"><th className="py-2">Date</th><th>Type</th><th>Payee</th><th>Memo</th><th className="text-right">Amount</th><th /></tr></thead>
+            <tbody>
+              {matches.map((m) => (
+                <tr key={m.id} className="border-b border-[var(--color-divider-tertiary)]">
+                  <td className="py-2">{m.date}</td><td>{m.type}</td><td>{m.payee}</td><td>{m.memo}</td>
+                  <td className="text-right">{m.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}</td>
+                  <td className="text-right"><Button variant="secondary" className="!rounded-md" onClick={() => onMatch(m.id)}>Match</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="border-t border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-7 pb-5 pt-4">
       <div className="mb-4 flex items-start justify-between gap-4">
         <div className="inline-flex gap-0.5 rounded-md bg-[var(--color-segmented-background)] p-0.5 text-sm">
-          <button type="button" disabled title="Matching to existing transactions isn't available yet" className="h-7 cursor-not-allowed rounded-[5px] px-3 text-[var(--color-text-disabled)]">
-            Match
+          <button type="button" onClick={() => setMode("match")} className="h-7 rounded-[5px] px-3 text-[var(--color-text-global)]">
+            Match{matches.length > 0 ? ` (${matches.length})` : ""}
           </button>
           <button type="button" aria-pressed className="h-7 rounded-[5px] bg-[var(--color-container-background-primary)] px-3 text-[var(--color-text-global)] shadow-sm">
             Categorize

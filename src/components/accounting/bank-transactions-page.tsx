@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CreditCard, Landmark, Paperclip, MessageSquare, Pencil, Plus, Printer, RefreshCw, Search, Settings, Share, X } from "lucide-react";
+import { BankLineCommentsModal, type LineComment } from "@/components/accounting/bank-line-comments";
+import { findMatches } from "@/lib/accounting/bank-match";
 import { BankTxnDetailForm, PURPOSE_OPTIONS } from "@/components/accounting/bank-txn-detail-form";
 import { CategorySuggestionMarker, PayeeSuggestionMarker } from "@/components/accounting/bank-txn-row-suggestion";
 import { suggestionKey, useStoredSuggestions } from "@/lib/bank-txn-suggestions-store";
@@ -101,6 +103,7 @@ type DisplayRow = {
   txnType?: PendingBankTxn["txnType"];
   postedTransactionId?: string;
   postedType?: string;
+  matched?: boolean;
   splitLineCount?: number;
   /** True for local-only staging rows (deletable); false/undefined for real transactions (not something this Phase-1 screen can delete). */
   isLocal?: boolean;
@@ -124,6 +127,19 @@ export function BankTransactionsPage() {
   const services = useMemo(() => getServiceContainer(), []);
   const [accounts, setAccounts] = useState<Account[]>([]);
   // Settings (rows per page) and the account order set in "Reorder accounts", kept per company in this browser.
+  // Comments and messages on bank lines, kept per company in this browser, by bank line id.
+  const [lineComments, setLineComments] = usePersistedJSON<Record<string, LineComment[]>>(
+    activeCompany ? companyScopedKey(activeCompany.name, "bank-line-comments") : "newgl:phase1:pending:bank-line-comments",
+    {}
+  );
+  const [commentRowId, setCommentRowId] = useState<string | null>(null);
+  const [messageRowIds, setMessageRowIds] = useState<string[] | null>(null);
+  const addNote = (ids: string[], text: string, kind: LineComment["kind"]) =>
+    setLineComments((current) => {
+      const next = { ...current };
+      for (const id of ids) next[id] = [...(next[id] ?? []), { id: localId(), text, at: new Date().toISOString(), kind }];
+      return next;
+    });
   const [pageSize, setPageSize] = usePersistedJSON<number>(
     activeCompany ? companyScopedKey(activeCompany.name, "bank-transactions-page-size") : "newgl:phase1:pending:bank-transactions-page-size",
     50
@@ -552,11 +568,29 @@ export function BankTransactionsPage() {
     }
   }
 
+  // Match: this bank line is the same money as a transaction that is already in the books, so nothing new is posted.
+  function matchRow(txn: DisplayRow, matchedId: string) {
+    update(txn.id, { status: "POSTED", postedTransactionId: matchedId, postedType: "Matched", matched: true });
+    toast({ variant: "success", title: "Matched to the existing transaction" });
+    setExpandedId(null);
+  }
+  const takenForMatching = useMemo(() => new Set(allTxns.map((t) => t.postedTransactionId).filter((id): id is string => Boolean(id))), [allTxns]);
+  const matchOptions = (txn: DisplayRow) =>
+    findMatches(txn, postedTransactions, selectedAccountId, takenForMatching).map((t) => ({
+      id: t.id,
+      date: t.transactionDate,
+      type: t.type.charAt(0) + t.type.slice(1).toLowerCase().replaceAll("_", " "),
+      payee: t.payee ?? "",
+      memo: t.memo ?? "",
+      amount: txn.received ?? txn.spent ?? 0
+    }));
+
   // Undo voids the ledger transaction Post made and puts the row back in Pending.
   async function undoRow(txn: DisplayRow, options: { quiet?: boolean } = {}): Promise<boolean> {
     try {
-      if (txn.postedTransactionId) await services.transactionService.voidTransaction(txn.postedTransactionId);
-      update(txn.id, { status: "PENDING", postedTransactionId: undefined, postedType: undefined, splitLineCount: undefined });
+      // A matched line only lets go of the transaction it was matched to; that transaction stays as it was.
+      if (txn.postedTransactionId && !txn.matched) await services.transactionService.voidTransaction(txn.postedTransactionId);
+      update(txn.id, { status: "PENDING", postedTransactionId: undefined, postedType: undefined, matched: undefined, splitLineCount: undefined });
       if (!options.quiet) toast({ variant: "success", title: "Transaction moved back to Pending" });
       await refreshLedgerData();
       return true;
@@ -1140,8 +1174,8 @@ export function BankTransactionsPage() {
                   </td>
                   ) : null}
                   <td className={`${CELL} text-center`} onClick={stopRowClick}>
-                    <button type="button" disabled title="Comments aren't available yet" className="cursor-not-allowed text-[var(--color-icon-secondary)]">
-                      <Plus className="h-4 w-4" aria-hidden="true" />
+                    <button type="button" onClick={() => setCommentRowId(txn.id)} aria-label={lineComments[txn.id]?.length ? `${lineComments[txn.id].length} comment(s), add another` : "Add comment"} title="Comments" className="inline-flex items-center gap-1 text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
+                      {lineComments[txn.id]?.length ? <><MessageSquare className="h-4 w-4" aria-hidden="true" /><span className="text-xs">{lineComments[txn.id].length}</span></> : <Plus className="h-4 w-4" aria-hidden="true" />}
                     </button>
                   </td>
                   <td className="border-l border-[var(--color-divider-tertiary)] w-48 px-2 py-0 align-middle [&_input]:h-7 [&_input]:border-transparent [&_input]:bg-transparent" onClick={stopRowClick}>
@@ -1271,6 +1305,8 @@ export function BankTransactionsPage() {
                     <td colSpan={11} className="p-0">
                       <BankTxnDetailForm
                         txn={txn}
+                        matches={matchOptions(txn)}
+                        onMatch={(id) => matchRow(txn, id)}
                         payeeOptions={vendorOptions}
                         accountOptions={expenseAccountOptions}
                         onChange={(patch) => update(txn.id, patch)}
@@ -1309,6 +1345,22 @@ export function BankTransactionsPage() {
           </button>
         </div>
       </div>
+      <BankLineCommentsModal
+        open={commentRowId !== null}
+        title="Comments"
+        kind="comment"
+        existing={commentRowId ? lineComments[commentRowId] ?? [] : []}
+        onSave={(text) => { if (commentRowId) addNote([commentRowId], text, "comment"); setCommentRowId(null); toast({ variant: "success", title: "Comment saved" }); }}
+        onClose={() => setCommentRowId(null)}
+      />
+      <BankLineCommentsModal
+        open={messageRowIds !== null}
+        title={`New message about ${messageRowIds?.length ?? 0} transaction${messageRowIds?.length === 1 ? "" : "s"}`}
+        kind="message"
+        existing={[]}
+        onSave={(text) => { addNote(messageRowIds ?? [], text, "message"); setMessageRowIds(null); toast({ variant: "success", title: "Message saved with the transactions", description: "It was not emailed." }); }}
+        onClose={() => setMessageRowIds(null)}
+      />
       {selectedIds.size > 0 ? (
         <SelectionBar
           rows={visibleTxns.filter((t) => selectedIds.has(t.id))}
@@ -1321,6 +1373,7 @@ export function BankTransactionsPage() {
             return txn && path ? `${path}?txnId=${txn.id}` : null;
           }}
           onEdit={(href) => router.push(href)}
+          onMessage={(rows) => setMessageRowIds(rows.map((r) => r.id))}
           onPost={async (rows) => {
             let posted = 0;
             for (const row of rows) if (await postRow(row, { quiet: true })) posted += 1;
@@ -1497,7 +1550,8 @@ function SelectionBar({
   onEdit,
   onPost,
   onExclude,
-  onUndo
+  onUndo,
+  onMessage
 }: {
   rows: DisplayRow[];
   tab: PendingTxnStatus;
@@ -1507,6 +1561,7 @@ function SelectionBar({
   onPost: (rows: DisplayRow[]) => void;
   onExclude: (rows: DisplayRow[]) => void;
   onUndo: (rows: DisplayRow[]) => void;
+  onMessage: (rows: DisplayRow[]) => void;
 }) {
   const singleEditHref = rows.length === 1 ? editHref(rows[0]) : null;
   const out = rows.filter((r) => r.spent);
@@ -1550,7 +1605,7 @@ function SelectionBar({
           >
             Edit
           </button>
-          <button type="button" className={button} disabled title="Messages aren't available yet">
+          <button type="button" className={button} onClick={() => onMessage(rows)}>
             New message
           </button>
         </>
