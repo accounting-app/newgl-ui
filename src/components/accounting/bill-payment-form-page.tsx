@@ -67,6 +67,7 @@ export function BillPaymentFormPage() {
   const [billSearch, setBillSearch] = useState("");
   const [docFilter, setDocFilter] = useState<DocFilter>("all");
   const [docSort, setDocSort] = useState<DocSort>("due");
+  const [copyRef, setCopyRef] = useState(false);
   const [creditSearch, setCreditSearch] = useState("");
   const [creditFilter, setCreditFilter] = useState<CreditFilter>("all");
   const [creditSort, setCreditSort] = useState<CreditSort>("newest");
@@ -100,6 +101,7 @@ export function BillPaymentFormPage() {
 
   // ?txnId= opens a saved payment to edit it (the register's "Edit").
   const { loaded, setLoaded, loadError } = useSavedTransaction(txnId, "BILL_PAYMENT", "a bill payment", (txn) => {
+    const isCopy = txn.id === "";
     const debits = txn.postings.filter((p) => p.type === "DEBIT");
     const credits = txn.postings.filter((p) => p.type === "CREDIT");
     if (debits.length !== 1 || credits.length !== 1) return CANNOT_SHOW;
@@ -110,9 +112,11 @@ export function BillPaymentFormPage() {
     setMailing(txn.details?.mailing ?? "");
     setPrintLater(txn.details?.printLater === "1");
     setMemo(txn.memo ?? "");
+    // A copy starts with no bills ticked, so its amount and attachments are left for the new payment.
+    if (isCopy) return;
     allocation.setAmount(credits[0].amount.toFixed(2));
     void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
-  });
+  }, params.get("copyFrom"));
   const savedSourceId = loaded?.postings.find((p) => p.type === "CREDIT")?.accountId;
   // The bills this saved payment is applied to. While there are any, its amount and payee are fixed.
   const appliedHere = useMemo(() => {
@@ -225,7 +229,7 @@ export function BillPaymentFormPage() {
   async function applyTo(transactionId: string | undefined) {
     const sources = [...creditsUsed.map((c) => ({ id: c.id, available: c.cents })), ...(transactionId ? [{ id: transactionId, available: moneyCents }] : [])];
     for (const step of planApplications(paying.map((p) => ({ id: p.bill.id, cents: p.cents })), sources)) {
-      await applyBillPayment(step.documentId, { paymentTransactionId: step.sourceId, amount: step.cents / 100 });
+      await applyBillPayment(step.documentId, { paymentTransactionId: step.sourceId, amount: step.cents / 100, ...(copyRef && refNo.trim() ? { reference: refNo.trim() } : {}) });
     }
   }
   const notApplied = (err: unknown) => `The payment was saved, but not all of it could be applied: ${err instanceof Error ? err.message : "unknown error"}`;
@@ -339,7 +343,7 @@ export function BillPaymentFormPage() {
   const footer = (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-8">
       <button type="button" onClick={closePage} className={OUTLINE_BUTTON}>Cancel</button>
-      <button type="button" disabled title="Copying this payment isn't available yet" className={FOOTER_RT}>RightTool Copy</button>
+      <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the payment first, then copy it"} onClick={() => loaded && router.push(`/billpayment?copyFrom=${encodeURIComponent(loaded.id)}`)} className={FOOTER_RT}>RightTool Copy</button>
       <button type="button" onClick={() => void printRemittance()} className={FOOTER_RT}>Remittance</button>
       <button type="button" onClick={() => void printSaved(loaded, "check")} className={FOOTER_LINK}>Print check</button>
       <button type="button" disabled title="Ordering checks isn't available yet" className={FOOTER_LINK}>Order checks</button>
@@ -429,7 +433,7 @@ export function BillPaymentFormPage() {
           <h2 className={SECTION_TITLE}>Outstanding Transactions</h2>
           <ListTools placeholder="Find Bill No." value={billSearch} onChange={setBillSearch} view={{ filter: docFilter, onFilter: setDocFilter, sort: docSort, onSort: setDocSort }}>
             <button type="button" onClick={copyBillMemos} disabled={selected.length === 0} className={RT_BUTTON}>Copy Memos from Bills</button>
-            <button type="button" disabled title="Copying the reference number to bills isn't available yet" className={RT_BUTTON}>Copy Payment Ref# to Bills</button>
+            <button type="button" aria-pressed={copyRef} disabled={!refNo.trim()} title={refNo.trim() ? "Keep this Ref no. on the bills the payment is applied to" : "Enter a Ref no. first"} onClick={() => setCopyRef((v) => !v)} className={`${RT_BUTTON} ${copyRef ? "bg-[var(--color-action-passive-subtle-hover)]" : ""}`}>{copyRef ? "✓ " : ""}Copy Payment Ref# to Bills</button>
           </ListTools>
           <OpenDocumentsTable
             noun="bill"
