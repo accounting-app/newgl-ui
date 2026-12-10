@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useMemo, useState } from "react";
@@ -106,9 +107,9 @@ export function CustomerHubOverviewPage() {
 
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-[var(--color-text-global)]">Customers at a glance</h2>
-        <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)]">
+        <FeedbackButton className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
           Give us feedback
-        </button>
+        </FeedbackButton>
       </div>
 
       <div className="mb-6 rounded-lg border border-[var(--color-divider-tertiary)] p-5">

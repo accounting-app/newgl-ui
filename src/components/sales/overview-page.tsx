@@ -99,7 +99,7 @@ export function SalesOverviewPage() {
     { label: "Get paid online", onClick: () => router.push("/all-apps/sales-get-paid/payouts") },
     { label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
     { label: "Create payment link", onClick: () => setShowPaymentLink(true) },
-    { label: "Create recurring payment", disabledReason: "No online payment collection yet" },
+    { label: "Create recurring payment", disabledReason: "Recurring payment links aren't built yet" },
     { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") }
   ];
 
@@ -285,7 +285,7 @@ export function SalesOverviewPage() {
                 <p className="font-semibold text-[var(--color-text-global)]">Get paid faster with online payments</p>
                 <p className="mt-1 text-sm text-[var(--color-text-primary)]">Customers who can pay an invoice online, by card or bank transfer, tend to pay sooner than by mail.</p>
               </div>
-              <button type="button" disabled title="No payments processor integration yet" className="shrink-0 cursor-not-allowed rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+              <button type="button" onClick={() => router.push("/all-apps/sales-get-paid/payouts")} className="shrink-0 rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-link-action)] hover:bg-[var(--color-action-passive-subtle-hover)]">
                 Get started
               </button>
             </div>
