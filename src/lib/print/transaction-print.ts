@@ -1,4 +1,5 @@
 import { amountInWords } from "@/lib/print/amount-in-words";
+import { DEFAULT_CHECK_SETTINGS, type CheckPrintSettings } from "@/lib/print/check-settings";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
 
 // The printable page for a saved transaction: a plain document, or a check.
@@ -62,7 +63,7 @@ td{padding:12px 6px;border-bottom:1px dashed #aaa}.n{text-align:right}th.n{text-
 </body></html>`;
 }
 
-export function transactionPrintHtml(txn: Transaction, accounts: Account[], companyName: string, layout: "document" | "check" = "document", productNames: ReadonlyMap<string, string> = new Map()): string {
+export function transactionPrintHtml(txn: Transaction, accounts: Account[], companyName: string, layout: "document" | "check" = "document", productNames: ReadonlyMap<string, string> = new Map(), checkSettings: CheckPrintSettings = DEFAULT_CHECK_SETTINGS): string {
   if (txn.type === "SALES_RECEIPT" && layout === "document") return salesReceiptHtml(txn, accounts, companyName, productNames);
   const accountName = (id: string) => accounts.find((account) => account.id === id)?.name ?? "";
   const source = txn.type === "JOURNAL_ENTRY" ? undefined : txn.postings.find((p) => p.accountId === txn.sourceAccountId);
@@ -83,6 +84,8 @@ export function transactionPrintHtml(txn: Transaction, accounts: Account[], comp
   const number = txn.details?.number ?? txn.referenceNumber ?? "";
   const field = (label: string, value: string | undefined) => (value ? `<p><b>${label}:</b> ${multiline(value)}</p>` : "");
 
+  // Voucher checks have two stubs under the check: the same details to keep for the records.
+  const voucherStub = `<section class="stub"><p><b>${usDate(txn.transactionDate)}</b> &nbsp; ${escape(txn.payee ?? "")} &nbsp; <b>${escape(money(total))}</b></p><p>${escape(number ? `Check ${number}` : "")} ${txn.memo ? escape(txn.memo) : ""}</p></section>`;
   const check =
     layout === "check"
       ? `<section class="check">
@@ -91,7 +94,7 @@ export function transactionPrintHtml(txn: Transaction, accounts: Account[], comp
 <p class="line"><span>${escape(amountInWords(total))}</span><span>Dollars</span></p>
 <p>${multiline(address)}</p>
 <p>${txn.memo ? `Memo: ${escape(txn.memo)}` : ""}</p>
-</section>`
+</section>${checkSettings.checkType === "voucher" ? voucherStub : ""}${checkSettings.checkType === "voucher" ? voucherStub : ""}`
       : "";
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escape(TITLES[txn.type] ?? "Transaction")}${number ? ` ${escape(number)}` : ""}</title>
@@ -100,7 +103,7 @@ body{font:13px/1.5 Arial,Helvetica,sans-serif;color:#111;margin:32px}
 h1{font-size:22px;margin:0}header{display:flex;justify-content:space-between;margin-bottom:20px}
 table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left}
 .n,.right{text-align:right}.total{text-align:right;font-size:15px;margin-top:12px}
-.check{height:3in;border-bottom:1px dashed #999;margin-bottom:24px}.line{display:flex;justify-content:space-between;border-bottom:1px solid #999;padding-bottom:2px}
+.check{height:3in;border-bottom:1px dashed #999;margin-bottom:24px;position:relative;left:${checkSettings.offsetXmm}mm;top:${checkSettings.offsetYmm}mm}.stub{height:2.6in;border-bottom:1px dashed #999;margin-bottom:12px}.line{display:flex;justify-content:space-between;border-bottom:1px solid #999;padding-bottom:2px}
 </style></head><body>
 ${check}
 <header><div><h1>${escape(TITLES[txn.type] ?? "Transaction")}</h1>${escape(companyName)}</div>
