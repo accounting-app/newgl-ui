@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton, HelpButton } from "@/components/layout/support-buttons";
 import { useRef } from "react";
 import { ArrowDown, CircleHelp, History, MapPin, MessageSquareText, Settings, X } from "lucide-react";
 import { useToast } from "@/components/ui/toast/toast-context";
@@ -53,12 +54,12 @@ export function FullScreenFormShell({ title, onClose, toolbar, onSettings, setti
           {centerTools || toolbarFirst || hideTools ? null : tools}
           {toolbar}
           {toolbarFirst && !centerTools ? tools : null}
-          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className={ICON_BUTTON}>
+          <FeedbackButton className={ICON_BUTTON}>
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             {centerTools ? "Give feedback" : "Feedback"}
-          </button>
+          </FeedbackButton>
           {hideSettings ? null : <button type="button" onClick={onSettings} disabled={!onSettings} aria-label={settingsLabel} title={settingsLabel} className={`${ICON_BUTTON} ml-3`}><Settings className="h-5 w-5" aria-hidden="true" /></button>}
-          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Help isn't available yet" })} aria-label="Help" className={ICON_BUTTON}><CircleHelp className="h-5 w-5" aria-hidden="true" /></button>
+          <HelpButton aria-label="Help" className={ICON_BUTTON}><CircleHelp className="h-5 w-5" aria-hidden="true" /></HelpButton>
           <button type="button" onClick={onClose} aria-label="Close form" className={`${ICON_BUTTON} ml-2`}><X className="h-6 w-6" aria-hidden="true" /></button>
         </div>
       </header>

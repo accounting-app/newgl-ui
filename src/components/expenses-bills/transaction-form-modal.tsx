@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
@@ -292,9 +293,9 @@ export function TransactionFormModal({
           {type === "CHECK" ? `Check #${checkNo || nextCheckNumber}` : TITLES[type]}
         </h2>
         <div className="flex items-center gap-4">
-          <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             Give feedback
-          </button>
+          </FeedbackButton>
           <IconButton icon={Settings} label="Settings" size="sm" />
           <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
             <X className="h-5 w-5" aria-hidden="true" />

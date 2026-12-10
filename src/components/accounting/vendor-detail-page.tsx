@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -322,10 +323,10 @@ export function VendorDetailPage() {
           >
             Vendor P&amp;L
           </button>
-          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
+          <FeedbackButton className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             Give feedback
-          </button>
+          </FeedbackButton>
           <div className="inline-flex">
             <button type="button" onClick={() => { setEditSection(undefined); setEditing(true); }} disabled={!vendor} className={`${QBO_OUTLINE_SPLIT_MAIN_BUTTON} disabled:opacity-50`}>Edit</button>
             <DropdownMenu

@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useCompanyName } from "@/lib/company/use-company-name";
 import { useEffect, useMemo, useState } from "react";
 import { useCompany } from "@/lib/company/company-provider";
@@ -276,7 +277,7 @@ export function ReportBuilderPage() {
           </div>
         </div>
         <div className="flex flex-col items-end gap-4">
-          <button data-hidden-until-wired type="button" onClick={soon("Feedback")} className="flex items-center gap-2 hover:underline"><MessageSquareText className="h-4 w-4" aria-hidden="true" />Give feedback</button>
+          <FeedbackButton className="flex items-center gap-2 hover:underline"><MessageSquareText className="h-4 w-4" aria-hidden="true" />Give feedback</FeedbackButton>
           <div className="relative flex items-center gap-5">
             <div className="relative">
               <button type="button" onClick={() => setMenu(menu === "presets" ? null : "presets")} className={`flex items-center gap-1 ${LINK}`}>Run Presets<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></button>

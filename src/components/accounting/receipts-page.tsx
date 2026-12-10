@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { ReceiptsEmailDialog } from "@/components/accounting/receipts-email-dialog";
 import { googleDriveConfigured, pickReceiptsFromGoogleDrive } from "@/lib/services/google-drive-picker";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -310,15 +311,12 @@ export function ReceiptsPage() {
           <button type="button" onClick={() => setShowEmailSettings(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
             Manage email settings
           </button>
-          <button data-hidden-until-wired
-            type="button"
-            disabled
-            title="Not available yet"
+          <FeedbackButton
             className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
           >
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
-          </button>
+          </FeedbackButton>
           <div className="relative" ref={uploadMenuRef}>
             <Button onClick={() => setUploadMenuOpen((v) => !v)} className="flex items-center gap-1.5">
               Upload receipts

@@ -31,3 +31,7 @@ export const GOOGLE_PICKER_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_K
 
 // Where "Order checks" sends people: the check-printing partner's ordering page. Empty keeps the option off.
 export const ORDER_CHECKS_URL = process.env.NEXT_PUBLIC_ORDER_CHECKS_URL ?? "";
+
+// "Give feedback" opens an email to this address; "Help" opens this page. Each stays hidden until its value is set.
+export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "";
+export const HELP_URL = process.env.NEXT_PUBLIC_HELP_URL ?? "";

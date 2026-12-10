@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useMemo, useRef, useState } from "react";
 import { planW9Import, vendorContactCsv } from "@/lib/tax1099/contacts-and-w9";
@@ -514,10 +515,10 @@ export function NineteenNinetyNinesPage() {
       <PageBreadcrumb section="Expenses &amp; Pay Bills" title="1099s" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>1099s</h1>
-        <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+        <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
           <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
           Give feedback
-        </button>
+        </FeedbackButton>
       </div>
 
       <div className="mb-6 flex gap-1 border-b border-[var(--color-divider-tertiary)]">

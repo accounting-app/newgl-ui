@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
@@ -318,10 +319,10 @@ export function VendorsPage() {
           </button>
         </h1>
         <div className="flex items-center gap-4">
-          <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
-          </button>
+          </FeedbackButton>
           <div className="relative" ref={payVendorsMenuRef}>
             <div className="flex overflow-hidden rounded-md">
               <Button variant="secondary" className="rounded-r-none" disabled title="No bill-pay integration yet">
