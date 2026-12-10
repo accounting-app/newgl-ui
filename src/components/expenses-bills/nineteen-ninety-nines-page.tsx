@@ -1,7 +1,9 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { planW9Import, vendorContactCsv } from "@/lib/tax1099/contacts-and-w9";
 import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, MessageSquarePlus, Search, Sparkles, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -181,6 +183,7 @@ function RecipientsTab({
   updateVendor: (id: string, patch: UpdateVendorInput) => Promise<Vendor>;
 }) {
   const { toast } = useToast();
+  const w9Input = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [taxYear, setTaxYear] = useState(String(new Date().getFullYear()));
@@ -200,6 +203,34 @@ function RecipientsTab({
       .forEach((b) => totals.set(b.vendorId, (totals.get(b.vendorId) ?? 0) + b.paidAmount));
     return totals;
   }, [bills, taxYear]);
+
+  function download(name: string, text: string) {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importW9s(file: File) {
+    const { updates, messages } = planW9Import(await file.text(), vendors);
+    let failed = 0;
+    for (const { vendorId, patch } of updates) {
+      try {
+        await updateVendor(vendorId, patch);
+      } catch {
+        failed += 1;
+        messages.push(`Could not save the vendor with id ${vendorId}.`);
+      }
+    }
+    const done = updates.length - failed;
+    toast({
+      variant: messages.length > 0 && done === 0 ? "error" : "success",
+      title: `W-9 info saved for ${done} vendor${done === 1 ? "" : "s"}`,
+      description: messages.slice(0, 4).join(" ") || undefined
+    });
+  }
 
   function exportCsv() {
     const header = `Recipient,Company Name,Full Name,Address,TIN/SSN,W-9 Status,Total Paid (${taxYear})\n`;
@@ -225,7 +256,8 @@ function RecipientsTab({
       </p>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+        <input ref={w9Input} type="file" accept=".csv,text/csv" className="hidden" aria-label="W-9 file" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importW9s(file); }} />
+        <button type="button" onClick={() => w9Input.current?.click()} title="Upload a CSV with Vendor, TIN and optional Address columns" className="flex items-center gap-1.5 text-sm font-medium text-[var(--color-link-action)] hover:underline">
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           Missing W-9 info? Import W-9s
         </button>
@@ -263,7 +295,7 @@ function RecipientsTab({
             <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
             Export as CSV
           </Button>
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <button type="button" onClick={() => download(`vendor-contact-list-${taxYear}.csv`, vendorContactCsv(filtered))} className="rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]">
             Vendor Contact List
           </button>
           <a href="/all-apps/expenses-bills/vendors" className="rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]">
@@ -483,10 +515,10 @@ export function NineteenNinetyNinesPage() {
       <PageBreadcrumb section="Expenses &amp; Pay Bills" title="1099s" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>1099s</h1>
-        <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+        <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
           <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
           Give feedback
-        </button>
+        </FeedbackButton>
       </div>
 
       <div className="mb-6 flex gap-1 border-b border-[var(--color-divider-tertiary)]">

@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -346,7 +347,7 @@ export function BillPaymentFormPage() {
       <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the payment first, then copy it"} onClick={() => loaded && router.push(`/billpayment?copyFrom=${encodeURIComponent(loaded.id)}`)} className={FOOTER_RT}>RightTool Copy</button>
       <button type="button" onClick={() => void printRemittance()} className={FOOTER_RT}>Remittance</button>
       <button type="button" onClick={() => void printSaved(loaded, "check")} className={FOOTER_LINK}>Print check</button>
-      <button type="button" disabled title="Ordering checks isn't available yet" className={FOOTER_LINK}>Order checks</button>
+      <OrderChecksLink className={FOOTER_LINK} />
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
       <div ref={menuRef} className="relative ml-6 inline-flex">
         <Button variant="primary" className="!rounded-l-md !rounded-r-none" disabled={busy} onClick={() => void save("close")}>{saving ? "Saving..." : "Save and close"}</Button>

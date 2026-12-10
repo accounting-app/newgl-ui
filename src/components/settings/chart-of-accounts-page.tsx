@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -514,10 +515,10 @@ function ChartOfAccountsMain() {
             <button type="button" onClick={jumpToLast} className="mr-3 inline-flex h-[35px] items-center rounded-full bg-[var(--color-action-standard)] px-[21px] text-[15px] font-bold text-white hover:opacity-90">
               Jump to Last
             </button>
-            <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="mr-[17px] flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
+            <FeedbackButton className="mr-[17px] flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
               <MessageSquarePlus className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
               Feedback
-            </button>
+            </FeedbackButton>
             <button type="button" aria-label="Open in a new window" title="Open in a new window" onClick={() => window.open(window.location.href, "_blank")} className="mr-[15px] text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
               <SquareArrowOutUpRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -973,9 +974,9 @@ function AccountRowActions({
       {open ? (
         <div className="absolute right-0 top-full z-10 mt-1 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 text-left shadow-lg">
           {BANK_FEED_CATEGORIES.has(account.category) ? (
-            <button type="button" disabled title="No bank feed integration yet" className={DISABLED_MENU_ITEM_CLASS}>
+            <Link href="/all-apps/bank-transactions" className={MENU_ITEM_CLASS}>
               Link account
-            </button>
+            </Link>
           ) : null}
           <button
             type="button"

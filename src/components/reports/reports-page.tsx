@@ -48,6 +48,8 @@ import { listInvoices } from "@/lib/services/invoices-service";
 import type { Invoice } from "@/lib/services/invoices-service";
 import { listBills } from "@/lib/services/bills-service";
 import type { Bill } from "@/lib/services/bills-service";
+import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
+import { reportRowsHtml } from "@/lib/print/rows-html";
 
 type ReportsPageProps = {
   reportType: ReportType;
@@ -654,6 +656,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [reportNotes, setReportNotes] = usePersistedJSON<Record<string, string>>(reportKey("report-notes"), {});
   const [noteOpen, setNoteOpen] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
+  const [emailRequest, setEmailRequest] = useState<SendEmailRequest | null>(null);
 
   function toggleSection(key: string) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -980,6 +983,18 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     link.click();
     URL.revokeObjectURL(link.href);
   }
+  function emailReport() {
+    const rows = reportRows();
+    if (rows.length === 0) return;
+    const period = isPl ? formatAsRange(fromDate, toDate) : `As of ${formatAsRange("", toDate)}`;
+    setEmailRequest({
+      kind: "REPORT",
+      subject: `${reportLabel} - ${companyName}`,
+      message: `Hello,\n\nHere is the ${reportLabel} report (${period}).`,
+      summary: `${reportLabel}, ${period}`,
+      html: reportRowsHtml([companyName, reportLabel, period], rows)
+    });
+  }
   async function copyReport() {
     try {
       await navigator.clipboard.writeText(rowsToTsv(reportRows()));
@@ -1104,6 +1119,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         {tabs}
       </ReportHeaderBar>
 
+      <SendEmailDialog request={emailRequest} onClose={() => setEmailRequest(null)} />
       <section className="page-content">
       <section className="report-print-card mx-auto mt-8 w-full max-w-[1000px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-6 pb-6 pt-4 shadow-sm" style={{ zoom: zoom / 100 }}>
         <ReportCardToolbar
@@ -1117,6 +1133,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           onToggleAll={toggleAllSections}
           onPrint={() => window.print()}
           onExport={exportCsv}
+          onEmail={emailReport}
         />
 
         {titleBlock}

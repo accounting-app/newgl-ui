@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { localTodayIso } from "@/shared/utils/date";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -180,10 +181,10 @@ export function ContactDetailPage({ kind }: { kind: Kind }) {
           ) : (
             <button type="button" disabled title="Reports by vendor aren't available yet" className="cursor-not-allowed rounded-md bg-[var(--color-action-standard)] px-4 py-2 text-sm text-white opacity-90">{label} P&amp;L</button>
           )}
-          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-lg text-[var(--color-text-global)] hover:underline">
+          <FeedbackButton className="flex items-center gap-2 text-lg text-[var(--color-text-global)] hover:underline">
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             Give feedback
-          </button>
+          </FeedbackButton>
           <div className="relative inline-flex">
             <button type="button" onClick={startEdit} disabled={!contact} className="h-10 rounded-l-md border border-[var(--color-ui-primary)] px-5 text-lg text-[var(--color-text-global)] disabled:opacity-50">Edit</button>
             <button type="button" onClick={() => setEditMenu((v) => !v)} disabled={!contact} aria-label="More edit options" className="h-10 rounded-r-md border border-l-0 border-[var(--color-ui-primary)] px-2 disabled:opacity-50"><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>

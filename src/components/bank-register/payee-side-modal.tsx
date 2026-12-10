@@ -106,6 +106,15 @@ export function PayeeSideModal({ open, prefill, onClose, onSave }: PayeeSideModa
   const [employee, setEmployee] = useState({ ...PAYEE_MODAL_INITIAL_EMPLOYEE_FORM });
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   const resolvedName = useMemo(() => {
     if (kind === "VENDOR") {
       return vendor.vendorDisplayName.trim() || vendor.companyName.trim();

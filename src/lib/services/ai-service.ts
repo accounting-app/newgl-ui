@@ -111,3 +111,22 @@ export async function setAiFeaturesEnabled(aiEnabled: boolean): Promise<Tenant> 
     body: JSON.stringify({ aiEnabled })
   });
 }
+
+type DocumentExtractResponse = { extraction: import("@/lib/ai/autofill").ExtractedDocument; keySource: "platform" | "byok" };
+
+const readBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("Could not read this file."));
+    reader.readAsDataURL(file);
+  });
+
+/** Autofill from file: the PDF or image is read by the AI service into bill fields (nothing is saved). */
+export async function extractDocument(file: File): Promise<DocumentExtractResponse["extraction"]> {
+  const result = await request<DocumentExtractResponse>(BASE_API_URL, "/ai/document-extract", {
+    method: "POST",
+    body: JSON.stringify({ mediaType: file.type, dataBase64: await readBase64(file) })
+  });
+  return result.extraction;
+}

@@ -80,9 +80,9 @@ export function SalesTransactionsPage() {
               </button>
             </li>
             <li>
-              <button type="button" disabled title="No online payment collection yet" className="cursor-not-allowed text-[var(--color-text-disabled)]">
+              <a href="/recvpayment" className="text-[var(--color-link-action)] hover:underline">
                 Record a customer payment
-              </button>
+              </a>
             </li>
           </ul>
         </div>

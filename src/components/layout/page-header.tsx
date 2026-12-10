@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { MessageSquarePlus } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -42,10 +43,10 @@ export function PageHeader({
           <span aria-current="page" className="text-[var(--color-text-global)] opacity-75">{title}</span>
         </nav>
         {topRight ?? (
-          <button data-hidden-until-wired type="button" disabled className="flex cursor-not-allowed items-center gap-1.5 font-medium text-[var(--color-text-disabled)]">
+          <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
-          </button>
+          </FeedbackButton>
         )}
       </div>
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">

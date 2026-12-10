@@ -8,6 +8,7 @@ import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { InputField } from "@/components/ui/input-field";
+import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
@@ -52,6 +53,7 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
   const txnId = params.get("txnId");
 
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const { items: products } = useProductsServices();
   const [payee, setPayee] = useState(params.get("payee") ?? "");
   const [accountId, setAccountId] = useState("");
   const [bankId, setBankId] = useState("");
@@ -98,6 +100,14 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
         .map(label),
     [accounts, kind, accountId]
   );
+  // A credit memo can also be written against a product or service: it uses that item's income account.
+  const creditLineOptions = useMemo(() => {
+    if (kind !== "creditmemo") return lineOptions;
+    const items = products
+      .filter((p) => p.status === "ACTIVE" && p.incomeAccountId)
+      .map((p) => ({ value: `product:${p.id}`, label: p.name, rightLabel: p.type === "SERVICE" ? "Service" : "Product" }));
+    return [...items, ...lineOptions];
+  }, [kind, products, lineOptions]);
   const payeeOptions = useMemo(() => {
     const pool = rules.contact === "customer" ? customers : rules.contact === "vendor" ? vendors : [];
     const options = pool.map((c) => ({ value: c.name, label: c.name, rightLabel: rules.contact === "customer" ? "Customer" : "Vendor" }));
@@ -224,7 +234,7 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
               {lines.map((line, index) => (
                 <tr key={line.id} className="border-b border-[var(--color-divider-tertiary)]">
                   <td className="px-2 py-2">{index + 1}</td>
-                  <td className="px-2 py-2"><Select value={line.accountId} onChange={(v) => updateLine(line.id, { accountId: v })} options={lineOptions} placeholder="" allowCustomValue={false} /></td>
+                  <td className="px-2 py-2"><Select value={line.accountId} onChange={(v) => updateLine(line.id, { accountId: v.startsWith("product:") ? (products.find((p) => `product:${p.id}` === v)?.incomeAccountId ?? "") : v })} options={creditLineOptions} placeholder="" allowCustomValue={false} /></td>
                   <td className="px-2 py-2"><InputField aria-label={`Line ${index + 1} description`} value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></td>
                   <td className="px-2 py-2"><InputField aria-label={`Line ${index + 1} amount`} inputMode="decimal" value={line.amount} onChange={(event) => updateLine(line.id, { amount: event.target.value })} className="text-right" /></td>
                   <td className="px-2 py-2">

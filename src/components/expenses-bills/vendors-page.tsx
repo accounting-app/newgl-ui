@@ -1,5 +1,8 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
+import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
+import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
 import { copiedContactValues, takeCopiedContact } from "@/lib/contacts/copy-contact";
@@ -88,6 +91,19 @@ export function VendorsPage() {
   const paidTotal = useMemo(() => paidLast30Days.reduce((sum, b) => sum + b.amount, 0), [paidLast30Days]);
 
   const [summaryOpen, setSummaryOpen] = useState(true);
+  const [paymentInfoEmail, setPaymentInfoEmail] = useState<SendEmailRequest | null>(null);
+  // Opens the email dialog with a ready message asking the vendor how they want to be paid; nothing is sent until Send is pressed.
+  function askForPaymentInfo(vendor: Vendor) {
+    const company = activeCompany?.label || activeCompany?.name || "us";
+    setPaymentInfoEmail({
+      kind: "OTHER",
+      relatedId: vendor.id,
+      to: vendor.email ?? "",
+      subject: `Payment details for ${company}`,
+      message: `Hi ${vendor.name},\n\nSo we can pay you, please reply with your preferred payment method and details (bank name, routing and account number for a transfer, or the name and address for a check), and a completed Form W-9 if we do not have one yet.\n\nThank you,\n${company}`,
+      summary: `Request for payment info from ${vendor.name}`
+    });
+  }
   const [search, setSearch] = useState("");
   // The Add / Edit vendor panel: a vendor to edit, "new" to add one, or null when closed.
   const [panel, setPanel] = useState<Vendor | "new" | null>(null);
@@ -303,10 +319,10 @@ export function VendorsPage() {
           </button>
         </h1>
         <div className="flex items-center gap-4">
-          <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
-          </button>
+          </FeedbackButton>
           <div className="relative" ref={payVendorsMenuRef}>
             <div className="flex overflow-hidden rounded-md">
               <Button variant="secondary" className="rounded-r-none" disabled title="No bill-pay integration yet">
@@ -325,9 +341,7 @@ export function VendorsPage() {
                 >
                   Prepare 1099s
                 </a>
-                <button type="button" disabled title="Not available yet" className="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]">
-                  Order checks
-                </button>
+                <OrderChecksLink className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]" disabledClassName="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]" />
               </div>
             ) : null}
           </div>
@@ -580,7 +594,7 @@ export function VendorsPage() {
                           { label: "Write check", onSelect: () => router.push("/check") },
                           { label: "Edit", onSelect: () => startEdit(vendor) },
                           { label: "Make inactive", disabled: vendor.status !== "ACTIVE", onSelect: () => void makeVendorInactive(vendor) },
-                          { label: "Ask for payment info", disabled: true, onSelect: () => undefined }
+                          { label: "Ask for payment info", onSelect: () => askForPaymentInfo(vendor) }
                         ]}
                       />
                     </span>
@@ -639,6 +653,7 @@ export function VendorsPage() {
       </Modal>
 
       {showImportModal ? <ImportVendorsModal onClose={() => setShowImportModal(false)} onCreateVendor={add} /> : null}
+      <SendEmailDialog request={paymentInfoEmail} onClose={() => setPaymentInfoEmail(null)} />
     </>
   );
 }

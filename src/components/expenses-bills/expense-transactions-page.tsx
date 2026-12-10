@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
@@ -433,9 +434,7 @@ export function ExpenseTransactionsPage() {
                   >
                     Pay bills
                   </button>
-                  <button type="button" disabled title="Not available yet" className="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]">
-                    Order checks
-                  </button>
+                  <OrderChecksLink className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]" disabledClassName="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]" />
                 </div>
               ) : null}
             </div>

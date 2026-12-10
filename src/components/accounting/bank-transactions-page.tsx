@@ -1,5 +1,7 @@
 "use client";
 
+import { LinkBankDialog } from "@/components/accounting/link-bank-dialog";
+import { acknowledgeBankFeedLines, getBankFeedLines, getBankFeedStatus, syncBankFeeds } from "@/lib/services/bank-feeds-service";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -246,6 +248,37 @@ export function BankTransactionsPage() {
   const { items: allTxns, hydrated, add, update, remove } = useLocalCollection<PendingBankTxn>(
     txnsKey ?? "newgl:phase1:pending:pending-bank-txns"
   );
+  const [showLinkBank, setShowLinkBank] = useState(false);
+  const [feedTick, setFeedTick] = useState(0);
+  // Bring in new bank lines from connected banks. They land as Pending rows (same id as the feed line, so a line never doubles).
+  const seenFeedIds = useRef(new Set<string>());
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const status = await getBankFeedStatus();
+        if (!status.configured || status.links.length === 0) return;
+        await syncBankFeeds().catch(() => undefined);
+        const lines = await getBankFeedLines();
+        if (cancelled || lines.length === 0) return;
+        const have = new Set(allTxns.map((t) => t.id));
+        for (const line of lines) {
+          if (have.has(line.id) || seenFeedIds.current.has(line.id)) continue;
+          seenFeedIds.current.add(line.id);
+          add({ id: line.id, accountId: line.accountId, date: line.date, description: line.description, payee: line.payee, spent: line.spent, received: line.received, status: "PENDING", createdAt: new Date().toISOString() });
+        }
+        await acknowledgeBankFeedLines(lines.map((l) => l.id));
+      } catch {
+        // Bank feeds are optional; a failure here just means nothing new arrived.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // allTxns is read once per run on purpose: ids already seen are tracked in seenFeedIds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, feedTick]);
   const accountTxns = useMemo(() => allTxns.filter((t) => t.accountId === selectedAccountId), [allTxns, selectedAccountId]);
   const pendingCountByAccount = useMemo(() => {
     const counts = new Map<string, number>();
@@ -693,12 +726,14 @@ export function BankTransactionsPage() {
             <SplitButton
               label="Link account"
               toggleLabel="More link account options"
-              onMainClick={() => toast({ variant: "info", title: "Linking a bank isn't available yet" })}
-              onToggle={() => toast({ variant: "info", title: "Linking a bank isn't available yet" })}
+              onMainClick={() => setShowLinkBank(true)}
+              onToggle={() => setShowLinkBank(true)}
             />
           </>
         }
       />
+
+      {showLinkBank ? <LinkBankDialog onClose={() => setShowLinkBank(false)} onChanged={() => setFeedTick((n) => n + 1)} /> : null}
 
       {/* Account header row */}
       <div className="mb-7 flex flex-wrap items-center gap-x-4 gap-y-2">

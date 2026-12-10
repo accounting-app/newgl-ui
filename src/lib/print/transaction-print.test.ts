@@ -37,6 +37,14 @@ describe("transactionPrintHtml", () => {
     expect(html).not.toContain("A <B>");
   });
 
+  test("check type and alignment come from the saved setup", () => {
+    const voucher = transactionPrintHtml(check, accounts, "Acme", "check", new Map(), { checkType: "voucher", offsetXmm: 3.5, offsetYmm: -2 });
+    expect(voucher).toContain("left:3.5mm;top:-2mm");
+    expect(voucher.match(/class="stub"/g)?.length).toBe(2);
+    const standard = transactionPrintHtml(check, accounts, "Acme", "check", new Map(), { checkType: "standard", offsetXmm: 0, offsetYmm: 0 });
+    expect(standard.match(/class="stub"/g)).toBeNull();
+  });
+
   test("lists debits and credits for a journal entry", () => {
     const html = transactionPrintHtml({ ...check, type: "JOURNAL_ENTRY" }, accounts, "Acme");
     expect(html).toContain("Debits");

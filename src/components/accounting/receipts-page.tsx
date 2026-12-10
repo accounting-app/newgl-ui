@@ -1,5 +1,8 @@
 "use client";
 
+import { FeedbackButton } from "@/components/layout/support-buttons";
+import { ReceiptsEmailDialog } from "@/components/accounting/receipts-email-dialog";
+import { googleDriveConfigured, pickReceiptsFromGoogleDrive } from "@/lib/services/google-drive-picker";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Filter as FilterIcon, HelpCircle, MessageSquarePlus, SlidersHorizontal, Upload } from "lucide-react";
@@ -35,16 +38,6 @@ function isReviewed(receipt: ReceiptRecord): boolean {
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-// A company-scoped label for the "email receipts in" affordance shown
-// below -- display only. There's no real inbound-email pipeline behind
-// it (that's a Phase 1.5+ backend feature), so nothing actually receives
-// mail sent to this address; it exists to keep the reference layout
-// intact rather than to promise a working feature.
-function receiptsInboxAddress(companyName: string): string {
-  const slug = companyName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "company";
-  return `${slug}+receipts@assist.newgl.app`;
 }
 
 // Phase 1.5, Step 5: real persistence -- the file itself now lives in
@@ -89,6 +82,7 @@ export function ReceiptsPage() {
   const [isDragOver, setIsDragOver] = useState(false);
   const [tab, setTab] = useState<"review" | "reviewed">("review");
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
+  const [showEmailSettings, setShowEmailSettings] = useState(false);
   const uploadMenuRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
 
@@ -261,6 +255,19 @@ export function ReceiptsPage() {
     }
   }
 
+  async function handleDrivePick() {
+    try {
+      const files = await pickReceiptsFromGoogleDrive();
+      for (const file of files) await add(file);
+      if (files.length > 0) {
+        setPage(1);
+        toast({ variant: "success", title: `${files.length} ${files.length === 1 ? "receipt" : "receipts"} added from Google Drive` });
+      }
+    } catch (err) {
+      toast({ variant: "error", title: "Could not add from Google Drive", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
   async function handleView(receipt: ReceiptRecord) {
     try {
       const url = await fetchReceiptFileUrl(receipt.id);
@@ -301,23 +308,15 @@ export function ReceiptsPage() {
           <HelpCircle className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
         </h1>
         <div className="flex items-center gap-4">
-          <button
-            type="button"
-            disabled
-            title="Not available yet"
-            className="cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)]"
-          >
+          <button type="button" onClick={() => setShowEmailSettings(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
             Manage email settings
           </button>
-          <button data-hidden-until-wired
-            type="button"
-            disabled
-            title="Not available yet"
+          <FeedbackButton
             className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
           >
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
-          </button>
+          </FeedbackButton>
           <div className="relative" ref={uploadMenuRef}>
             <Button onClick={() => setUploadMenuOpen((v) => !v)} className="flex items-center gap-1.5">
               Upload receipts
@@ -337,9 +336,13 @@ export function ReceiptsPage() {
                 </button>
                 <button
                   type="button"
-                  disabled
-                  title="Google Drive isn't connected yet"
-                  className="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]"
+                  disabled={!googleDriveConfigured()}
+                  title={googleDriveConfigured() ? undefined : "Google Drive isn't set up on this server yet"}
+                  onClick={() => {
+                    setUploadMenuOpen(false);
+                    void handleDrivePick();
+                  }}
+                  className={`block w-full px-3 py-1.5 text-left text-sm ${googleDriveConfigured() ? "text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]" : "cursor-not-allowed text-[var(--color-text-disabled)]"}`}
                 >
                   Upload from Google Drive
                 </button>
@@ -360,11 +363,8 @@ export function ReceiptsPage() {
         </div>
       </div>
 
-      {/* Email-in banner ("Anyone can autofill multiple receipts... by
-          sending files to: <address>") -- disabled for now, since there's
-          no real inbound-email pipeline behind it yet (Phase 1.5+ backend
-          feature). Re-enable once that exists; see receiptsInboxAddress
-          above for the address format this used. */}
+      {/* The company's receipts email address is managed under "Manage email settings" above. */}
+      {showEmailSettings ? <ReceiptsEmailDialog onClose={() => setShowEmailSettings(false)} /> : null}
 
       {/* Drop zone */}
       <div

@@ -5,16 +5,25 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
+import { MAX_CHECK_OFFSET_MM, readCheckSettings, sanitizeCheckSettings, saveCheckSettings } from "@/lib/print/check-settings";
+import { InputField } from "@/components/ui/input-field";
 import type { Transaction } from "@/modules/accounting/domain/models";
 import { localTodayIso } from "@/shared/utils/date";
 
 const STEPS = ["Print sample", "Set up PDF reader", "Adjust alignment"];
 
-// Matches the reference 3-step "Print checks setup" wizard. Step 1 prints a
-// sample check; steps 2-3 (PDF reader and alignment) aren't built yet.
+// The 3-step "Print checks setup" wizard: pick the check type and print a sample, set the print dialog
+// so nothing is scaled, then nudge the text until it lines up. The result is saved per company in this
+// browser and used every time a check is printed.
 export function PrintChecksSetupModal({ companyName, onClose }: { companyName: string; onClose: () => void }) {
   const { toast } = useToast();
-  const [checkType, setCheckType] = useState<"voucher" | "standard">("voucher");
+  const [stepIndex, setStep] = useState(0);
+  const [settings, setSettings] = useState(() => readCheckSettings(companyName));
+  const [offsetX, setOffsetX] = useState(() => String(readCheckSettings(companyName).offsetXmm));
+  const [offsetY, setOffsetY] = useState(() => String(readCheckSettings(companyName).offsetYmm));
+  const checkType = settings.checkType;
+  const setCheckType = (checkType: "voucher" | "standard") => setSettings((current) => ({ ...current, checkType }));
+  const current = sanitizeCheckSettings({ ...settings, offsetXmm: offsetX, offsetYmm: offsetY });
 
   // Made-up data, marked as a sample, to check how text lines up on paper.
   function printSample() {
@@ -29,11 +38,13 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
         { accountId: "bank", type: "CREDIT", amount: 123.45 }
       ]
     } as unknown as Transaction;
-    printHtml(transactionPrintHtml(sample, [], companyName, "check"));
+    printHtml(transactionPrintHtml(sample, [], companyName, "check", new Map(), current));
   }
 
-  function notAvailable() {
-    toast({ variant: "info", title: "Not available yet", description: "Print setup isn't wired up yet -- this screen is a UI preview for now." });
+  function finish() {
+    saveCheckSettings(companyName, current);
+    toast({ variant: "success", title: "Check printing set up", description: "Your check type and alignment are saved for this company." });
+    onClose();
   }
 
   return (
@@ -51,12 +62,12 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
             <div className="flex flex-col items-center gap-1">
               <span
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold ${
-                  index === 0 ? "bg-[var(--color-ui-primary)] text-white" : "border border-[var(--color-divider-tertiary)] text-[var(--color-text-disabled)]"
+                  index === stepIndex ? "bg-[var(--color-ui-primary)] text-white" : "border border-[var(--color-divider-tertiary)] text-[var(--color-text-disabled)]"
                 }`}
               >
                 {index + 1}
               </span>
-              <span className={`text-xs uppercase tracking-wide ${index === 0 ? "text-[var(--color-text-global)]" : "text-[var(--color-text-disabled)]"}`}>{step}</span>
+              <span className={`text-xs uppercase tracking-wide ${index === stepIndex ? "text-[var(--color-text-global)]" : "text-[var(--color-text-disabled)]"}`}>{step}</span>
             </div>
             {index < STEPS.length - 1 ? <span className="h-px w-16 bg-[var(--color-divider-tertiary)]" /> : null}
           </div>
@@ -65,6 +76,8 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
 
       <div className="flex flex-1 overflow-y-auto px-8 py-8">
         <div className="flex-1">
+          {stepIndex === 0 ? (
+            <>
           <h3 className="mb-6 text-lg font-semibold text-[var(--color-text-global)]">Select a check type and print a sample</h3>
 
           <div className="mb-6 flex items-start gap-4">
@@ -83,9 +96,9 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
               </div>
               <p className="mt-2 text-sm text-[var(--color-text-primary)]">
                 You can order{" "}
-                <button type="button" onClick={notAvailable} className="text-[var(--color-link-action)] hover:underline">
+                <span title="Ordering needs a check-printing partner, set up later" className="text-[var(--color-text-disabled)]">
                   checks
-                </button>
+                </span>
                 .
               </p>
             </div>
@@ -110,6 +123,30 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
             <span className="text-sm text-[var(--color-icon-secondary)]">d</span>
             <p className="text-sm text-[var(--color-text-primary)]">Place the sample on top of a blank check page. Hold them both up to the light.</p>
           </div>
+            </>
+          ) : stepIndex === 1 ? (
+            <>
+              <h3 className="mb-6 text-lg font-semibold text-[var(--color-text-global)]">Set up your print dialog</h3>
+              <p className="mb-4 text-sm text-[var(--color-text-primary)]">Checks print from your browser, so the browser must not shrink or move the page. In the print dialog that opens:</p>
+              <ol className="list-decimal space-y-2 pl-6 text-sm text-[var(--color-text-primary)]">
+                <li>Choose your check printer and Letter (8.5 x 11 in) paper.</li>
+                <li>Set Scale to 100% (or &quot;Actual size&quot;). Do not use &quot;Fit to page&quot;.</li>
+                <li>Set Margins to None or Default, and turn off Headers and footers.</li>
+                <li>Print on blank paper first, then go to the next step.</li>
+              </ol>
+              <div className="mt-6"><Button variant="secondary" onClick={printSample}>Print a sample to test these settings</Button></div>
+            </>
+          ) : (
+            <>
+              <h3 className="mb-6 text-lg font-semibold text-[var(--color-text-global)]">Adjust alignment</h3>
+              <p className="mb-4 text-sm text-[var(--color-text-primary)]">Hold the sample over a real check against the light. Move the print right or down with positive numbers, left or up with negative numbers (up to {MAX_CHECK_OFFSET_MM} mm).</p>
+              <div className="flex gap-4">
+                <div className="w-44"><InputField label="Move right (mm)" type="number" step="0.5" value={offsetX} onChange={(event) => setOffsetX(event.target.value)} /></div>
+                <div className="w-44"><InputField label="Move down (mm)" type="number" step="0.5" value={offsetY} onChange={(event) => setOffsetY(event.target.value)} /></div>
+              </div>
+              <div className="mt-6"><Button variant="secondary" onClick={printSample}>Print sample with these settings</Button></div>
+            </>
+          )}
         </div>
 
         <div className="w-[340px] shrink-0 self-start rounded-lg bg-[var(--color-container-background-accent)] p-5">
@@ -125,12 +162,16 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
         <button type="button" onClick={onClose} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
           Cancel
         </button>
+        {stepIndex > 0 ? <Button variant="secondary" onClick={() => setStep(stepIndex - 1)}>Back</Button> : null}
         <div className="flex items-center gap-3">
-          <span className="text-sm text-[var(--color-text-primary)]">Are the fields lined up properly?</span>
-          <Button variant="secondary" onClick={notAvailable}>
-            No, continue setup
-          </Button>
-          <Button onClick={onClose}>Yes, I&apos;m finished with setup</Button>
+          {stepIndex < 2 ? (
+            <Button onClick={() => setStep(stepIndex + 1)}>Continue</Button>
+          ) : (
+            <>
+              <span className="text-sm text-[var(--color-text-primary)]">Are the fields lined up properly?</span>
+              <Button onClick={finish}>Yes, I&apos;m finished with setup</Button>
+            </>
+          )}
         </div>
       </div>
     </div>
