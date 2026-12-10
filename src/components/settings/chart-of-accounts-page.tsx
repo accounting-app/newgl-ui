@@ -973,9 +973,9 @@ function AccountRowActions({
       {open ? (
         <div className="absolute right-0 top-full z-10 mt-1 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 text-left shadow-lg">
           {BANK_FEED_CATEGORIES.has(account.category) ? (
-            <button type="button" disabled title="No bank feed integration yet" className={DISABLED_MENU_ITEM_CLASS}>
+            <Link href="/all-apps/bank-transactions" className={MENU_ITEM_CLASS}>
               Link account
-            </button>
+            </Link>
           ) : null}
           <button
             type="button"
