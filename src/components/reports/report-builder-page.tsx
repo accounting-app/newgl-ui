@@ -17,6 +17,8 @@ import type { Invoice } from "@/lib/services/invoices-service";
 import { buildHierarchyRowsMulti, neededParentNames } from "@/lib/accounting/account-hierarchy";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
+import { reportRowsHtml } from "@/lib/print/rows-html";
 import { REPORT_PERIOD_OPTIONS } from "@/constants/ui";
 
 type Method = "cash" | "accrual";
@@ -82,6 +84,7 @@ export function ReportBuilderPage() {
   const customers = useCustomers();
   const vendors = useVendors();
   const title = params.get("title") ?? "Profit And Loss";
+  const [emailRequest, setEmailRequest] = useState<SendEmailRequest | null>(null);
   const nameId = params.get("nameId") ?? "";
   const isVendor = params.get("kind") === "vendor";
   const contact = (isVendor ? vendors.items : customers.items).find((c) => c.id === nameId);
@@ -166,7 +169,7 @@ export function ReportBuilderPage() {
   const toggle = (key: string) => setClosed((c) => ({ ...c, [key]: !c[key] }));
   const empty = sections.income.length + sections.expense.length + sections.otherIncome.length + sections.otherExpense.length === 0;
 
-  function exportCsv() {
+  function reportLines(): string[][] {
     const lines: string[][] = [[companyName], [title], [longDate(from, to)], [], ["", "Total"]];
     const add = (label: string, rows: Row[], total: number) => {
       if (!rows.length) return;
@@ -179,6 +182,19 @@ export function ReportBuilderPage() {
     add("Other Income", sections.otherIncome, sections.t.otherIncome);
     add("Other Expenses", sections.otherExpense, sections.t.otherExpense);
     lines.push(["Net Income", netIncome.toFixed(2)]);
+    return lines;
+  }
+  function emailReport() {
+    setEmailRequest({
+      kind: "REPORT",
+      subject: `${title} - ${companyName}`,
+      message: `Hello,\n\nHere is the ${title} report (${longDate(from, to)}).`,
+      summary: `${title}, ${longDate(from, to)}`,
+      html: reportRowsHtml([companyName, title, longDate(from, to)], reportLines().slice(4))
+    });
+  }
+  function exportCsv() {
+    const lines = reportLines();
     const csv = lines.map((l) => l.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -225,6 +241,7 @@ export function ReportBuilderPage() {
 
   return (
     <div className="min-h-screen bg-[var(--color-container-background-primary)] pb-10 text-sm text-[var(--color-text-primary)] print:bg-white">
+      <SendEmailDialog request={emailRequest} onClose={() => setEmailRequest(null)} />
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-divider-tertiary)] px-6 pb-4 pt-4 print:hidden">
         <div>
           <div className="mb-3 flex items-center gap-4">
@@ -304,7 +321,7 @@ export function ReportBuilderPage() {
           <div className="relative flex items-center gap-1">
             <button type="button" aria-label="Refresh" title="Refresh" onClick={() => setTick((n) => n + 1)} className={iconBtn}><RefreshCw className="h-4 w-4" /></button>
             <button type="button" aria-label="Expand all" title="Expand / collapse all" onClick={() => setClosed((c): Record<string, boolean> => (Object.values(c).some(Boolean) ? {} : { income: true, expense: true, otherIncome: true, otherExpense: true }))} className={iconBtn}><Maximize2 className="h-4 w-4" /></button>
-            <button type="button" aria-label="Email" title="Email" onClick={soon("Emailing reports")} className={iconBtn}><Mail className="h-4 w-4" /></button>
+            <button type="button" aria-label="Email" title="Email" onClick={emailReport} className={iconBtn}><Mail className="h-4 w-4" /></button>
             <button type="button" aria-label="Print" title="Print" onClick={() => window.print()} className={iconBtn}><Printer className="h-4 w-4" /></button>
             <button type="button" aria-label="Export" title="Export to CSV" onClick={exportCsv} className={iconBtn}><Download className="h-4 w-4" /></button>
             <button type="button" aria-label="More" onClick={() => setMenu(menu === "more" ? null : "more")} className={iconBtn}><MoreVertical className="h-4 w-4" /></button>

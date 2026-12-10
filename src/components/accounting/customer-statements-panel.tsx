@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { buildStatement, nextStatementNumber, STATEMENT_TYPE_LABELS, type StatementInvoice, type StatementType } from "@/lib/accounting/customer-statement";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { printHtml } from "@/lib/print/transaction-print";
 import { statementHtml } from "@/lib/print/statement-print";
 import type { Invoice } from "@/lib/services/invoices-service";
@@ -51,6 +52,7 @@ function toStatementInvoices(invoices: Invoice[], txns: Transaction[]): Statemen
 export function CustomerStatementsPanel({
   customerId,
   customerName,
+  customerEmail,
   invoices,
   txns,
   createOpen,
@@ -59,6 +61,7 @@ export function CustomerStatementsPanel({
 }: {
   customerId: string;
   customerName: string;
+  customerEmail?: string;
   invoices: Invoice[];
   txns: Transaction[];
   createOpen: boolean;
@@ -71,12 +74,25 @@ export function CustomerStatementsPanel({
   const key = activeCompany ? companyScopedKey(activeCompany.name, "customer-statements") : "newgl:phase1:pending:customer-statements";
   const [all, setAll] = usePersistedJSON<SavedStatement[]>(key, []);
   const [dateFilter, setDateFilter] = useState("12m");
+  const [emailRequest, setEmailRequest] = useState<SendEmailRequest | null>(null);
   const statementInvoices = useMemo(() => toStatementInvoices(invoices, txns), [invoices, txns]);
 
   const cutoff = DATE_FILTERS.find((f) => f.value === dateFilter)?.months;
   const shown = all
     .filter((s) => s.customerId === customerId && (cutoff == null || s.createdOn >= monthsAgoIso(cutoff)))
     .sort((a, b) => b.createdOn.localeCompare(a.createdOn) || Number(b.number) - Number(a.number));
+
+  function email(statement: SavedStatement) {
+    setEmailRequest({
+      kind: "STATEMENT",
+      relatedId: statement.id,
+      to: customerEmail ?? "",
+      subject: `Statement ${statement.number} from ${companyName}`,
+      message: `Hi ${customerName},\n\nYour statement is below.\n\nThank you for your business.`,
+      summary: `Statement ${statement.number}`,
+      html: statementHtml(buildStatement(statementInvoices, statement.type, statement.startDate, statement.endDate), companyName, customerName, statement.number)
+    });
+  }
 
   function print(statement: SavedStatement) {
     printHtml(statementHtml(buildStatement(statementInvoices, statement.type, statement.startDate, statement.endDate), companyName, customerName, statement.number));
@@ -92,6 +108,7 @@ export function CustomerStatementsPanel({
 
   return (
     <div className="mt-8">
+      <SendEmailDialog request={emailRequest} onClose={() => setEmailRequest(null)} />
       <div className="mb-4 flex items-end gap-3">
         <div className="w-[190px]">
           <Select label="Date" value={dateFilter} onChange={setDateFilter} options={DATE_FILTERS.map((f) => ({ value: f.value, label: f.label }))} placeholder="Last 12 months" allowCustomValue={false} optionSize="sm" />
@@ -122,6 +139,7 @@ export function CustomerStatementsPanel({
                 <td className="px-3 py-3">{STATEMENT_TYPE_LABELS[s.type]}</td>
                 <td className="px-3 py-3">
                   <button type="button" onClick={() => print(s)} className={LINK}>Print</button>
+                  <button type="button" onClick={() => email(s)} className={`${LINK} ml-4`}>Send</button>
                   <button type="button" onClick={() => setAll(all.filter((x) => x.id !== s.id))} className={`${LINK} ml-4`}>Delete</button>
                 </td>
               </tr>

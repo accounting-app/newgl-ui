@@ -22,9 +22,10 @@ type Props = {
   onToggleAll: () => void;
   onPrint: () => void;
   onExport: () => void;
+  onEmail?: () => void;
 };
 
-export function ReportCardToolbar({ density, zoom, onDensity, onZoom, sisterHref, sisterLabel, onRefresh, onToggleAll, onPrint, onExport }: Props) {
+export function ReportCardToolbar({ density, zoom, onDensity, onZoom, sisterHref, sisterLabel, onRefresh, onToggleAll, onPrint, onExport, onEmail }: Props) {
   const [menu, setMenu] = useState<"view" | "more" | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -60,7 +61,7 @@ export function ReportCardToolbar({ density, zoom, onDensity, onZoom, sisterHref
       <div className="relative flex items-center gap-1">
         <button type="button" aria-label="Refresh" title="Refresh" onClick={onRefresh} className={ICON}><RefreshCw className="h-4 w-4" /></button>
         <button type="button" aria-label="Expand or collapse all rows" title="Expand / collapse all rows" onClick={onToggleAll} className={ICON}><Maximize2 className="h-4 w-4" /></button>
-        <button type="button" aria-label="Email" title="Emailing reports isn't available yet" disabled className={ICON}><Mail className="h-4 w-4" /></button>
+        <button type="button" aria-label="Email" title="Email this report" onClick={onEmail} disabled={!onEmail} className={ICON}><Mail className="h-4 w-4" /></button>
         <button type="button" aria-label="Print" title="Print" onClick={onPrint} className={ICON}><Printer className="h-4 w-4" /></button>
         <button type="button" aria-label="Export" title="Export to CSV" onClick={onExport} className={ICON}><Download className="h-4 w-4" /></button>
         <button type="button" aria-label="More" aria-expanded={menu === "more"} onClick={() => setMenu(menu === "more" ? null : "more")} className={ICON}><MoreVertical className="h-4 w-4" /></button>

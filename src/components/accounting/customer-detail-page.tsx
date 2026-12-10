@@ -19,6 +19,7 @@ import { CustomerEditDrawer, type CustomerEditSection } from "@/components/accou
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import type { UpdateCustomerInput } from "@/lib/services/customers-service";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { CustomerStatementsPanel } from "@/components/accounting/customer-statements-panel";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { useCompany } from "@/lib/company/company-provider";
@@ -230,12 +231,34 @@ export function CustomerDetailPage() {
     return null;
   }
   const { items: products } = useProductsServices();
+  const [emailRequest, setEmailRequest] = useState<SendEmailRequest | null>(null);
   async function printTransaction(t: Transaction) {
     try {
       const [saved, accounts] = await Promise.all([services.transactionService.getTransactionById(t.id), services.accountService.listAccounts()]);
       printHtml(transactionPrintHtml(saved, accounts, activeCompany?.label || activeCompany?.name || "", "document", new Map(products.map((p) => [p.id, p.name]))));
     } catch (err) {
       toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  // Send: the same page Print shows, under a message, to the customer's email.
+  async function emailTransaction(t: Transaction) {
+    try {
+      const [saved, accounts] = await Promise.all([services.transactionService.getTransactionById(t.id), services.accountService.listAccounts()]);
+      const company = activeCompany?.label || activeCompany?.name || "";
+      const invoice = invoiceByTxn.get(t.id);
+      const number = saved.details?.number ?? saved.referenceNumber ?? "";
+      const label = titleCase(t.type);
+      setEmailRequest({
+        kind: invoice ? "INVOICE" : t.type === "SALES_RECEIPT" ? "SALES_RECEIPT" : t.type === "RECEIVE_PAYMENT" ? "PAYMENT_RECEIPT" : "OTHER",
+        relatedId: t.id,
+        to: customer?.email ?? "",
+        subject: `${label}${number ? ` ${number}` : ""} from ${company}`,
+        message: `Hi ${customer?.name ?? ""},\n\nPlease find your ${label.toLowerCase()}${number ? ` ${number}` : ""} below.\n\nThank you for your business.`,
+        summary: `${label}${number ? ` ${number}` : ""}, ${money(SIGNED(t))}`,
+        html: transactionPrintHtml(saved, accounts, company, "document", new Map(products.map((p) => [p.id, p.name])))
+      });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not prepare the email", description: err instanceof Error ? err.message : undefined });
     }
   }
   async function printPackingSlip(t: Transaction) {
@@ -251,8 +274,7 @@ export function CustomerDetailPage() {
   const rowMenuItems = (t: Transaction) => {
     const viewEdit = FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : [];
     const duplicate = { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } };
-    // Sending needs an email service (UI_GAPS_PLAN.md, Phase 3), so it stays visible and switched off.
-    const send = { label: "Send", disabled: true, onSelect: () => undefined };
+    const send = { label: "Send", onSelect: () => void emailTransaction(t) };
     const packingSlip = { label: "Print packing slip", onSelect: () => void printPackingSlip(t) };
     const voidItem = { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") };
     const deleteItem = { label: "Delete", onSelect: () => void removeTransaction(t, "delete") };
@@ -308,6 +330,7 @@ export function CustomerDetailPage() {
 
   return (
     <div className="text-[var(--color-text-primary)]">
+      <SendEmailDialog request={emailRequest} onClose={() => setEmailRequest(null)} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Link href="/all-apps/customer-hub/customers" className={`flex items-center gap-1 text-lg ${LINK}`}>
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
@@ -593,7 +616,7 @@ export function CustomerDetailPage() {
                   </div>
                 </div>
               ) : tab === "Statements" ? (
-                customer ? <CustomerStatementsPanel customerId={customer.id} customerName={customer.name} invoices={invoices.filter((i) => i.customerId === customer.id)} txns={txns} createOpen={statementOpen} onCreateOpen={() => setStatementOpen(true)} onCreateClose={() => setStatementOpen(false)} /> : null
+                customer ? <CustomerStatementsPanel customerId={customer.id} customerName={customer.name} customerEmail={customer.email} invoices={invoices.filter((i) => i.customerId === customer.id)} txns={txns} createOpen={statementOpen} onCreateOpen={() => setStatementOpen(true)} onCreateClose={() => setStatementOpen(false)} /> : null
               ) : tab === "Recurring Transactions" ? (
                 <div className="mt-4">
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
