@@ -46,7 +46,10 @@ const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   REFUND: "Refund",
   EXPENSE: "Expense",
   TRANSFER: "Transfer",
-  JOURNAL_ENTRY: "Journal entry"
+  JOURNAL_ENTRY: "Journal entry",
+  CREDIT_MEMO: "Credit memo",
+  VENDOR_CREDIT: "Vendor credit",
+  CREDIT_CARD_CREDIT: "Credit card credit"
 };
 
 // Matches the reference's exact "All transactions" filter list, not a raw
@@ -374,6 +377,8 @@ export function ExpenseTransactionsPage() {
     setNewTxnMenuOpen(false);
     if (type === "EXPENSE") router.push("/expense");
     else if (type === "CHECK") router.push("/check");
+    else if (type === "VENDOR_CREDIT") router.push("/vendorcredit");
+    else if (type === "CREDIT_CARD_CREDIT") router.push("/cccredit");
     else setActiveFormType(type);
   }
 

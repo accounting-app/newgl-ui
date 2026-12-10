@@ -21,8 +21,8 @@ export function findPayableAccount(accounts: Account[]): Account | undefined {
 }
 
 const SIDES = {
-  customer: { type: "RECEIVE_PAYMENT", posting: "CREDIT", category: "ACCOUNTS_RECEIVABLE" },
-  vendor: { type: "BILL_PAYMENT", posting: "DEBIT", category: "ACCOUNTS_PAYABLE" }
+  customer: { types: ["RECEIVE_PAYMENT", "CREDIT_MEMO"], posting: "CREDIT", category: "ACCOUNTS_RECEIVABLE" },
+  vendor: { types: ["BILL_PAYMENT", "VENDOR_CREDIT"], posting: "DEBIT", category: "ACCOUNTS_PAYABLE" }
 } as const;
 
 /**
@@ -41,7 +41,7 @@ export function unappliedPayments(
   const accountIds = new Set(accounts.filter((account) => account.category === side.category).map((account) => account.id));
   if (!name) return [];
   return transactions
-    .filter((txn) => txn.type === side.type && txn.status === "POSTED" && !txn.reversedAt && txn.payee === name)
+    .filter((txn) => (side.types as readonly string[]).includes(txn.type) && txn.status === "POSTED" && !txn.reversedAt && txn.payee === name)
     .map((txn) => {
       const original = txn.postings.filter((p) => p.type === side.posting && accountIds.has(p.accountId)).reduce((sum, p) => sum + Math.round(p.amount * 100), 0);
       const left = original - Math.round((applied.get(txn.id) ?? 0) * 100);

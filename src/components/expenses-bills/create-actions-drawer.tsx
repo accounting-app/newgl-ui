@@ -25,7 +25,7 @@ export const CREATE_ACTIONS: CreateAction[] = [
   { id: "record-expense", label: "Record expense", href: "/expense", group: "top" },
   { id: "add-vendor", label: "Add vendor", href: "/all-apps/expenses-bills/vendors?new=1", group: "vendors" },
   { id: "print-checks", label: "Print checks", disabledReason: "Not available yet", group: "vendors" },
-  { id: "create-vendor-credit", label: "Create vendor credit", disabledReason: "Not available yet", group: "vendors" }
+  { id: "create-vendor-credit", label: "Create vendor credit", href: "/vendorcredit", group: "vendors" }
 ];
 
 export const DEFAULT_FAVORITE_ACTION_IDS = ["upload-multiple-bills", "create-bill", "schedule-online-payment", "pay-bills", "record-expense"];

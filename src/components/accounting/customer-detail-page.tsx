@@ -46,7 +46,7 @@ const RECURRING_MODE_LABEL: Record<RecurringTemplate["mode"], string> = { SCHEDU
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
 // Money coming back out to the customer (a refund or a deposit that reverses one) is listed as a negative.
-const SIGNED = (t: Transaction) => (t.type === "REFUND" || t.type === "DEPOSIT" ? -AMOUNT(t) : AMOUNT(t));
+const SIGNED = (t: Transaction) => (t.type === "REFUND" || t.type === "DEPOSIT" || t.type === "CREDIT_MEMO" ? -AMOUNT(t) : AMOUNT(t));
 const LINK = "text-[var(--color-link-action)]";
 const PAGE_SIZE = 50;
 type TxnStatus = { label: string; paid?: boolean };
@@ -366,7 +366,7 @@ export function CustomerDetailPage() {
               { label: "Estimate", onSelect: () => router.push("/all-apps/customer-hub/estimates") },
               { label: "Payment Link", disabled: true, onSelect: () => undefined },
               { label: "Sales Receipt", onSelect: () => router.push("/salesreceipt") },
-              { label: "Credit memo", disabled: true, onSelect: () => undefined },
+              { label: "Credit memo", onSelect: () => router.push(`/creditmemo?payee=${encodeURIComponent(customer?.name ?? "")}`) },
               { label: "Statement", onSelect: () => { setTab("Statements"); setStatementOpen(true); } }
             ]}
           />

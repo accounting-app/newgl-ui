@@ -42,7 +42,7 @@ const money = (value: number) => value.toLocaleString("en-US", { style: "currenc
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
 // A bill payment is money paid against a bill, so it is listed as a negative (like QuickBooks).
-const SIGNED = (t: Transaction) => (t.type === "BILL_PAYMENT" ? -AMOUNT(t) : AMOUNT(t));
+const SIGNED = (t: Transaction) => (t.type === "BILL_PAYMENT" || t.type === "VENDOR_CREDIT" || t.type === "CREDIT_CARD_CREDIT" ? -AMOUNT(t) : AMOUNT(t));
 const LINK = "text-[var(--color-link-action)]";
 const PAGE_SIZE = 50;
 const TH = "px-3 py-3 text-left text-[13px] font-semibold uppercase text-[var(--color-text-global)]";
@@ -344,8 +344,8 @@ export function VendorDetailPage() {
               { label: "Bill", onSelect: () => router.push(`/all-apps/expenses-bills/bills?new=1&vendor=${encodeURIComponent(nameId)}`) },
               { label: "Expense", onSelect: () => router.push("/expense?rt=close") },
               { label: "Check", onSelect: () => router.push("/check?rt=close") },
-              { label: "Vendor Credit", disabled: true, onSelect: () => undefined },
-              { label: "Pay down credit card", disabled: true, onSelect: () => undefined }
+              { label: "Vendor Credit", onSelect: () => router.push(`/vendorcredit?payee=${encodeURIComponent(vendor?.name ?? "")}`) },
+              { label: "Pay down credit card", onSelect: () => router.push("/paydowncard") }
             ]}
           />
         </div>
