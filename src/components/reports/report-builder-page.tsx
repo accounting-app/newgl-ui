@@ -249,7 +249,7 @@ export function ReportBuilderPage() {
           </div>
         </div>
         <div className="flex flex-col items-end gap-4">
-          <button type="button" onClick={soon("Feedback")} className="flex items-center gap-2 hover:underline"><MessageSquareText className="h-4 w-4" aria-hidden="true" />Give feedback</button>
+          <button data-hidden-until-wired type="button" onClick={soon("Feedback")} className="flex items-center gap-2 hover:underline"><MessageSquareText className="h-4 w-4" aria-hidden="true" />Give feedback</button>
           <div className="relative flex items-center gap-5">
             <button type="button" onClick={soon("Run Presets")} className={LINK}>Run Presets</button>
             <button type="button" onClick={() => setMenu(menu === "actions" ? null : "actions")} className={`flex items-center gap-1 ${LINK}`}>Report Actions<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></button>

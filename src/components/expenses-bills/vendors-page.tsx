@@ -295,7 +295,7 @@ export function VendorsPage() {
           </button>
         </h1>
         <div className="flex items-center gap-4">
-          <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </button>

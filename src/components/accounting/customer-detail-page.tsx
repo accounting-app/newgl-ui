@@ -333,7 +333,7 @@ export function CustomerDetailPage() {
           >
             Customer P&amp;L
           </button>
-          <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
+          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             Give feedback
           </button>
@@ -512,7 +512,7 @@ export function CustomerDetailPage() {
                     </div>
                     <div className="flex items-center gap-4 text-base">
                       <Link href="/all-apps/recurring-transactions" className={`${LINK} hover:underline`}>View Recurring Templates</Link>
-                      <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className={`flex items-center gap-2 ${LINK}`}><MessageSquareHeart className="h-5 w-5" aria-hidden="true" />Feedback</button>
+                      <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className={`flex items-center gap-2 ${LINK}`}><MessageSquareHeart className="h-5 w-5" aria-hidden="true" />Feedback</button>
                     </div>
                   </div>
                   <table className="w-full border-collapse text-sm">

@@ -514,7 +514,7 @@ function ChartOfAccountsMain() {
             <button type="button" onClick={jumpToLast} className="mr-3 inline-flex h-[35px] items-center rounded-full bg-[var(--color-action-standard)] px-[21px] text-[15px] font-bold text-white hover:opacity-90">
               Jump to Last
             </button>
-            <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="mr-[17px] flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
+            <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="mr-[17px] flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
               <MessageSquarePlus className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
               Feedback
             </button>

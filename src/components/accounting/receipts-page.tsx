@@ -309,7 +309,7 @@ export function ReceiptsPage() {
           >
             Manage email settings
           </button>
-          <button
+          <button data-hidden-until-wired
             type="button"
             disabled
             title="Not available yet"

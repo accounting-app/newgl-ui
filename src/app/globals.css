@@ -45,3 +45,9 @@ body {
   outline: 2px solid var(--color-qbo-green);
   outline-offset: 2px;
 }
+
+/* Pin, Help and Give feedback are hidden until they have something to do (UI_GAPS_PLAN.md, A7/A17).
+   To bring them back, delete this rule. */
+[data-hidden-until-wired] {
+  display: none !important;
+}

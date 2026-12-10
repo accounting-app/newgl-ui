@@ -194,7 +194,7 @@ export function PayBillsFormPage() {
       <div className="px-6 pb-8 pt-5">
         <section className="rounded-lg bg-[var(--color-container-background-secondary)] px-6 py-5">
           <div className="flex justify-end">
-            <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 font-medium text-[var(--color-link-action)] hover:underline"><MessageSquareText className="h-5 w-5" aria-hidden="true" />Give feedback</button>
+            <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 font-medium text-[var(--color-link-action)] hover:underline"><MessageSquareText className="h-5 w-5" aria-hidden="true" />Give feedback</button>
           </div>
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div className="flex flex-wrap items-start gap-4">

@@ -181,7 +181,7 @@ export function TransactionFormModal({
           {type === "CHECK" ? `Check #${checkNo || nextCheckNumber}` : TITLES[type]}
         </h2>
         <div className="flex items-center gap-4">
-          <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             Give feedback
           </button>
           <IconButton icon={Settings} label="Settings" size="sm" />
