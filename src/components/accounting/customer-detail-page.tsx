@@ -41,7 +41,7 @@ import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import type { Transaction } from "@/modules/accounting/domain/models";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const RECURRING_KIND_LABEL: Record<RecurringTemplate["kind"], string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry" };
+const RECURRING_KIND_LABEL: Record<RecurringTemplate["kind"], string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry", BILL: "Bill" };
 const RECURRING_MODE_LABEL: Record<RecurringTemplate["mode"], string> = { SCHEDULED: "Scheduled", REMINDER: "Reminder", UNSCHEDULED: "Unscheduled" };
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);

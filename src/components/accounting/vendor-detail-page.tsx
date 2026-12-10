@@ -16,6 +16,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { clearVendorBalance } from "@/lib/vendors/inactive-adjustment";
 import { copiedContactFrom, stashCopiedContact } from "@/lib/contacts/copy-contact";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { createClient } from "@/lib/supabase/client";
@@ -274,8 +275,13 @@ export function VendorDetailPage() {
     if (!vendor) return;
     if (!(await confirmMakeInactive(openBalance !== 0 ? [vendor.name] : []))) return;
     try {
+      // Clear the open balance with an adjusting journal entry first, so a failure leaves the vendor as it was.
+      if (openBalance !== 0) {
+        const problem = await clearVendorBalance(services, accounts, vendor.name, openBalance, localTodayIso());
+        if (problem) return toast({ variant: "error", title: "Could not make inactive", description: problem });
+      }
       await vendors.update(vendor.id, { status: "ARCHIVED" });
-      toast({ variant: "success", title: "Vendor made inactive" });
+      toast({ variant: "success", title: "Vendor made inactive", description: openBalance !== 0 ? "An adjusting journal entry cleared the balance." : undefined });
       router.push("/all-apps/expenses-bills/vendors");
     } catch (err) {
       toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });

@@ -3,6 +3,10 @@
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
 import { useState } from "react";
+import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
+import { createRecurring } from "@/lib/services/recurring-service";
+import { findPayableAccount } from "@/lib/accounting/receivables";
+import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
 import { ChevronDown, GripVertical, History, Plus, Settings, Sparkles, Trash2, Upload, X } from "lucide-react";
@@ -107,6 +111,7 @@ export function TransactionFormModal({
 }) {
   const { toast } = useToast();
   const attachments = useFormAttachments();
+  const tpl = useRecurringTemplate();
   const [payeeId, setPayeeId] = useState(initialPayeeId);
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
@@ -167,6 +172,41 @@ export function TransactionFormModal({
     const vendorName = vendors.find((v) => v.id === payeeId)?.name ?? "";
     const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
     printHtml(billFormPrintHtml({ vendorName, billNo, billDate, dueDate, memo, total, lines: lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ category: accountName(l.categoryAccountId), description: l.description, amount: Number(l.amount) || 0 })) }));
+  }
+
+  // Make recurring (bills): the schedule is saved as a template; each occurrence posts a bill.
+  async function saveBillTemplate() {
+    const head = tpl.buildBody();
+    if ("error" in head) return toast({ variant: "error", title: head.error });
+    const vendor = vendors.find((v) => v.id === payeeId);
+    if (!vendor) return toast({ variant: "error", title: "Choose a vendor first" });
+    const category = singleBillCategory(lines);
+    if ("problem" in category || total <= 0) return toast({ variant: "error", title: "problem" in category ? category.problem : "The bill total must be more than zero" });
+    try {
+      const services = getServiceContainer();
+      let payableId = findPayableAccount(accounts as never)?.id;
+      if (!payableId) payableId = (await services.accountService.createAccount({ code: String(2000 + accounts.length), name: "Accounts Payable", category: "ACCOUNTS_PAYABLE", currency: "USD" })).id;
+      const dueDays = Math.max(0, Math.round((Date.parse(dueDate) - Date.parse(billDate)) / 86_400_000));
+      await createRecurring({
+        ...head,
+        kind: "BILL",
+        payload: {
+          memo: memo.trim() || undefined,
+          payee: vendor.name,
+          accountLabel: accounts.find((a) => a.id === category.categoryAccountId)?.name,
+          postings: [
+            { accountId: category.categoryAccountId, type: "DEBIT", amount: total },
+            { accountId: payableId, type: "CREDIT", amount: total }
+          ],
+          bill: { vendorId: vendor.id, billNumber: billNo.trim() || undefined, dueDays }
+        },
+        formState: { vendorId: vendor.id, memo, lines }
+      });
+      toast({ variant: "success", title: "Recurring bill saved" });
+      onClose();
+    } catch (err) {
+      toast({ variant: "error", title: "Could not save this template", description: err instanceof Error ? err.message : undefined });
+    }
   }
 
   async function handleSave(andClose: boolean, andNew = false) {
@@ -257,6 +297,13 @@ export function TransactionFormModal({
         ) : null}
 
         <div className="flex-1 overflow-y-auto">
+          {tpl.active ? (
+            <div className="border-b border-[var(--color-divider-tertiary)] px-6 py-4">
+              <p className="mb-3 text-sm font-semibold text-[var(--color-text-global)]">Recurring Bill</p>
+              <RecurringNameRow tpl={tpl} />
+              <RecurringIntervalRow tpl={tpl} />
+            </div>
+          ) : null}
           {/* Header fields */}
           <div className="flex items-start justify-between gap-8 bg-[var(--color-container-background-accent)] px-6 py-6">
             <div className="flex-1">
@@ -507,10 +554,19 @@ export function TransactionFormModal({
               Print
             </button>
           ) : null}
-          <button type="button" disabled title={type === "BILL" ? "Bills can't repeat yet" : "Not available yet"} className="cursor-not-allowed text-[var(--color-text-disabled)]">
-            Make recurring
-          </button>
+          {type === "BILL" ? (
+            <button type="button" onClick={() => (tpl.active ? tpl.cancel() : tpl.start(billDate))} className="text-[var(--color-link-action)] hover:underline">
+              {tpl.active ? "Cancel make recurring" : "Make recurring"}
+            </button>
+          ) : (
+            <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-[var(--color-text-disabled)]">
+              Make recurring
+            </button>
+          )}
         </div>
+        {tpl.active ? (
+          <Button onClick={() => void saveBillTemplate()}>Save template</Button>
+        ) : (
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => handleSave(false)}>
             Save
@@ -531,6 +587,7 @@ export function TransactionFormModal({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );
