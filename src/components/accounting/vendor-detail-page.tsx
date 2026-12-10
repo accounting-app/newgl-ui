@@ -25,6 +25,7 @@ import { VendorEditDrawer, type VendorEditSection } from "@/components/accountin
 import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { recategorizeBody, singleCategoryLine } from "@/lib/accounting/recategorize";
 import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
 import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
 import { useContactNotes, useCustomFields } from "@/lib/hooks/use-contact-records";
@@ -204,6 +205,18 @@ export function VendorDetailPage() {
 
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const expenseAccountOptions = useMemo(() => accounts.filter((a) => a.category === "EXPENSE" || a.category === "OTHER_EXPENSE").map((a) => ({ value: a.id, label: a.name })), [accounts]);
+  // A one-line expense or check can be moved to another expense account right in the list.
+  async function changeCategory(t: Transaction, accountId: string) {
+    const body = recategorizeBody(t, accountById, accountId);
+    if (!body) return;
+    try {
+      const saved = await services.transactionService.updateTransaction(t.id, body);
+      setTxns((current) => current.map((x) => (x.id === t.id ? saved : x)));
+      toast({ variant: "success", title: "Category changed" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not change the category", description: err instanceof Error ? err.message : undefined });
+    }
+  }
   function categoryOf(t: Transaction): string {
     const expense = t.postings.find((p) => accountById.get(p.accountId)?.category === "EXPENSE" || accountById.get(p.accountId)?.category === "OTHER_EXPENSE");
     const line = expense ?? t.postings.find((p) => p.type === "DEBIT" && p.accountId !== t.sourceAccountId);
@@ -510,7 +523,18 @@ export function VendorDetailPage() {
                           <td className="px-3 py-3">{titleCase(t.type)}</td>
                           <td className="px-3 py-3">{t.referenceNumber ?? ""}</td>
                           <td className="px-3 py-3">{t.payee}</td>
-                          <td className="px-3 py-3">{categoryOf(t)}</td>
+                          <td className="px-3 py-3">
+                            {singleCategoryLine(t, accountById) ? (
+                              <select
+                                aria-label={`Category for ${t.referenceNumber || t.type}`}
+                                value={singleCategoryLine(t, accountById)!.accountId}
+                                onChange={(e) => void changeCategory(t, e.target.value)}
+                                className="max-w-[200px] rounded border border-[var(--color-input-border-primary)] bg-transparent px-1 py-1 text-sm"
+                              >
+                                {expenseAccountOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                              </select>
+                            ) : categoryOf(t)}
+                          </td>
                           {showMemo ? <td className="px-3 py-3">{t.memo ?? ""}</td> : null}
                           <td className="px-3 py-3 text-right">{money(SIGNED(t))}</td>
                           {showStatus ? <td className="px-3 py-3">{t.status === "VOIDED" ? "Voided" : ""}</td> : null}

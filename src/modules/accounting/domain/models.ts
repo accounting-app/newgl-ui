@@ -218,7 +218,7 @@ export type CreateAccountInput = Pick<
 > & { subtype?: string };
 
 export type UpdateAccountInput = Partial<
-  Pick<Account, "name" | "status" | "subtype" | "allowManualEntries" | "locked" | "sortOrder" | "description">
+  Pick<Account, "name" | "status" | "subtype" | "allowManualEntries" | "locked" | "sortOrder" | "description" | "category">
 >;
 
 export type CreateTransactionInput = Pick<

@@ -9,6 +9,7 @@ import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
 import { accountTypeKeyForCategory, DETAIL_TYPES_BY_ACCOUNT_TYPE } from "@/constants/account-detail-types";
+import { typeChangeBlocker, typeChoices } from "@/lib/accounting/account-type-change";
 import { orderedChartRows, planAccountMove } from "@/lib/accounting/chart-move";
 import type { AccountService } from "@/modules/accounting/application/contracts";
 import type { Account } from "@/modules/accounting/domain/models";
@@ -87,6 +88,17 @@ export function ChartEditMode({ accounts, accountService, columns, onReload, onA
       await accountService.updateAccount(account.id, { name: next });
       onLog(`Renamed "${account.name}" to "${next}"`);
     }, "Could not rename this account");
+  }
+
+  async function saveType(account: Account, value: string) {
+    const category = value as Account["category"];
+    if (category === account.category) return;
+    const first = DETAIL_TYPES_BY_ACCOUNT_TYPE[accountTypeKeyForCategory(category)]?.[0];
+    await run(account, async () => {
+      // The detail types differ by account type, so the first one of the new type is chosen.
+      await accountService.updateAccount(account.id, { category, ...(first ? { subtype: first } : {}) });
+      onLog(`Changed the account type of "${account.name}" to ${ACCOUNT_CATEGORY_LABELS[category]}`);
+    }, "Could not change the account type");
   }
 
   async function saveDetail(account: Account, detail: string) {
@@ -232,7 +244,7 @@ export function ChartEditMode({ accounts, accountService, columns, onReload, onA
                           onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
                         />
                       </div>
-                      <Select value={account.category} onChange={() => undefined} options={[{ value: account.category, label: ACCOUNT_CATEGORY_LABELS[account.category] }]} disabled allowCustomValue={false} placeholder="Account type" />
+                      <span title={typeChangeBlocker(account) ?? undefined} className="block"><Select value={account.category} onChange={(value) => void saveType(account, value)} options={typeChoices(account.category).map((c) => ({ value: c, label: ACCOUNT_CATEGORY_LABELS[c] }))} disabled={busy || typeChangeBlocker(account) !== null} allowCustomValue={false} placeholder="Account type" /></span>
                       <Select value={account.subtype ?? ""} onChange={(value) => void saveDetail(account, value)} options={detailOptions} disabled={locked || busy} allowCustomValue={false} placeholder="Detail type" />
                       {columns.includes("description") ? (
                         <InputField
