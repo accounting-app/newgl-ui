@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import type { Estimate, EstimateStatus } from "@/lib/services/estimates-service";
 import { useSalesData } from "@/components/sales/use-sales-data";
+import { createInvoice } from "@/lib/services/invoices-service";
 import { EstimateFormDrawer } from "@/components/customer-hub/estimate-form-drawer";
 
 function formatMoney(value: number): string {
@@ -46,6 +47,28 @@ export function EstimatesPage() {
       await updateEstimate(estimateId, { status });
     } catch (err) {
       toast({ variant: "error", title: "Could not update this estimate", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  // Turns an estimate into an invoice for the same customer, item, amount and memo, due in 30 days, and marks the estimate accepted.
+  async function handleCreateInvoice(estimate: Estimate) {
+    try {
+      const today = new Date();
+      const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const due = new Date(today);
+      due.setDate(due.getDate() + 30);
+      const invoice = await createInvoice({
+        customerId: estimate.customerId,
+        productServiceId: estimate.productServiceId,
+        invoiceDate: iso(today),
+        dueDate: iso(due),
+        amount: estimate.amount,
+        memo: estimate.memo
+      });
+      if (estimate.status === "OPEN") await updateEstimate(estimate.id, { status: "ACCEPTED" });
+      toast({ variant: "success", title: `Invoice ${invoice.invoiceNumber ?? ""} created from this estimate`.replace("  ", " ") });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not create an invoice", description: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -137,6 +160,11 @@ export function EstimatesPage() {
                           Decline
                         </button>
                       </>
+                    ) : null}
+                    {estimate.status !== "DECLINED" ? (
+                      <button type="button" onClick={() => handleCreateInvoice(estimate)} className="font-medium text-[var(--color-link-action)] hover:underline">
+                        Create invoice
+                      </button>
                     ) : null}
                     <button type="button" onClick={() => handleDelete(estimate.id)} className="font-medium text-[var(--color-negative)] hover:underline">
                       Delete

@@ -58,7 +58,7 @@ export function InvoicesPage() {
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const tabCounts = useMemo(() => Object.fromEntries(TABS.map((s) => [s, invoices.filter((i) => i.status === s).length])), [invoices]);
   const tabInvoices = useMemo(() => invoices.filter((i) => i.status === tab).sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)), [invoices, tab]);
-  const total = useMemo(() => tabInvoices.reduce((sum, i) => sum + i.amount, 0), [tabInvoices]);
+  const total = useMemo(() => tabInvoices.reduce((sum, i) => sum + (i.status === "OPEN" ? i.openBalance : i.amount), 0), [tabInvoices]);
 
   async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
     try {
@@ -209,7 +209,9 @@ export function InvoicesPage() {
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{invoice.invoiceNumber || "--"}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(invoice.invoiceDate)}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(invoice.dueDate)}</td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{formatMoney(invoice.amount)}</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{formatMoney(invoice.amount)}
+                    {invoice.status === "OPEN" && invoice.openBalance > 0 && invoice.openBalance < invoice.amount ? <span className="block text-xs text-[var(--color-text-primary)]">{formatMoney(invoice.openBalance)} due</span> : null}
+                  </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">
                     <InvoiceStatusText invoice={invoice} />
                   </td>
