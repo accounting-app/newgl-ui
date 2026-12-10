@@ -4,6 +4,8 @@ import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CreditCard, Landmark, Paperclip, MessageSquare, Pencil, Plus, Printer, RefreshCw, Search, Settings, Share, X } from "lucide-react";
 import { BankTxnDetailForm, PURPOSE_OPTIONS } from "@/components/accounting/bank-txn-detail-form";
 import { CategorySuggestionMarker, PayeeSuggestionMarker } from "@/components/accounting/bank-txn-row-suggestion";
@@ -150,6 +152,7 @@ export function BankTransactionsPage() {
     return counts;
   }, [bankFiles.all]);
   const [postedTransactions, setPostedTransactions] = useState<Transaction[]>([]);
+  const router = useRouter();
   const reloadAccounts = () => services.accountService.listAccounts().then(setAccounts).catch(() => setAccounts([]));
   useEffect(() => {
     void reloadAccounts();
@@ -1311,6 +1314,13 @@ export function BankTransactionsPage() {
           rows={visibleTxns.filter((t) => selectedIds.has(t.id))}
           tab={tab}
           onClear={() => setSelectedIds(new Set())}
+          // Editing a posted transaction opens its own form (one at a time, and only for types that have a full form).
+          editHref={(row) => {
+            const txn = postedTransactions.find((t) => t.id === row.postedTransactionId);
+            const path = txn ? FULL_FORM_PATHS[txn.type] : undefined;
+            return txn && path ? `${path}?txnId=${txn.id}` : null;
+          }}
+          onEdit={(href) => router.push(href)}
           onPost={async (rows) => {
             let posted = 0;
             for (const row of rows) if (await postRow(row, { quiet: true })) posted += 1;
@@ -1483,6 +1493,8 @@ function SelectionBar({
   rows,
   tab,
   onClear,
+  editHref,
+  onEdit,
   onPost,
   onExclude,
   onUndo
@@ -1490,10 +1502,13 @@ function SelectionBar({
   rows: DisplayRow[];
   tab: PendingTxnStatus;
   onClear: () => void;
+  editHref: (row: DisplayRow) => string | null;
+  onEdit: (href: string) => void;
   onPost: (rows: DisplayRow[]) => void;
   onExclude: (rows: DisplayRow[]) => void;
   onUndo: (rows: DisplayRow[]) => void;
 }) {
+  const singleEditHref = rows.length === 1 ? editHref(rows[0]) : null;
   const out = rows.filter((r) => r.spent);
   const incoming = rows.filter((r) => r.received);
   const outTotal = out.reduce((sum, r) => sum + (r.spent ?? 0), 0);
@@ -1526,7 +1541,13 @@ function SelectionBar({
           <button type="button" className={button} onClick={() => onUndo(rows)}>
             Undo
           </button>
-          <button type="button" className={button} disabled title="Editing from here isn't available yet">
+          <button
+            type="button"
+            className={button}
+            disabled={!singleEditHref}
+            title={singleEditHref ? undefined : "Select one transaction that has its own form"}
+            onClick={() => singleEditHref && onEdit(singleEditHref)}
+          >
             Edit
           </button>
           <button type="button" className={button} disabled title="Messages aren't available yet">

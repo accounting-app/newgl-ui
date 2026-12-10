@@ -438,10 +438,6 @@ export function BillsPage() {
             </button>
           ))}
         </div>
-        <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1 text-sm font-medium text-[var(--color-text-disabled)]">
-          How to manage bills
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
       </div>
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">

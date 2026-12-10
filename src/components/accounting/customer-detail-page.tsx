@@ -244,13 +244,13 @@ export function CustomerDetailPage() {
       toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
     }
   }
-  const soonItem = (what: string) => () => toast({ variant: "info", title: `${what} isn't available yet` });
   // QuickBooks shows a different menu for each kind of row: a payment can only be printed, voided or deleted;
   // a sales receipt or invoice can also print a packing slip; everything else gets the general menu.
   const rowMenuItems = (t: Transaction) => {
     const viewEdit = FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : [];
     const duplicate = { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } };
-    const send = { label: "Send", onSelect: soonItem("Send") };
+    // Sending needs an email service (UI_GAPS_PLAN.md, Phase 3), so it stays visible and switched off.
+    const send = { label: "Send", disabled: true, onSelect: () => undefined };
     const packingSlip = { label: "Print packing slip", onSelect: () => void printPackingSlip(t) };
     const voidItem = { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") };
     const deleteItem = { label: "Delete", onSelect: () => void removeTransaction(t, "delete") };
