@@ -23,3 +23,8 @@ export const BASE_API_URL =
 // name (mirrors newgl-api's LEDGER_NAME default -- see configuration/index.ts
 // there). Revisit once multiple ledgers per tenant are exposed in the UI.
 export const PRIMARY_LEDGER_NAME = "company";
+
+// Google Drive picker for receipts. Both are public by design (they identify the app, not a secret) and must be
+// restricted in Google Cloud to this site's address. Empty means the Drive option stays off.
+export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
+export const GOOGLE_PICKER_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY ?? "";

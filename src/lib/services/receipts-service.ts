@@ -90,3 +90,8 @@ export async function fetchReceiptFileUrl(receiptId: string): Promise<string> {
   const blob = await response.blob();
   return URL.createObjectURL(blob);
 }
+
+export type ReceiptInbox = { configured: boolean; address?: string; enabled: boolean };
+export const getReceiptInbox = () => request<ReceiptInbox>(BASE_API_URL, "/receipts-inbox");
+export const updateReceiptInbox = (patch: { enabled?: boolean; regenerate?: boolean }) =>
+  request<ReceiptInbox>(BASE_API_URL, "/receipts-inbox", { method: "PUT", body: JSON.stringify(patch) });
