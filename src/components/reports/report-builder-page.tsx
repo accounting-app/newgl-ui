@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyName } from "@/lib/company/use-company-name";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -13,7 +14,7 @@ import type { Invoice } from "@/lib/services/invoices-service";
 import { buildHierarchyRowsMulti, neededParentNames } from "@/lib/accounting/account-hierarchy";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
-import { REPORT_PERIOD_OPTIONS, REPORT_USER_NAME } from "@/constants/ui";
+import { REPORT_PERIOD_OPTIONS } from "@/constants/ui";
 
 type Method = "cash" | "accrual";
 type Row = { name: string; amount: number };
@@ -71,6 +72,7 @@ function longDate(from: string, to: string): string {
 // "Profit and Loss <name>" report exists today: the ledger P&L filtered to
 // the transactions filed under one customer or (kind=vendor) one vendor.
 export function ReportBuilderPage() {
+  const companyName = useCompanyName();
   const params = useSearchParams();
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
@@ -155,7 +157,7 @@ export function ReportBuilderPage() {
   const empty = sections.income.length + sections.expense.length + sections.otherIncome.length + sections.otherExpense.length === 0;
 
   function exportCsv() {
-    const lines: string[][] = [[REPORT_USER_NAME], [title], [longDate(from, to)], [], ["", "Total"]];
+    const lines: string[][] = [[companyName], [title], [longDate(from, to)], [], ["", "Total"]];
     const add = (label: string, rows: Row[], total: number) => {
       if (!rows.length) return;
       lines.push([label]);
@@ -284,7 +286,7 @@ export function ReportBuilderPage() {
         </div>
 
         <div className="mb-4 text-center">
-          <h1 className="text-2xl font-semibold">{REPORT_USER_NAME}</h1>
+          <h1 className="text-2xl font-semibold">{companyName}</h1>
           <p>{title}</p>
           <p className="font-medium">{longDate(from, to)}</p>
         </div>

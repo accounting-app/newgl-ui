@@ -1,10 +1,15 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { filterCollapsed } from "@/lib/accounting/account-hierarchy";
 import type { HierarchyRow, HierarchyRowWithValues } from "@/lib/accounting/account-hierarchy";
 
 export type ReportValueColumn = { key: string; format: "money" | "percent" };
+
+export type FormatValue = (value: number, format: "money" | "percent") => { text: string; negative: boolean };
+/** A report that wraps its tables in this provider has every account row written the same way (Customize settings). */
+export const ReportFormatContext = createContext<FormatValue | null>(null);
 
 type ReportAccountRowsProps = {
   rows: HierarchyRow[] | HierarchyRowWithValues[];
@@ -22,6 +27,11 @@ type ReportAccountRowsProps = {
    * Only the first column stays clickable for drill-down.
    */
   columns?: ReportValueColumn[];
+  /**
+   * How an amount is written. Without it the amount is shown as an absolute dollar value (Trial Balance);
+   * Profit and Loss passes the Customize settings, which keep the sign and the number format.
+   */
+  formatValue?: FormatValue;
 };
 
 function formatMoney(value: number): string {
@@ -59,8 +69,13 @@ export function ReportAccountRows({
   onToggleCollapse,
   onDrillAmount,
   columns,
+  formatValue: formatProp,
 }: ReportAccountRowsProps) {
+  const fromContext = useContext(ReportFormatContext);
+  const formatValue = formatProp ?? fromContext ?? undefined;
   const visible = filterCollapsed(rows, collapsedNames);
+  const show = (value: number, format: "money" | "percent") => formatValue?.(value, format) ?? { text: formatCell(value, format), negative: false };
+  const red = (negative: boolean) => (negative ? "text-red-600" : "");
 
   return (
     <>
@@ -72,9 +87,9 @@ export function ReportAccountRows({
         return (
           <tr
             key={`${rowKeyPrefix}-${row.fullName}`}
-            className="border-b border-[var(--color-container-background-secondary)]"
+            className="report-row border-b border-[var(--color-container-background-secondary)]"
           >
-            <td className="py-1 pr-3 text-[var(--color-text-primary)]" style={{ paddingLeft }}>
+            <td className="py-1 pr-3 text-[var(--color-text-primary)]" style={{ paddingLeft }} data-depth={row.depth}>
               {row.hasChildren ? (
                 <button
                   type="button"
@@ -103,12 +118,12 @@ export function ReportAccountRows({
                       aria-label={`View transactions for ${row.label}`}
                       className="text-[var(--color-link-text)] hover:underline"
                     >
-                      {formatCell(values?.[index] ?? 0, column.format)}
+                      <span className={red(show(values?.[index] ?? 0, column.format).negative)}>{show(values?.[index] ?? 0, column.format).text}</span>
                     </button>
                   </td>
                 ) : (
-                  <td key={column.key} className="px-3 py-1 text-right text-[var(--color-text-primary)]">
-                    {formatCell(values?.[index] ?? 0, column.format)}
+                  <td key={column.key} className={`px-3 py-1 text-right text-[var(--color-text-primary)] ${red(show(values?.[index] ?? 0, column.format).negative)}`}>
+                    {show(values?.[index] ?? 0, column.format).text}
                   </td>
                 )
               )
@@ -120,7 +135,7 @@ export function ReportAccountRows({
                   aria-label={`View transactions for ${row.label}`}
                   className="text-[var(--color-link-text)] hover:underline"
                 >
-                  {formatMoney(row.amount)}
+                  <span className={red(show(row.amount, "money").negative)}>{show(row.amount, "money").text}</span>
                 </button>
               </td>
             )}

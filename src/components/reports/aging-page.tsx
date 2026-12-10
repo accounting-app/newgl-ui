@@ -1,12 +1,12 @@
 "use client";
 
+import { useCompanyName } from "@/lib/company/use-company-name";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
 import { REPORT_NAV_ITEMS } from "@/constants/reports";
-import { REPORT_USER_NAME } from "@/constants/ui";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { AGING_BUCKETS, computeAging, type AgingBucket, type AgingRow } from "@/modules/accounting/domain/aging";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
@@ -95,6 +95,7 @@ export function AgingPage() {
 }
 
 function AgingPageInner() {
+  const companyName = useCompanyName();
   const services = useMemo(() => getServiceContainer(), []);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -180,7 +181,7 @@ function AgingPageInner() {
             </Button>
           </div>
           <div className="mb-4 text-center">
-            <h2 className="text-[28px] font-medium text-[var(--color-text-global)] mb-2">{REPORT_USER_NAME}</h2>
+            <h2 className="text-[28px] font-medium text-[var(--color-text-global)] mb-2">{companyName}</h2>
             <p className="text-[16px] text-[var(--color-text-primary)] mb-2">A/R &amp; A/P Aging</p>
             <p className="text-xs text-[var(--color-icon-secondary)]">As of {asOfDate || isoDate(new Date())}</p>
           </div>

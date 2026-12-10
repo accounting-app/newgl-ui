@@ -11,6 +11,8 @@ type ReportSectionProps = {
   headerClassName?: string;
   /** Number of value columns to the right of the label (default 1, e.g. compare/columnar reports). */
   valueColumnCount?: number;
+  /** Cells shown on the header row while the section is collapsed (its total, as in QuickBooks). */
+  collapsedSummary?: ReactNode;
   /** Rows rendered below the header when the section is open. */
   children?: ReactNode;
 };
@@ -36,6 +38,7 @@ export function ReportSection({
   onToggle,
   headerClassName = "bg-[var(--color-report-row-alt)]",
   valueColumnCount = 1,
+  collapsedSummary,
   children
 }: ReportSectionProps) {
   return (
@@ -61,7 +64,7 @@ export function ReportSection({
             {label}
           </span>
         </td>
-        <td className="px-3 py-1" colSpan={valueColumnCount} />
+        {!isOpen && collapsedSummary ? collapsedSummary : <td className="px-3 py-1" colSpan={valueColumnCount} />}
       </tr>
       {isOpen ? children : null}
     </>

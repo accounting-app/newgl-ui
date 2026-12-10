@@ -24,6 +24,23 @@ export const ACCOUNT_CATEGORY_LABELS: Record<Account["category"], string> = {
   OTHER_INCOME: "Other Income"
 };
 
+// QBO lists accounts by type in this order (Chart of accounts and the Account List report).
+export const ACCOUNT_TYPE_ORDER: Account["category"][] = [
+  "BANK",
+  "ACCOUNTS_RECEIVABLE",
+  "OTHER_CURRENT_ASSET",
+  "FIXED_ASSET",
+  "ACCOUNTS_PAYABLE",
+  "CREDIT_CARD",
+  "OTHER_CURRENT_LIABILITY",
+  "LONG_TERM_LIABILITY",
+  "EQUITY",
+  "INCOME",
+  "EXPENSE",
+  "OTHER_INCOME",
+  "OTHER_EXPENSE"
+];
+
 export const REGISTER_INFLOW_ROW_TYPES = new Set<RegisterEntry["transactionType"]>([
   "DEPOSIT",
   "SALES_RECEIPT",
@@ -72,7 +89,6 @@ export const REGISTER_FILTER_INITIAL_STATE = {
   to: ""
 };
 
-export const REPORT_USER_NAME = DEFAULT_TOP_HEADER_USER_NAME;
 export const REPORT_DEFAULT_PERIOD = "this_year_to_date" as const;
 export const REPORT_DEFAULT_DISPLAY_COLUMNS_BY = "customer" as const;
 export const REPORT_DEFAULT_COMPARE_TO = "none" as const;
