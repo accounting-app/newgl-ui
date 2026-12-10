@@ -23,6 +23,7 @@ import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { nextAccountCode } from "@/lib/accounting/next-account-code";
+import { SALES_TAX_ACCOUNT_NAME, parsePercent, taxCents, type SalesTaxRate } from "@/lib/accounting/sales-tax";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { usePaymentMethods } from "@/lib/hooks/use-payment-methods";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
@@ -101,6 +102,13 @@ export function SalesReceiptFormPage() {
   const fieldsKey = activeCompany ? companyScopedKey(activeCompany.name, "sales-receipt-hidden-fields") : "newgl:phase1:pending:sales-receipt-hidden-fields";
   const [hiddenFields, setHiddenFields] = usePersistedJSON<string[]>(fieldsKey, []);
   const show = (id: string) => !hiddenFields.includes(id);
+  // Sales tax: rates are kept per company in the browser; the chosen one is saved on the receipt itself.
+  const [taxRates, setTaxRates] = usePersistedJSON<SalesTaxRate[]>(activeCompany ? companyScopedKey(activeCompany.name, "sales-tax-rates") : "newgl:phase1:pending:sales-tax-rates", []);
+  const [tax, setTax] = useState<{ name: string; percent: number } | null>(null);
+  const [taxOpen, setTaxOpen] = useState(false);
+  const [newRateName, setNewRateName] = useState("");
+  const [newRatePercent, setNewRatePercent] = useState("");
+  const [rateError, setRateError] = useState<string | null>(null);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const customizeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -156,9 +164,11 @@ export function SalesReceiptFormPage() {
   // ?txnId= opens a saved sales receipt to edit it (the register's "Edit").
   const { loaded, setLoaded, loadError } = useSavedTransaction(txnId, "SALES_RECEIPT", "a sales receipt", (txn) => {
     const debits = txn.postings.filter((p) => p.type === "DEBIT");
-    const credits = txn.postings.filter((p) => p.type === "CREDIT");
+    const allCredits = txn.postings.filter((p) => p.type === "CREDIT");
+    const credits = allCredits.filter((p) => p.details?.salesTax !== "1");
     if (debits.length !== 1 || credits.length === 0) return CANNOT_SHOW;
     const d = txn.details ?? {};
+    setTax(d.taxName && Number(d.taxRate) > 0 ? { name: d.taxName, percent: Number(d.taxRate) } : null);
     setDepositId(debits[0].accountId);
     setDate(txn.transactionDate);
     setCustomer(txn.payee ?? "");
@@ -224,7 +234,9 @@ export function SalesReceiptFormPage() {
   const activeProducts = useMemo(() => products.filter((p) => p.status === "ACTIVE"), [products]);
   const productOptions = useMemo(() => activeProducts.map((p) => ({ value: p.id, label: p.name, rightLabel: p.type === "SERVICE" ? "Service" : "Product" })), [activeProducts]);
   const incomeAccountOptions = useMemo(() => incomeAccounts.map((a) => ({ value: a.id, label: a.name })), [incomeAccounts]);
-  const totalCents = lines.reduce((sum, l) => sum + lineAmount(l), 0);
+  const subtotalCents = lines.reduce((sum, l) => sum + lineAmount(l), 0);
+  const salesTaxCents = tax ? taxCents(subtotalCents, tax.percent) : 0;
+  const totalCents = subtotalCents + salesTaxCents;
 
   const closePage = () => leaveFormPage(router);
   const printSaved = useTransactionPrint();
@@ -240,6 +252,7 @@ export function SalesReceiptFormPage() {
     setLines(startingLines());
     setMessage("");
     setStatement("");
+    setTax(null);
     attachments.reset();
     setError(null);
     if (nextNumber) setNumber(nextNumber);
@@ -284,11 +297,18 @@ export function SalesReceiptFormPage() {
     setSaving(true);
     setError(null);
     try {
-      const total = used.reduce((sum, l) => sum + lineAmount(l), 0) / 100;
+      const subtotal = used.reduce((sum, l) => sum + lineAmount(l), 0);
+      const owed = tax ? taxCents(subtotal, tax.percent) : 0;
+      let taxAccountId = "";
+      if (owed > 0) {
+        const existing = accounts.find((a) => a.name === SALES_TAX_ACCOUNT_NAME && a.category === "OTHER_CURRENT_LIABILITY");
+        taxAccountId = existing?.id ?? (await services.accountService.createAccount({ code: nextAccountCode(accounts), name: SALES_TAX_ACCOUNT_NAME, category: "OTHER_CURRENT_LIABILITY", currency: "USD" })).id;
+      }
+      const total = (subtotal + owed) / 100;
       if (txnId && !loaded) throw new Error(loadError ?? "This transaction is still loading.");
       const body = {
         paymentMethod: method || undefined,
-        details: formDetails({ email, cc, bcc, billing, message, number, refNo, sendLater: sendLater ? "1" : "" }),
+        details: formDetails({ email, cc, bcc, billing, message, number, refNo, sendLater: sendLater ? "1" : "", ...(owed > 0 && tax ? { taxName: tax.name, taxRate: String(tax.percent), taxAmount: (owed / 100).toFixed(2) } : {}) }),
         transactionDate: date,
         referenceNumber: refNo.trim() || number,
         memo: statement.trim() || undefined,
@@ -303,7 +323,8 @@ export function SalesReceiptFormPage() {
             amount: lineAmount(line) / 100,
             description: line.description.trim() || undefined,
             details: formDetails({ productId: line.productId, qty: line.qty, rate: line.rate })
-          }))
+          })),
+          ...(owed > 0 ? [{ accountId: taxAccountId, type: "CREDIT" as const, amount: owed / 100, description: `${tax?.name} (${tax?.percent}%)`, details: { salesTax: "1" } }] : [])
         ]
       };
       if (loaded) {
@@ -604,8 +625,42 @@ export function SalesReceiptFormPage() {
             </div> : null}
           </div>
           <dl className="w-[565px] max-w-full space-y-6 text-lg text-[var(--color-text-global)]">
-            <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(totalCents / 100)}</dd></div>
-            <div className="text-right"><button type="button" disabled title="Sales tax isn't available yet" className="cursor-not-allowed text-base text-[var(--color-link-action)] opacity-70">Add sales tax</button></div>
+            <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(subtotalCents / 100)}</dd></div>
+            {tax ? (
+              <div className="flex items-center justify-between"><dt>{tax.name} ({tax.percent}%) <button type="button" onClick={() => setTax(null)} className="ml-2 text-sm text-[var(--color-link-action)] hover:underline">Remove</button></dt><dd>{money(salesTaxCents / 100)}</dd></div>
+            ) : (
+              <div className="text-right"><button type="button" onClick={() => setTaxOpen((v) => !v)} className="text-base text-[var(--color-link-action)] hover:underline">Add sales tax</button></div>
+            )}
+            {taxOpen && !tax ? (
+              <div className="space-y-3 rounded-md border border-[var(--color-divider-tertiary)] p-4 text-base">
+                {taxRates.length > 0 ? (
+                  <ul className="space-y-1">
+                    {taxRates.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between">
+                        <button type="button" onClick={() => { setTax({ name: r.name, percent: r.percent }); setTaxOpen(false); }} className="text-[var(--color-link-action)] hover:underline">{r.name} ({r.percent}%)</button>
+                        <button type="button" aria-label={`Delete rate ${r.name}`} onClick={() => setTaxRates((current) => current.filter((x) => x.id !== r.id))} className="text-sm text-[var(--color-icon-secondary)] hover:underline">Delete</button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <div className="flex items-end gap-3">
+                  <div className="flex-1"><label className={LABEL} htmlFor="tax-name">New rate name</label><input id="tax-name" value={newRateName} onChange={(event) => setNewRateName(event.target.value)} className={`${INPUT_BASE_CLASSES} h-10 w-full rounded px-3 text-sm`} /></div>
+                  <div className="w-24"><label className={LABEL} htmlFor="tax-percent">Rate %</label><input id="tax-percent" inputMode="decimal" value={newRatePercent} onChange={(event) => setNewRatePercent(event.target.value)} className={`${INPUT_BASE_CLASSES} h-10 w-full rounded px-3 text-sm`} /></div>
+                  <button type="button" onClick={() => {
+                    const percent = parsePercent(newRatePercent);
+                    if (!newRateName.trim()) return setRateError("Name the rate.");
+                    if (percent === null) return setRateError("Enter a rate above 0 and up to 100.");
+                    setRateError(null);
+                    setTaxRates((current) => [...current, { id: `rate-${Date.now()}`, name: newRateName.trim(), percent }]);
+                    setTax({ name: newRateName.trim(), percent });
+                    setNewRateName("");
+                    setNewRatePercent("");
+                    setTaxOpen(false);
+                  }} className="h-10 rounded-md border-2 border-[var(--color-ui-primary)] px-4 font-medium text-[var(--color-ui-primary)]">Add</button>
+                </div>
+                {rateError ? <p role="alert" className="text-sm text-[var(--color-negative)]">{rateError}</p> : null}
+              </div>
+            ) : null}
             <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{money(totalCents / 100)}</dd></div>
             <div className="flex justify-between"><dt>Amount received</dt><dd>{money(totalCents / 100)}</dd></div>
             <div className="flex justify-between border-t border-[var(--color-divider-tertiary)] pt-6 font-semibold"><dt>Balance due</dt><dd>{money(0)}</dd></div>
