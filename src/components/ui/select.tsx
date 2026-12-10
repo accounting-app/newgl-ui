@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, HelpCircle } from "lucide-react";
 import { InputField } from "@/components/ui/input-field";
@@ -75,6 +75,8 @@ export function Select({
   const [isOpen, setIsOpen] = useState(false);
   const [isFiltering, setIsFiltering] = useState(false);
   const [openDescriptionValue, setOpenDescriptionValue] = useState<string | null>(null);
+  // The option the arrow keys are on (-1 = none yet); Enter picks it.
+  const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   // Where the portal menu sits: just under the box (or above it when there is no room below).
@@ -151,6 +153,40 @@ export function Select({
     });
   }, [isFiltering, options, query]);
 
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [query, isOpen]);
+
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    menuRef.current?.querySelector<HTMLElement>(`[data-option-index="${activeIndex}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex]);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      if (isOpen) {
+        event.stopPropagation();
+        setIsOpen(false);
+      }
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (filteredOptions.length === 0) return;
+      event.preventDefault();
+      if (!isOpen) {
+        setIsOpen(true);
+        return;
+      }
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActiveIndex((current) => (current < 0 ? (step === 1 ? 0 : filteredOptions.length - 1) : (current + step + filteredOptions.length) % filteredOptions.length));
+      return;
+    }
+    if (event.key === "Enter" && isOpen && activeIndex >= 0 && filteredOptions[activeIndex]) {
+      event.preventDefault();
+      handleSelectOption(filteredOptions[activeIndex]!);
+    }
+  }
+
   function handleSelectOption(option: SelectOption) {
     setQuery(option.label);
     setIsFiltering(false);
@@ -200,14 +236,15 @@ export function Select({
                   ? "bg-[var(--color-action-passive-subtle-hover)]"
                   : "bg-[var(--color-action-passive-subtle-active)] hover:bg-[var(--color-action-passive-subtle-hover)] focus-visible:bg-[var(--color-action-passive-subtle-focus)] active:bg-[var(--color-action-passive-subtle-active)]"
                 : "hover:bg-[var(--color-action-passive-subtle-hover)]";
+              const activeClassName = index === activeIndex ? "bg-[var(--color-action-passive-subtle-hover)] outline outline-1 -outline-offset-1 outline-[var(--color-ui-primary)]" : "";
               return (
-                <div key={option.value}>
+                <div key={option.value} data-option-index={index}>
                   {showGroupHeader ? (
                     <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">
                       {option.group}
                     </p>
                   ) : null}
-                  <div className={`flex items-center ${rowHighlightClassName}`}>
+                  <div className={`flex items-center ${rowHighlightClassName} ${activeClassName}`}>
                     <button
                       type="button"
                       onMouseDown={(event) => event.preventDefault()}
@@ -277,6 +314,7 @@ export function Select({
           placeholder={placeholder}
           id={label ? generatedId : undefined}
           onFocus={() => setIsOpen(true)}
+          onKeyDown={handleKeyDown}
           onClick={() => {
             setIsOpen(true);
             setIsFiltering(false);

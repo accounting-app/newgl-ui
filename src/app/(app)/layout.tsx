@@ -5,6 +5,7 @@ import { TenantProvider } from "@/lib/tenant/tenant-provider";
 import { CompanyProvider } from "@/lib/company/company-provider";
 import { RecurringRunner } from "@/components/accounting/recurring-runner";
 import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
+import { SelectOnFocus } from "@/components/layout/select-on-focus";
 import { ToastProvider } from "@/components/ui/toast/toast-provider";
 
 type AppGroupLayoutProps = Readonly<{
@@ -27,6 +28,7 @@ export default function AppGroupLayout({ children }: AppGroupLayoutProps) {
             <AppShell>{children}</AppShell>
             <RecurringRunner />
             <ConfirmDialogHost />
+            <SelectOnFocus />
           </CompanyProvider>
         </OnboardingGate>
       </TenantProvider>
