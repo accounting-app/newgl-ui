@@ -3,6 +3,8 @@
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
 import { useState } from "react";
+import { AttachmentsField } from "@/components/accounting/attachments-field";
+import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
 import { ChevronDown, GripVertical, History, Plus, Settings, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -99,10 +101,12 @@ export function TransactionFormModal({
    * which need a real ledger transaction posted, deferred for now), so
    * when the caller passes this, Save actually creates a Bill instead
    * of just showing the "UI preview only" toast. */
-  onSaveBill?: (input: BillSaveInput) => Promise<void>;
+  /** Returns the id of the transaction the bill posted, so attachments can be linked to it. */
+  onSaveBill?: (input: BillSaveInput) => Promise<string | undefined | void>;
   onClose: () => void;
 }) {
   const { toast } = useToast();
+  const attachments = useFormAttachments();
   const [payeeId, setPayeeId] = useState(initialPayeeId);
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
@@ -177,7 +181,7 @@ export function TransactionFormModal({
         return;
       }
       try {
-        await onSaveBill({
+        const postedId = await onSaveBill({
           vendorId: payeeId,
           billNumber: billNo.trim(),
           billDate,
@@ -186,6 +190,7 @@ export function TransactionFormModal({
           categoryAccountId: category.categoryAccountId,
           memo: memo.trim()
         });
+        if (postedId) await attachments.linkTo(postedId).catch(() => toast({ variant: "error", title: "Bill saved, but the attachments could not be linked" }));
         toast({ variant: "success", title: "Bill added" });
         if (andNew) resetForm();
         else if (andClose) onClose();
@@ -474,15 +479,7 @@ export function TransactionFormModal({
                 <div>
                   <Textarea label="Memo" value={memo} onChange={(e) => setMemo(e.target.value)} rows={4} />
                 </div>
-                <div>
-                  <p className="mb-1 text-xs text-[var(--color-icon-secondary)]">Attachments</p>
-                  <div className="rounded-lg border border-dashed border-[var(--color-divider-tertiary)] py-6 text-center">
-                    <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)]">
-                      Add attachment
-                    </button>
-                    <p className="mt-1 text-xs text-[var(--color-icon-secondary)]">Max file size: 20 MB</p>
-                  </div>
-                </div>
+                <AttachmentsField attachments={attachments} formLabel={TITLES[type]} />
               </div>
             </div>
           ) : null}

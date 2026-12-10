@@ -859,7 +859,7 @@ export function BillsPage() {
           vendors={vendors}
           nextCheckNumber={1}
           onSaveBill={async (input) => {
-            await add({
+            const created = await add({
               vendorId: input.vendorId,
               billNumber: input.billNumber || undefined,
               billDate: input.billDate,
@@ -868,6 +868,7 @@ export function BillsPage() {
               categoryAccountId: input.categoryAccountId,
               memo: input.memo || undefined
             });
+            return created.postedTransactionId;
           }}
           onClose={() => {
             setShowNewBillModal(false);
