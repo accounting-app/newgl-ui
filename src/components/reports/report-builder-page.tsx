@@ -2,6 +2,9 @@
 
 import { useCompanyName } from "@/lib/company/use-company-name";
 import { useEffect, useMemo, useState } from "react";
+import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Maximize2, MessageSquareText, MoreVertical, Printer, RefreshCw, Mail, StickyNote } from "lucide-react";
@@ -92,7 +95,14 @@ export function ReportBuilderPage() {
   const [txns, setTxns] = useState<Transaction[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const [menu, setMenu] = useState<"actions" | "more" | null>(null);
+  const [menu, setMenu] = useState<"actions" | "more" | "presets" | "saveas" | null>(null);
+  // Save As / Run Presets and the note, kept per company in this browser.
+  const { activeCompany } = useCompany();
+  const keyFor = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
+  const [saved, setSaved] = usePersistedJSON<SavedReport<{ preset: string; from: string; to: string; method: Method }>[]>(keyFor("saved-reports"), []);
+  const [notes, setNotes] = usePersistedJSON<Record<string, string>>(keyFor("report-notes"), {});
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [saveName, setSaveName] = useState("");
   const [tick, setTick] = useState(0);
   const [generatedAt, setGeneratedAt] = useState(() => new Date());
 
@@ -251,7 +261,20 @@ export function ReportBuilderPage() {
         <div className="flex flex-col items-end gap-4">
           <button data-hidden-until-wired type="button" onClick={soon("Feedback")} className="flex items-center gap-2 hover:underline"><MessageSquareText className="h-4 w-4" aria-hidden="true" />Give feedback</button>
           <div className="relative flex items-center gap-5">
-            <button type="button" onClick={soon("Run Presets")} className={LINK}>Run Presets</button>
+            <div className="relative">
+              <button type="button" onClick={() => setMenu(menu === "presets" ? null : "presets")} className={`flex items-center gap-1 ${LINK}`}>Run Presets<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></button>
+              {menu === "presets" && (
+                <div role="menu" className="absolute right-0 top-8 z-10 w-60 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
+                  {reportsOfType(saved, "payee-profit-loss").length === 0 ? <p className="px-3 py-2 text-[var(--color-icon-secondary)]">No saved versions yet. Use Save As.</p> : null}
+                  {reportsOfType(saved, "payee-profit-loss").map((r) => (
+                    <div key={r.id} className="flex items-center justify-between px-3 py-1.5 hover:bg-[var(--color-container-background-secondary)]">
+                      <button type="button" role="menuitem" className={LINK} onClick={() => { setPreset(r.state.preset); setRange({ from: r.state.from, to: r.state.to }); setMethod(r.state.method); setMenu(null); }}>{r.name}</button>
+                      <button type="button" aria-label={`Delete ${r.name}`} className="text-xs text-[var(--color-icon-secondary)] hover:underline" onClick={() => setSaved((c) => removeReport(c, r.id))}>Delete</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <button type="button" onClick={() => setMenu(menu === "actions" ? null : "actions")} className={`flex items-center gap-1 ${LINK}`}>Report Actions<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></button>
             {menu === "actions" && (
               <div className="absolute right-24 top-8 z-10 w-48 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
@@ -260,7 +283,16 @@ export function ReportBuilderPage() {
               </div>
             )}
             <button type="button" disabled title="Customizing reports isn't available yet" className="cursor-not-allowed rounded border border-[var(--color-text-primary)] px-4 py-2 opacity-60">Customize</button>
-            <button type="button" disabled title="Saving reports isn't available yet" className="cursor-not-allowed rounded bg-[#0b4a3a] px-5 py-2 font-semibold text-white opacity-60">Save As</button>
+            <div className="relative">
+              <button type="button" onClick={() => setMenu(menu === "saveas" ? null : "saveas")} className="rounded bg-[#0b4a3a] px-5 py-2 font-semibold text-white">Save As</button>
+              {menu === "saveas" && (
+                <div className="absolute right-0 top-12 z-10 w-64 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-3 shadow-lg">
+                  <label htmlFor="save-report-name" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Name this version</label>
+                  <input id="save-report-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} className="h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-2" />
+                  <button type="button" disabled={!saveName.trim()} onClick={() => { setSaved((c) => saveReport(c, { name: saveName, reportType: "payee-profit-loss", state: { preset, from, to, method } }, localId(), new Date().toISOString())); setSaveName(""); setMenu(null); toast({ variant: "success", title: "Saved", description: "Find it under Run Presets." }); }} className="mt-2 rounded bg-[#0b4a3a] px-4 py-1.5 font-semibold text-white disabled:opacity-60">Save</button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -311,8 +343,16 @@ export function ReportBuilderPage() {
         </table>
         {empty && <p className="py-6 text-center text-[var(--color-icon-secondary)]">No transactions for {payeeName || (isVendor ? "this vendor" : "this customer")} in this period.</p>}
 
+        {notes["payee-profit-loss"] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{notes["payee-profit-loss"]}</p> : null}
+        {noteOpen ? (
+          <div className="mt-6 print:hidden">
+            <label htmlFor="report-note" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Note on this report (printed with it)</label>
+            <textarea id="report-note" value={notes["payee-profit-loss"] ?? ""} onChange={(e) => setNotes((c) => ({ ...c, ["payee-profit-loss"]: e.target.value }))} rows={3} className="w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] p-2 text-sm" />
+            <button type="button" onClick={() => setNoteOpen(false)} className={`mt-2 text-sm font-medium ${LINK}`}>Done</button>
+          </div>
+        ) : null}
         <div className="mt-6 flex items-center gap-12 text-[var(--color-icon-secondary)]">
-          <button type="button" onClick={soon("Notes")} className={`flex items-center gap-1.5 ${LINK} print:hidden`}><StickyNote className="h-4 w-4" aria-hidden="true" />Add note</button>
+          <button type="button" onClick={() => setNoteOpen((v) => !v)} className={`flex items-center gap-1.5 ${LINK} print:hidden`}><StickyNote className="h-4 w-4" aria-hidden="true" />{notes["payee-profit-loss"] ? "Edit note" : "Add note"}</button>
           <span>{method === "cash" ? "Cash" : "Accrual"} basis&nbsp;&nbsp;|&nbsp;&nbsp;{generatedAt.toLocaleString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</span>
         </div>
       </div>

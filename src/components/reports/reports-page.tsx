@@ -21,10 +21,12 @@ import { ReportSection } from "@/components/reports/report-section";
 import { ReportAccountRows, ReportFormatContext, type FormatValue } from "@/components/reports/report-account-rows";
 import { ProfitLossTable } from "@/components/reports/profit-loss-table";
 import { ReportHeaderBar } from "@/components/reports/report-header-bar";
+import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
 import { ReportCardToolbar, type Density } from "@/components/reports/report-card-toolbar";
 import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import {
@@ -51,6 +53,18 @@ type ReportsPageProps = {
   reportType: ReportType;
 };
 type AccountingMethod = "cash" | "accrual";
+
+/** What "Save As" keeps of a report: everything that can be changed on screen. */
+type SavedReportState = {
+  reportPeriod: ReportPeriodPreset;
+  fromDate: string;
+  toDate: string;
+  accountingMethod: AccountingMethod;
+  displayColumnsBy: string;
+  compareTo: string;
+  settings: ReportSettings;
+  density: Density;
+};
 type ReportPeriodPreset =
   | "all_dates"
   | "today"
@@ -634,6 +648,11 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const vendors = useVendors();
   const { activeCompany } = useCompany();
   const { toast } = useToast();
+  // Save As / Run Presets and notes, kept per company in this browser.
+  const reportKey = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
+  const [savedReports, setSavedReports] = usePersistedJSON<SavedReport<SavedReportState>[]>(reportKey("saved-reports"), []);
+  const [reportNotes, setReportNotes] = usePersistedJSON<Record<string, string>>(reportKey("report-notes"), {});
+  const [noteOpen, setNoteOpen] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
 
   function toggleSection(key: string) {
@@ -983,10 +1002,20 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
 
   const prepared = generatedAt ? preparedText(generatedAt, { date: visual.datePrepared, time: visual.timePrepared }) : "";
   const footer = (
+    <>
+    {reportNotes[reportType] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{reportNotes[reportType]}</p> : null}
+    {noteOpen ? (
+      <div className="mt-6 print:hidden">
+        <label htmlFor="report-note" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Note on this report (printed with it)</label>
+        <textarea id="report-note" value={reportNotes[reportType] ?? ""} onChange={(event) => setReportNotes((current) => ({ ...current, [reportType]: event.target.value }))} rows={3} className="w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] p-2 text-sm" />
+        <button type="button" onClick={() => setNoteOpen(false)} className="mt-2 text-sm font-medium text-[var(--color-qbo-link)]">Done</button>
+      </div>
+    ) : null}
     <div className={`mt-6 flex items-center gap-10 text-[var(--color-icon-secondary)] ${visual.footerAlign === "center" ? "justify-center" : visual.footerAlign === "right" ? "justify-end" : "justify-start"}`}>
-      <button type="button" disabled title="Notes on reports aren't available yet" className="flex cursor-not-allowed items-center gap-1.5 text-[var(--color-qbo-link)] opacity-60 print:hidden">Add note</button>
+      <button type="button" onClick={() => setNoteOpen((v) => !v)} className="flex items-center gap-1.5 text-[var(--color-qbo-link)] print:hidden">{reportNotes[reportType] ? "Edit note" : "Add note"}</button>
       <span>{[visual.basis ? basisLabel : "", prepared].filter(Boolean).join("  |  ")}</span>
     </div>
+    </>
   );
 
   const tableClass = [
@@ -1053,6 +1082,24 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           { label: "Print", onSelect: () => window.print() }
         ]}
         onCustomize={() => setCustomizing(true)}
+        presets={reportsOfType(savedReports, reportType).map((r) => ({ id: r.id, name: r.name }))}
+        onSaveAs={(name) => {
+          setSavedReports((current) => saveReport(current, { name, reportType, state: { reportPeriod, fromDate, toDate, accountingMethod, displayColumnsBy, compareTo, settings, density } }, localId(), new Date().toISOString()));
+          toast({ variant: "success", title: `Saved as "${name}"`, description: "Find it under Run Presets." });
+        }}
+        onRunPreset={(id) => {
+          const saved = savedReports.find((r) => r.id === id)?.state;
+          if (!saved) return;
+          setReportPeriod(saved.reportPeriod);
+          setFromDate(saved.fromDate);
+          setToDate(saved.toDate);
+          setAccountingMethod(saved.accountingMethod);
+          setDisplayColumnsBy(saved.displayColumnsBy);
+          setCompareTo(saved.compareTo);
+          setSettings(saved.settings);
+          setDensity(saved.density);
+        }}
+        onDeletePreset={(id) => setSavedReports((current) => removeReport(current, id))}
       >
         {tabs}
       </ReportHeaderBar>

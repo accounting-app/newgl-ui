@@ -30,6 +30,12 @@ type Props = {
   moreOptions?: ReactNode;
   actions: ReportAction[];
   onCustomize: () => void;
+  /** Saved versions of this report, run from "Run Presets". */
+  presets?: { id: string; name: string }[];
+  onRunPreset?: (id: string) => void;
+  onDeletePreset?: (id: string) => void;
+  /** "Save As": keep the report as it is now under a name. */
+  onSaveAs?: (name: string) => void;
   /** Row under the toolbar, e.g. the report tabs. */
   children?: ReactNode;
 };
@@ -47,9 +53,11 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-export function ReportHeaderBar({ period, from, to, onPeriod, onFrom, onTo, onStepYear, method, onMethod, moreOptions, actions, onCustomize, children }: Props) {
+export function ReportHeaderBar({ period, from, to, onPeriod, onFrom, onTo, onStepYear, method, onMethod, moreOptions, actions, onCustomize, presets = [], onRunPreset, onDeletePreset, onSaveAs, children }: Props) {
+  const [saving, setSaving] = useState(false);
+  const [saveName, setSaveName] = useState("");
   const [collapsed, setCollapsed] = useState(false);
-  const [menu, setMenu] = useState<"actions" | "more" | null>(null);
+  const [menu, setMenu] = useState<"actions" | "more" | "presets" | null>(null);
   const closeMenu = () => setMenu(null);
   const ref = useDismiss(menu !== null, closeMenu);
 
@@ -112,7 +120,20 @@ export function ReportHeaderBar({ period, from, to, onPeriod, onFrom, onTo, onSt
           </div>
 
           <div className="relative flex items-center gap-5">
-            <button type="button" disabled title="Run Presets needs saved reports, which aren't available yet" className={`${LINK} cursor-not-allowed opacity-50 hover:no-underline`}>Run Presets</button>
+            <div className="relative">
+              <button type="button" aria-expanded={menu === "presets"} onClick={() => setMenu(menu === "presets" ? null : "presets")} className={`flex items-center gap-1 ${LINK}`}>Run Presets<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
+              {menu === "presets" ? (
+                <div role="menu" className="absolute right-0 top-8 z-20 w-64 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-2 shadow-lg">
+                  {presets.length === 0 ? <p className="px-5 py-2.5 text-sm text-[var(--color-icon-secondary)]">No saved versions of this report yet. Use Save As.</p> : null}
+                  {presets.map((p) => (
+                    <div key={p.id} className="flex items-center justify-between px-5 py-2 text-sm hover:bg-[var(--color-container-background-secondary)]">
+                      <button type="button" role="menuitem" onClick={() => { closeMenu(); onRunPreset?.(p.id); }} className="flex-1 text-left text-[var(--color-qbo-link)]">{p.name}</button>
+                      <button type="button" aria-label={`Delete ${p.name}`} onClick={() => onDeletePreset?.(p.id)} className="ml-3 text-xs text-[var(--color-icon-secondary)] hover:underline">Delete</button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             <div className="relative">
               <button type="button" aria-expanded={menu === "actions"} onClick={() => setMenu(menu === "actions" ? null : "actions")} className={`flex items-center gap-1 ${LINK}`}>Report Actions<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></button>
               {menu === "actions" ? (
@@ -124,7 +145,17 @@ export function ReportHeaderBar({ period, from, to, onPeriod, onFrom, onTo, onSt
               ) : null}
             </div>
             <button type="button" onClick={onCustomize} className={QBO_OUTLINE_BUTTON}><SlidersHorizontal className="h-4 w-4" aria-hidden="true" />Customize</button>
-            <button type="button" disabled title="Saving reports isn't available yet" className={`${QBO_SPLIT_MAIN_BUTTON} cursor-not-allowed rounded-md opacity-60`}>Save As</button>
+            <button type="button" disabled={!onSaveAs} onClick={() => setSaving((v) => !v)} className={`${QBO_SPLIT_MAIN_BUTTON} rounded-md`}>Save As</button>
+            {saving ? (
+              <div className="absolute right-0 top-12 z-20 w-72 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+                <label htmlFor="save-report-name" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Name this version</label>
+                <input id="save-report-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} className={`${FIELD} w-full`} />
+                <div className="mt-3 flex justify-end gap-3">
+                  <button type="button" onClick={() => setSaving(false)} className={LINK}>Cancel</button>
+                  <button type="button" disabled={!saveName.trim()} onClick={() => { onSaveAs?.(saveName.trim()); setSaveName(""); setSaving(false); }} className={`${QBO_SPLIT_MAIN_BUTTON} rounded-md`}>Save</button>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
