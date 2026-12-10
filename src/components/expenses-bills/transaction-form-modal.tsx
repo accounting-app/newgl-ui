@@ -2,8 +2,10 @@
 
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
+import { AUTOFILL_MAX_BYTES, AUTOFILL_TYPES, buildAutofill } from "@/lib/ai/autofill";
+import { extractDocument } from "@/lib/services/ai-service";
 import { createRecurring } from "@/lib/services/recurring-service";
 import { findPayableAccount } from "@/lib/accounting/receivables";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
@@ -112,6 +114,9 @@ export function TransactionFormModal({
   const { toast } = useToast();
   const attachments = useFormAttachments();
   const tpl = useRecurringTemplate();
+  const autofillInput = useRef<HTMLInputElement>(null);
+  const [autofilling, setAutofilling] = useState(false);
+  const [autofillNote, setAutofillNote] = useState("");
   const [payeeId, setPayeeId] = useState(initialPayeeId);
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
@@ -172,6 +177,34 @@ export function TransactionFormModal({
     const vendorName = vendors.find((v) => v.id === payeeId)?.name ?? "";
     const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
     printHtml(billFormPrintHtml({ vendorName, billNo, billDate, dueDate, memo, total, lines: lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ category: accountName(l.categoryAccountId), description: l.description, amount: Number(l.amount) || 0 })) }));
+  }
+
+  // Autofill from file: the AI reads the document; the form is filled for review, categories stay empty.
+  async function runAutofill(file: File) {
+    setAutofillNote("");
+    if (!AUTOFILL_TYPES.includes(file.type)) return setAutofillNote("Use a PDF, PNG, JPEG or WEBP file.");
+    if (file.size > AUTOFILL_MAX_BYTES) return setAutofillNote("This file is over 10 MB.");
+    setAutofilling(true);
+    try {
+      const fill = buildAutofill(await extractDocument(file), vendors);
+      if (fill.vendorId) setPayeeId(fill.vendorId);
+      if (fill.billDate) { setBillDate(fill.billDate); setPaymentDate(fill.billDate); }
+      if (fill.dueDate) setDueDate(fill.dueDate);
+      if (fill.documentNumber) { setBillNo(fill.documentNumber); setRefNo(fill.documentNumber); }
+      if (fill.memo) setMemo(fill.memo);
+      if (fill.lines.length > 0) setLines([...fill.lines.map((l) => ({ ...newLineItem(), description: l.description, amount: l.amount })), newLineItem()]);
+      void attachments.upload([file]);
+      setAutofillNote(
+        [
+          "Filled from the file. Choose a category for each line and check everything.",
+          fill.unknownVendor ? `The vendor "${fill.unknownVendor}" is not in your vendor list; add it or pick another.` : ""
+        ].filter(Boolean).join(" ")
+      );
+    } catch (err) {
+      setAutofillNote(err instanceof Error && err.message ? err.message : "Could not read this file.");
+    } finally {
+      setAutofilling(false);
+    }
   }
 
   // Make recurring (bills): the schedule is saved as a template; each occurrence posts a bill.
@@ -278,20 +311,26 @@ export function TransactionFormModal({
             <p className="mb-4 text-sm text-[var(--color-text-primary)]">
               Drag and drop documents anywhere in the dotted lines, or select one of the options to autofill from file
             </p>
-            <p className="mb-4 text-xs text-[var(--color-icon-secondary)]">Supported formats: PDF, PNG, JPEG, HEIC.</p>
-            <div className="flex gap-3">
+            <p className="mb-4 text-xs text-[var(--color-icon-secondary)]">Supported formats: PDF, PNG, JPEG, WEBP, up to 10 MB.</p>
+            <input ref={autofillInput} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="hidden" aria-label="Autofill file" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void runAutofill(file); }} />
+            <div
+              className="flex gap-3"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files?.[0]; if (file) void runAutofill(file); }}
+            >
               <button
                 type="button"
-                disabled
-                title="Autofill from file isn't available yet"
-                className="flex flex-1 cursor-not-allowed flex-col items-center gap-2 rounded-lg border border-dashed border-[var(--color-divider-tertiary)] py-4 text-xs font-medium text-[var(--color-text-disabled)]"
+                disabled={autofilling}
+                onClick={() => autofillInput.current?.click()}
+                className="flex flex-1 flex-col items-center gap-2 rounded-lg border border-dashed border-[var(--color-divider-tertiary)] py-4 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-table-row-hover)] disabled:cursor-wait disabled:opacity-60"
               >
                 <Upload className="h-5 w-5" aria-hidden="true" />
-                Select files
+                {autofilling ? "Reading..." : "Select files"}
               </button>
             </div>
+            {autofillNote ? <p role="status" className="mt-4 text-sm text-[var(--color-text-primary)]">{autofillNote}</p> : null}
             <p className="mt-6 text-xs text-[var(--color-icon-secondary)]">
-              Review before you save. Autofill isn't available yet -- this panel is a placeholder for now.
+              Review before you save. The file is read by AI and is also attached to this {type === "BILL" ? "bill" : "expense"}; nothing is saved until you save.
             </p>
           </div>
         ) : null}
