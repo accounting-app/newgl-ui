@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
 import { addDaysIso } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
+import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 
 // Pieces shared by QBO's Receive Payment and Bill Payment screens.
 
@@ -25,6 +27,23 @@ const DOC_SORT_LABELS: Record<DocSort, string> = {
   open: "Open balance (largest first)",
   label: "Description (A to Z)"
 };
+
+// The Credits list has no due date, so it filters and sorts by the credit's date and amount.
+export type CreditFilter = "all" | "last30" | "older";
+export type CreditSort = "newest" | "oldest" | "largest";
+export const CREDIT_VIEW = {
+  heading: "Date",
+  filterLabels: { all: "All", last30: "Last 30 days", older: "Older than 30 days" } as Record<CreditFilter, string>,
+  sortLabels: { newest: "Date (newest first)", oldest: "Date (oldest first)", largest: "Amount (largest first)" } as Record<CreditSort, string>
+};
+
+/** Applies the Credits list filter and sort. */
+export function filterAndSortCredits<T extends { date: string; amount: number }>(rows: T[], filter: CreditFilter, sort: CreditSort): T[] {
+  const limit = addDaysIso(localTodayIso(), -30);
+  return rows
+    .filter((row) => (filter === "last30" ? row.date >= limit : filter === "older" ? row.date < limit : true))
+    .sort((a, b) => (sort === "largest" ? b.amount - a.amount : sort === "oldest" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
+}
 
 /** Applies the list filter and sort chosen in ListTools to open invoices or bills. */
 export function filterAndSortDocs<T>(
@@ -52,6 +71,17 @@ export function filterAndSortDocs<T>(
     });
 }
 
+/** What a list's Filter and List settings menus offer; the labels default to the invoice / bill ones. */
+export type ListView = {
+  filter: string;
+  onFilter: (filter: never) => void;
+  sort: string;
+  onSort: (sort: never) => void;
+  heading?: string;
+  filterLabels?: Record<string, string>;
+  sortLabels?: Record<string, string>;
+};
+
 /** QBO's search box and "Filter" row above each of the two lists. Pass `view` to turn on the filter and the list settings. */
 export function ListTools({
   placeholder,
@@ -63,7 +93,7 @@ export function ListTools({
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
-  view?: { filter: DocFilter; onFilter: (filter: DocFilter) => void; sort: DocSort; onSort: (sort: DocSort) => void };
+  view?: ListView;
   children?: React.ReactNode;
 }) {
   const [filterOpen, setFilterOpen] = useState(false);
@@ -80,6 +110,8 @@ export function ListTools({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [filterOpen, settingsOpen]);
 
+  const filterLabels: Record<string, string> = view?.filterLabels ?? DOC_FILTER_LABELS;
+  const sortLabels: Record<string, string> = view?.sortLabels ?? DOC_SORT_LABELS;
   const radio = (name: string, label: string, checked: boolean, onSelect: () => void) => (
     <label key={label} className="flex cursor-pointer items-center gap-2 py-1 text-sm text-[var(--color-text-global)]">
       <input type="radio" name={name} checked={checked} onChange={onSelect} />
@@ -99,10 +131,10 @@ export function ListTools({
           </Button>
           {filterOpen ? (
             <div className="absolute left-0 top-full z-20 mt-2 w-60 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
-              <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">Due date</p>
-              {(Object.keys(DOC_FILTER_LABELS) as DocFilter[]).map((key) =>
-                radio(`doc-filter-${placeholder}`, DOC_FILTER_LABELS[key], view.filter === key, () => {
-                  view.onFilter(key);
+              <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">{view.heading ?? "Due date"}</p>
+              {Object.keys(filterLabels).map((key) =>
+                radio(`doc-filter-${placeholder}`, filterLabels[key], view.filter === key, () => {
+                  view.onFilter(key as never);
                   setFilterOpen(false);
                 })
               )}
@@ -114,7 +146,7 @@ export function ListTools({
           Filter <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       )}
-      <span className="px-2 text-sm">{view ? DOC_FILTER_LABELS[view.filter] : "All"}</span>
+      <span className="px-2 text-sm">{view ? filterLabels[view.filter] : "All"}</span>
       {children}
       {view ? (
         <div className="relative ml-auto" ref={settingsRef}>
@@ -124,9 +156,9 @@ export function ListTools({
           {settingsOpen ? (
             <div className="absolute right-0 top-full z-20 mt-2 w-64 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 text-left shadow-lg">
               <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">Sort by</p>
-              {(Object.keys(DOC_SORT_LABELS) as DocSort[]).map((key) =>
-                radio(`doc-sort-${placeholder}`, DOC_SORT_LABELS[key], view.sort === key, () => {
-                  view.onSort(key);
+              {Object.keys(sortLabels).map((key) =>
+                radio(`doc-sort-${placeholder}`, sortLabels[key], view.sort === key, () => {
+                  view.onSort(key as never);
                   setSettingsOpen(false);
                 })
               )}
@@ -161,8 +193,55 @@ const typed = (value: string) => value.replace(/[^0-9.]/g, "");
 const HEAD_ROW = "border-b-2 border-[var(--color-divider-tertiary)] text-left text-xs font-semibold uppercase text-[var(--color-text-global)]";
 const TABLE = "mt-4 w-full table-fixed border-collapse border-b-2 border-[var(--color-divider-tertiary)] text-sm";
 
+export type ExtraColumn = "date" | "pastDue";
+export const EXTRA_COLUMN_LABELS: Record<ExtraColumn, string> = { date: "Transaction date", pastDue: "Days past due" };
+
+/** "More Fields": which extra columns the open-documents table shows, remembered per company and form. */
+export function useExtraColumns(formKey: string) {
+  const { activeCompany } = useCompany();
+  const key = activeCompany ? companyScopedKey(activeCompany.name, `${formKey}-extra-columns`) : `newgl:phase1:pending:${formKey}-extra-columns`;
+  return usePersistedJSON<ExtraColumn[]>(key, []);
+}
+
+/** The RightTool "More Fields" button with its tick list. */
+export function MoreFieldsButton({ value, onChange }: { value: ExtraColumn[]; onChange: (next: ExtraColumn[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={RT_BUTTON}>More Fields</button>
+      {open ? (
+        <div className="absolute left-0 top-full z-20 mt-2 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
+          <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">Show columns</p>
+          {(Object.keys(EXTRA_COLUMN_LABELS) as ExtraColumn[]).map((key) => (
+            <label key={key} className="flex cursor-pointer items-center gap-2 py-1 text-sm text-[var(--color-text-global)]">
+              <input type="checkbox" checked={value.includes(key)} onChange={() => onChange(value.includes(key) ? value.filter((k) => k !== key) : [...value, key])} />
+              {EXTRA_COLUMN_LABELS[key]}
+            </label>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Whole days between today and a due date; positive when the date has passed. */
+export function daysPastDue(dueDate: string, today = localTodayIso()): number {
+  return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86400000);
+}
+
 export type DocumentRow = {
   id: string;
+  /** The invoice or bill date, for the "Transaction date" extra column. */
+  date?: string;
   label: string;
   dueDate: string;
   original: number;
@@ -180,7 +259,8 @@ export function OpenDocumentsTable({
   emptyText,
   onToggle,
   onToggleAll,
-  onPayment
+  onPayment,
+  extraColumns = []
 }: {
   rows: DocumentRow[];
   payments: Record<string, string>;
@@ -190,6 +270,7 @@ export function OpenDocumentsTable({
   onToggle: (id: string) => void;
   onToggleAll: (ids: string[]) => void;
   onPayment: (id: string, value: string) => void;
+  extraColumns?: ExtraColumn[];
 }) {
   const payable = rows.filter((row) => row.open > 0);
   return (
@@ -201,6 +282,7 @@ export function OpenDocumentsTable({
           </th>
           <th className={TH}>Description</th>
           <th className={`${TH} w-[16%]`}>{dueHeading}</th>
+          {extraColumns.map((key) => <th key={key} className={`${TH} w-[12%]`}>{EXTRA_COLUMN_LABELS[key]}</th>)}
           <th className={`${TH} w-[19%] text-right`}>Original amount</th>
           <th className={`${TH} w-[19%] text-right`}>Open balance</th>
           <th className={`${TH} w-[16%] text-right`}>Payment</th>
@@ -219,6 +301,9 @@ export function OpenDocumentsTable({
                 {row.appliedHere > 0 ? <span className="block text-xs">{money(row.appliedHere)} applied by this payment</span> : null}
               </td>
               <td className={TD}>{usDate(row.dueDate)}</td>
+              {extraColumns.map((key) => (
+                <td key={key} className={TD}>{key === "date" ? (row.date ? usDate(row.date) : "") : Math.max(0, daysPastDue(row.dueDate))}</td>
+              ))}
               <td className={`${TD} text-right`}>{money(row.original)}</td>
               <td className={`${TD} text-right`}>{money(row.open)}</td>
               <td className={TD}>
@@ -233,7 +318,7 @@ export function OpenDocumentsTable({
         })}
         {rows.length === 0 ? (
           <tr>
-            <td colSpan={6} className="px-3 py-14 text-center">{emptyText}</td>
+            <td colSpan={6 + extraColumns.length} className="px-3 py-14 text-center">{emptyText}</td>
           </tr>
         ) : null}
       </tbody>

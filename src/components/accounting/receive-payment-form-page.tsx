@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { MoreMenu, useTransactionPrint } from "@/components/accounting/transaction-actions";
 import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
-import { type DocFilter, type DocSort, filterAndSortDocs, CreditsTable, ListCount, ListTools, OpenDocumentsTable, RT_BUTTON, SECTION_TITLE } from "@/components/accounting/payment-form-parts";
+import { type CreditFilter, type CreditSort, type DocFilter, type DocSort, CREDIT_VIEW, filterAndSortCredits, filterAndSortDocs, CreditsTable, ListCount, ListTools, MoreFieldsButton, OpenDocumentsTable, useExtraColumns, RT_BUTTON, SECTION_TITLE } from "@/components/accounting/payment-form-parts";
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
@@ -61,7 +61,10 @@ export function ReceivePaymentFormPage() {
   const [invoiceSearch, setInvoiceSearch] = useState("");
   const [docFilter, setDocFilter] = useState<DocFilter>("all");
   const [docSort, setDocSort] = useState<DocSort>("due");
+  const [extraColumns, setExtraColumns] = useExtraColumns("receive-payment");
   const [creditSearch, setCreditSearch] = useState("");
+  const [creditFilter, setCreditFilter] = useState<CreditFilter>("all");
+  const [creditSort, setCreditSort] = useState<CreditSort>("newest");
   const [customer, setCustomer] = useState("");
   const [charge, setCharge] = useState(false);
   const [date, setDate] = useState(() => localTodayIso());
@@ -159,7 +162,7 @@ export function ReceivePaymentFormPage() {
     docSort,
     (i) => ({ dueDate: i.dueDate, original: i.amount, open: i.openBalance, label: `Invoice${i.invoiceNumber ? ` # ${i.invoiceNumber}` : ""}` })
   );
-  const creditRows = credits.filter((c) => !creditSearch.trim() || usDate(c.date).includes(creditSearch.trim()));
+  const creditRows = filterAndSortCredits(credits.filter((c) => !creditSearch.trim() || usDate(c.date).includes(creditSearch.trim())), creditFilter, creditSort);
   const paying = open.filter((i) => cents(allocation.payments[i.id] ?? 0) > 0).map((i) => ({ invoice: i, cents: cents(allocation.payments[i.id]!), open: cents(i.openBalance) }));
   const creditsUsed = credits.filter((c) => cents(allocation.used[c.id] ?? 0) > 0).map((c) => ({ id: c.id, cents: cents(allocation.used[c.id]!), available: cents(c.amount) }));
   const creditUsedCents = creditsUsed.reduce((sum, c) => sum + c.cents, 0);
@@ -452,18 +455,19 @@ export function ReceivePaymentFormPage() {
         <section>
           <h2 className={SECTION_TITLE}>Outstanding Transactions</h2>
           <ListTools placeholder="Find Invoice No." value={invoiceSearch} onChange={setInvoiceSearch} view={{ filter: docFilter, onFilter: setDocFilter, sort: docSort, onSort: setDocSort }}>
-            <button type="button" disabled title="More Fields isn't available yet" className={RT_BUTTON}>More Fields</button>
+            <MoreFieldsButton value={extraColumns} onChange={setExtraColumns} />
             <button type="button" disabled title="Copying the reference number to invoices isn't available yet" className={RT_BUTTON}>Copy Payment Ref# to Invoices</button>
           </ListTools>
           <OpenDocumentsTable
             noun="invoice"
             dueHeading="Due date"
             emptyText="There are no transactions matching the criteria."
-            rows={rows.map((i) => ({ id: i.id, label: `Invoice${i.invoiceNumber ? ` # ${i.invoiceNumber}` : ""} (${usDate(i.invoiceDate)})`, dueDate: i.dueDate, original: i.amount, open: i.openBalance, appliedHere: (appliedHere.get(i.id) ?? 0) / 100 }))}
+            rows={rows.map((i) => ({ id: i.id, date: i.invoiceDate, label: `Invoice${i.invoiceNumber ? ` # ${i.invoiceNumber}` : ""} (${usDate(i.invoiceDate)})`, dueDate: i.dueDate, original: i.amount, open: i.openBalance, appliedHere: (appliedHere.get(i.id) ?? 0) / 100 }))}
             payments={allocation.payments}
             onToggle={allocation.toggle}
             onToggleAll={allocation.toggleAll}
             onPayment={allocation.setPayment}
+            extraColumns={extraColumns}
           />
           <ListCount count={rows.length} />
         </section>
@@ -471,7 +475,7 @@ export function ReceivePaymentFormPage() {
         {credits.length > 0 ? (
           <section className="mt-8">
             <h2 className={SECTION_TITLE}>Credits</h2>
-            <ListTools placeholder="Find Credit Memo No." value={creditSearch} onChange={setCreditSearch} />
+            <ListTools placeholder="Find Credit Memo No." value={creditSearch} onChange={setCreditSearch} view={{ ...CREDIT_VIEW, filter: creditFilter, onFilter: setCreditFilter, sort: creditSort, onSort: setCreditSort }} />
             <CreditsTable rows={creditRows} used={allocation.used} href={(id) => `/recvpayment?txnId=${id}`} onToggle={allocation.toggleCredit} onAmount={allocation.setCredit} />
             <ListCount count={creditRows.length} />
           </section>

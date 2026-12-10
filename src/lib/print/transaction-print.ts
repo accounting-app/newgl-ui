@@ -141,6 +141,32 @@ td{padding:12px 6px;border-bottom:1px dashed #aaa}.n{text-align:right}th.n{text-
 </body></html>`;
 }
 
+export type RemittanceLine = { number: string; date: string; amount: number };
+
+/** QBO's remittance advice: tells a vendor which of their bills a payment covers. */
+export function remittanceAdviceHtml(txn: Transaction, companyName: string, lines: RemittanceLine[]): string {
+  const num = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const total = lines.reduce((sum, line) => sum + line.amount, 0);
+  const reference = txn.referenceNumber ?? "";
+  const rows = lines.map((line) => `<tr><td>${escape(line.number ? `Bill # ${line.number}` : "Bill")}</td><td>${usDate(line.date)}</td><td class="n">${num(line.amount)}</td></tr>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Remittance advice${reference ? ` ${escape(reference)}` : ""}</title>
+<style>
+body{font:12px/1.5 Arial,Helvetica,sans-serif;color:#111;margin:40px 48px}
+.co{font-weight:bold;font-size:15px;margin:0 0 32px}h1{font-size:20px;font-weight:normal;margin:0 0 12px}
+.meta{display:flex;justify-content:space-between;margin-bottom:24px}.lbl{color:#777;font-size:11px;text-transform:uppercase}
+.kv{display:grid;grid-template-columns:auto auto;column-gap:48px}
+table{width:100%;border-collapse:collapse}th{background:#eee;font-weight:normal;font-size:11px;text-transform:uppercase;text-align:left;padding:8px 6px}
+td{padding:12px 6px;border-bottom:1px dashed #aaa}.n{text-align:right}th.n{text-align:right}.tot td{font-weight:bold;border-bottom:0}
+</style></head><body>
+<p class="co">${escape(companyName)}</p>
+<h1>REMITTANCE ADVICE</h1>
+<div class="meta"><div><div class="lbl">Paid to</div>${multiline(txn.payee ?? "")}</div>
+<div class="kv"><span class="lbl">Payment no.</span><span>${escape(reference)}</span><span class="lbl">Date</span><span>${usDate(txn.transactionDate)}</span></div></div>
+<table><thead><tr><th>Description</th><th>Bill date</th><th class="n">Amount paid</th></tr></thead><tbody>${rows}<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${num(total)}</td></tr></tbody></table>
+${txn.memo ? `<p><span class="lbl">Memo</span><br>${multiline(txn.memo)}</p>` : ""}
+</body></html>`;
+}
+
 /** Prints through a hidden frame, so no pop-up window is needed. */
 export function printHtml(html: string): void {
   const frame = document.createElement("iframe");
