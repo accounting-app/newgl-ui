@@ -167,6 +167,29 @@ ${txn.memo ? `<p><span class="lbl">Memo</span><br>${multiline(txn.memo)}</p>` : 
 </body></html>`;
 }
 
+export type BillFormPrint = { vendorName: string; billNo: string; billDate: string; dueDate: string; memo: string; total: number; lines: { category: string; description: string; amount: number }[] };
+
+/** The bill as typed in the pop-up form, for its Print link. */
+export function billFormPrintHtml(bill: BillFormPrint): string {
+  const num = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rows = bill.lines.map((l) => `<tr><td>${escape(l.category)}</td><td>${escape(l.description)}</td><td class="n">${num(l.amount)}</td></tr>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Bill${bill.billNo ? ` ${escape(bill.billNo)}` : ""}</title>
+<style>
+body{font:12px/1.5 Arial,Helvetica,sans-serif;color:#111;margin:40px 48px}
+h1{font-size:20px;font-weight:normal;margin:0 0 12px}
+.meta{display:flex;justify-content:space-between;margin-bottom:24px}.lbl{color:#777;font-size:11px;text-transform:uppercase}
+.kv{display:grid;grid-template-columns:auto auto;column-gap:48px}
+table{width:100%;border-collapse:collapse}th{background:#eee;font-weight:normal;font-size:11px;text-transform:uppercase;text-align:left;padding:8px 6px}
+td{padding:10px 6px;border-bottom:1px dashed #aaa}.n{text-align:right}th.n{text-align:right}.tot td{font-weight:bold;border-bottom:0}
+</style></head><body>
+<h1>BILL</h1>
+<div class="meta"><div><div class="lbl">Vendor</div>${escape(bill.vendorName)}</div>
+<div class="kv"><span class="lbl">Bill no.</span><span>${escape(bill.billNo)}</span><span class="lbl">Bill date</span><span>${usDate(bill.billDate)}</span><span class="lbl">Due date</span><span>${usDate(bill.dueDate)}</span></div></div>
+<table><thead><tr><th>Category</th><th>Description</th><th class="n">Amount</th></tr></thead><tbody>${rows}<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${num(bill.total)}</td></tr></tbody></table>
+${bill.memo ? `<p><span class="lbl">Memo</span><br>${multiline(bill.memo)}</p>` : ""}
+</body></html>`;
+}
+
 /** Prints through a hidden frame, so no pop-up window is needed. */
 export function printHtml(html: string): void {
   const frame = document.createElement("iframe");

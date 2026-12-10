@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { singleBillCategory } from "@/lib/accounting/bill-lines";
+import { printHtml, billFormPrintHtml } from "@/lib/print/transaction-print";
 import { localId } from "@/lib/local-store/use-local-collection";
 import type { Vendor } from "@/lib/services/vendors-service";
 import type { Account } from "@/modules/accounting/domain/models";
@@ -118,6 +119,7 @@ export function TransactionFormModal({
     const copied = (initialDraft?.lines ?? []).filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ ...newLineItem(), categoryAccountId: l.categoryAccountId, description: l.description ?? "", amount: l.amount ?? "" }));
     return copied.length > 0 ? copied : [newLineItem(), newLineItem()];
   });
+  const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const [showLinesTable, setShowLinesTable] = useState(true);
 
   const vendorOptions = vendors.map((v) => ({ value: v.id, label: v.name }));
@@ -144,7 +146,26 @@ export function TransactionFormModal({
     setLines([newLineItem(), newLineItem()]);
   }
 
-  async function handleSave(andClose: boolean) {
+  // "Save and new": the bill is saved, so the form starts again for the next one.
+  function resetForm() {
+    setPayeeId("");
+    setMailingAddress("");
+    setBillDate(today());
+    setDueDate(today());
+    setTerms("");
+    setBillNo("");
+    setMemo("");
+    setLines([newLineItem(), newLineItem()]);
+  }
+
+  // Print: the bill as it stands in the form, before or after saving.
+  function printBill() {
+    const vendorName = vendors.find((v) => v.id === payeeId)?.name ?? "";
+    const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
+    printHtml(billFormPrintHtml({ vendorName, billNo, billDate, dueDate, memo, total, lines: lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ category: accountName(l.categoryAccountId), description: l.description, amount: Number(l.amount) || 0 })) }));
+  }
+
+  async function handleSave(andClose: boolean, andNew = false) {
     if (type === "BILL" && onSaveBill) {
       if (!payeeId) {
         toast({ variant: "error", title: "Choose a vendor first" });
@@ -166,7 +187,8 @@ export function TransactionFormModal({
           memo: memo.trim()
         });
         toast({ variant: "success", title: "Bill added" });
-        if (andClose) onClose();
+        if (andNew) resetForm();
+        else if (andClose) onClose();
       } catch (err) {
         toast({ variant: "error", title: "Could not save this bill", description: err instanceof Error ? err.message : undefined });
       }
@@ -484,11 +506,11 @@ export function TransactionFormModal({
             </>
           ) : null}
           {type === "BILL" ? (
-            <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-[var(--color-text-disabled)]">
+            <button type="button" onClick={printBill} className="text-[var(--color-link-action)] hover:underline">
               Print
             </button>
           ) : null}
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-[var(--color-text-disabled)]">
+          <button type="button" disabled title={type === "BILL" ? "Bills can't repeat yet" : "Not available yet"} className="cursor-not-allowed text-[var(--color-text-disabled)]">
             Make recurring
           </button>
         </div>
@@ -500,9 +522,16 @@ export function TransactionFormModal({
             <Button className="rounded-r-none" onClick={() => handleSave(true)}>
               {type === "BILL" ? "Save and schedule payment" : "Save and close"}
             </Button>
-            <Button className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More save options" disabled title="Not available yet">
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            </Button>
+            <div className="relative">
+              <Button className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More save options" aria-expanded={saveMenuOpen} disabled={type !== "BILL"} title={type === "BILL" ? undefined : "Not available yet"} onClick={() => setSaveMenuOpen((v) => !v)}>
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              </Button>
+              {saveMenuOpen ? (
+                <div className="absolute bottom-full right-0 mb-1 w-40 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
+                  <button type="button" onClick={() => { setSaveMenuOpen(false); void handleSave(false, true); }} className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]">Save and new</button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
 import { amountInWords } from "./amount-in-words";
-import { remittanceAdviceHtml, transactionPrintHtml } from "./transaction-print";
+import { billFormPrintHtml, remittanceAdviceHtml, transactionPrintHtml } from "./transaction-print";
 
 const accounts = [
   { id: "bank", name: "Cash" },
@@ -56,4 +56,12 @@ describe("remittanceAdviceHtml", () => {
     expect(html).toContain("150.50");
   });
   test("escapes the payee", () => expect(html).toContain("Acme &lt;Co&gt;"));
+});
+
+test("billFormPrintHtml lists the lines, total and memo", () => {
+  const html = billFormPrintHtml({ vendorName: "A & B", billNo: "7", billDate: "2026-12-01", dueDate: "2026-12-31", memo: "thanks", total: 30, lines: [{ category: "Rent", description: "Dec", amount: 30 }] });
+  expect(html).toContain("A &amp; B");
+  expect(html).toContain("12/31/2026");
+  expect(html).toContain("30.00");
+  expect(html).toContain("thanks");
 });
