@@ -21,7 +21,7 @@ export type Invoice = {
   /** What is still owed, and the payments (or credits) applied so far. */
   openBalance: number;
   paidAmount: number;
-  payments: { transactionId: string; amount: number }[];
+  payments: { transactionId: string; amount: number; reference?: string }[];
 };
 
 export type CreateInvoiceInput = {
@@ -60,7 +60,7 @@ export function payInvoice(invoiceId: string, input: PayInvoiceInput): Promise<I
 }
 
 /** Applies money from an existing payment (or unapplied credit) to this invoice. Posts nothing. */
-export function applyInvoicePayment(invoiceId: string, input: { paymentTransactionId: string; amount: number }): Promise<Invoice> {
+export function applyInvoicePayment(invoiceId: string, input: { paymentTransactionId: string; amount: number; reference?: string }): Promise<Invoice> {
   return request<Invoice>(BASE_API_URL, `/invoices/${invoiceId}/apply`, { method: "POST", body: JSON.stringify(input) });
 }
 

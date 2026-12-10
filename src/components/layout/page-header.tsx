@@ -42,7 +42,7 @@ export function PageHeader({
           <span aria-current="page" className="text-[var(--color-text-global)] opacity-75">{title}</span>
         </nav>
         {topRight ?? (
-          <button type="button" disabled className="flex cursor-not-allowed items-center gap-1.5 font-medium text-[var(--color-text-disabled)]">
+          <button data-hidden-until-wired type="button" disabled className="flex cursor-not-allowed items-center gap-1.5 font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </button>

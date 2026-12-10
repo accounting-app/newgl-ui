@@ -1,7 +1,7 @@
 "use client";
 
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Eye, EyeOff, SlidersHorizontal, X } from "lucide-react";
@@ -41,6 +41,12 @@ function FunnelStage({ label, value, tooltip, last = false }: { label: string; v
 // in a bank feed) needs a payments processor integration this app doesn't
 // have, so those stay honestly disabled -- see SALES_CREATE_ACTIONS below
 // and the funnel's "Create a new payment request" stage.
+const OVERVIEW_CARDS = [
+  { id: "funnel", label: "Sales & Get Paid funnel" },
+  { id: "income", label: "Income over time" },
+  { id: "suggestions", label: "Suggestions for you" }
+];
+
 export function SalesOverviewPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
@@ -53,6 +59,20 @@ export function SalesOverviewPage() {
   const [glanceHidden, setGlanceHidden] = useState(false);
 
   const visibleKey = activeCompany ? companyScopedKey(activeCompany.name, "sales-overview-hidden") : "newgl:phase1:pending:sales-overview-hidden";
+  // Customize: which of the three cards show, remembered per company.
+  const cardsKey = activeCompany ? companyScopedKey(activeCompany.name, "sales-overview-cards") : "newgl:phase1:pending:sales-overview-cards";
+  const [hiddenCards, setHiddenCards] = usePersistedJSON<string[]>(cardsKey, []);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const customizeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!customizeOpen) return;
+    const close = (event: MouseEvent) => {
+      if (customizeRef.current && !customizeRef.current.contains(event.target as Node)) setCustomizeOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [customizeOpen]);
+  const showCard = (id: string) => !hiddenCards.includes(id);
   const [funnelRange, setFunnelRange] = useState("30");
   const [duration, setDuration] = useState<"month" | "quarter" | "year">("month");
   const [compareToPrevYear, setCompareToPrevYear] = usePersistedJSON(visibleKey, false);
@@ -147,14 +167,27 @@ export function SalesOverviewPage() {
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-[var(--color-text-global)]">Sales &amp; Get Paid at a glance</h2>
         <div className="flex items-center gap-1">
-          <IconButton icon={SlidersHorizontal} label="Customize" size="sm" onClick={() => toast({ variant: "info", title: "Not available yet" })} />
+          <div className="relative" ref={customizeRef}>
+            <IconButton icon={SlidersHorizontal} label="Customize" size="sm" aria-expanded={customizeOpen} onClick={() => setCustomizeOpen((v) => !v)} />
+            {customizeOpen ? (
+              <div className="absolute right-0 top-full z-20 mt-2 w-64 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 text-left shadow-lg">
+                <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">Show on this page</p>
+                {OVERVIEW_CARDS.map((card) => (
+                  <label key={card.id} className="flex cursor-pointer items-center gap-2 py-1 text-sm text-[var(--color-text-global)]">
+                    <input type="checkbox" checked={showCard(card.id)} onChange={() => setHiddenCards(showCard(card.id) ? [...hiddenCards, card.id] : hiddenCards.filter((id) => id !== card.id))} />
+                    {card.label}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <IconButton icon={glanceHidden ? EyeOff : Eye} label={glanceHidden ? "Show this section" : "Hide this section"} size="sm" onClick={() => setGlanceHidden((v) => !v)} />
         </div>
       </div>
 
       {glanceHidden ? null : (
         <>
-          <div className="mb-4 rounded-lg border border-[var(--color-divider-tertiary)] p-5">
+          {showCard("funnel") ? <div className="mb-4 rounded-lg border border-[var(--color-divider-tertiary)] p-5">
             <div className="mb-4 flex items-center justify-between">
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Sales &amp; Get Paid funnel</p>
               <div className="w-36">
@@ -185,9 +218,9 @@ export function SalesOverviewPage() {
                 <FunnelStage label="Deposited" value={formatMoney(paidTotal)} tooltip="Same as Paid -- this app doesn't track bank deposits separately yet" last />
               </div>
             )}
-          </div>
+          </div> : null}
 
-          <div className="mb-4 rounded-lg border border-[var(--color-divider-tertiary)] p-5">
+          {showCard("income") ? <div className="mb-4 rounded-lg border border-[var(--color-divider-tertiary)] p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Income over time</p>
               <div className="flex items-center gap-4">
@@ -241,9 +274,9 @@ export function SalesOverviewPage() {
                 </div>
               </>
             )}
-          </div>
+          </div> : null}
 
-          <div className="rounded-lg border border-[var(--color-divider-tertiary)] p-5">
+          {showCard("suggestions") ? <div className="rounded-lg border border-[var(--color-divider-tertiary)] p-5">
             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Suggestions for you</p>
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -254,7 +287,8 @@ export function SalesOverviewPage() {
                 Get started
               </button>
             </div>
-          </div>
+          </div> : null}
+          {OVERVIEW_CARDS.every((card) => !showCard(card.id)) ? <p className="rounded-lg border border-dashed border-[var(--color-divider-tertiary)] p-6 text-center text-sm">All the cards are hidden. Use Customize to show them again.</p> : null}
         </>
       )}
 

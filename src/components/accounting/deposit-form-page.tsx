@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
 import { Modal } from "@/components/ui/modal";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
+import { TagsInput, useUsedDetails } from "@/components/accounting/tags-field";
+import { parseTags, tagsToMemo, withTags } from "@/lib/accounting/tags";
 import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { Select } from "@/components/ui/select";
@@ -76,6 +78,8 @@ export function DepositFormPage() {
   // QBO shows lines as plain text; only the one being edited has input boxes.
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [memo, setMemo] = useState("");
+  const [tags, setTags] = useState("");
+  const used = useUsedDetails();
   const [cashBackId, setCashBackId] = useState("");
   const [cashBackMemo, setCashBackMemo] = useState("");
   const [cashBackAmount, setCashBackAmount] = useState("");
@@ -122,6 +126,7 @@ export function DepositFormPage() {
     setDepositId(sourceId);
     setDate(txn.transactionDate);
     setMemo(txn.memo ?? "");
+    setTags(txn.details?.tags ?? "");
     setCashBackId(cashBack[0]?.accountId ?? "");
     setCashBackAmount(cashBack[0] ? cashBack[0].amount.toFixed(2) : "");
     setCashBackMemo(cashBack[0]?.description ?? "");
@@ -174,6 +179,7 @@ export function DepositFormPage() {
   function resetForm() {
     setLines(startingLines());
     setMemo("");
+    setTags("");
     setCashBackId("");
     setCashBackMemo("");
     setCashBackAmount("");
@@ -270,6 +276,7 @@ export function DepositFormPage() {
         payee: built.payee,
         accountLabel: built.accountLabel,
         sourceAccountId: built.account.id,
+        details: withTags(loaded?.details, tags),
         postings: built.postings
       };
       if (loaded) {
@@ -475,12 +482,13 @@ export function DepositFormPage() {
 
         <div className="mt-8 flex flex-wrap items-start justify-between gap-8">
           <div className="w-[520px] max-w-full space-y-8">
+            <div className="w-[320px] max-w-full"><TagsInput id="deposit-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div>
             <div>
               <label className={LABEL} htmlFor="deposit-memo">Memo</label>
               <textarea id="deposit-memo" value={memo} onChange={(event) => setMemo(event.target.value)} className={`${INPUT_BASE_CLASSES} h-40 resize-y rounded px-3 py-2 text-sm`} />
               <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">
                 <button type="button" className={RT_LINK} onClick={() => { const names = [...new Set(lines.map((l) => l.receivedFrom).filter(Boolean))]; if (names.length) setMemo((m) => (m ? `${m} ${names.join(", ")}` : names.join(", "))); }}>Copy Names To Memo</button>
-                <button type="button" className={`${RT_LINK} text-right`} disabled title="Tags aren't available yet">Copy Tags To Memo</button>
+                <button type="button" className={`${RT_LINK} text-right`} disabled={parseTags(tags).length === 0} onClick={() => setMemo(tagsToMemo(memo, parseTags(tags)))}>Copy Tags To Memo</button>
                 <button type="button" className={RT_LINK} onClick={() => setMemo(lines.map((l) => l.description.trim()).filter(Boolean).join("; "))}>Copy Descriptions To Memo</button>
                 <span />
                 <button type="button" className={RT_LINK} onClick={() => setLines((current) => current.map((l) => ({ ...l, description: memo })))}>Copy Memo to Descriptions</button>

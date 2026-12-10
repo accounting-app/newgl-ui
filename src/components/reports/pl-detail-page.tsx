@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyName } from "@/lib/company/use-company-name";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,8 +9,7 @@ import { InputField } from "@/components/ui/input-field";
 import { SelectField } from "@/components/bank-register/select-field";
 import {
   REPORT_DEFAULT_PERIOD,
-  REPORT_PERIOD_OPTIONS,
-  REPORT_USER_NAME
+  REPORT_PERIOD_OPTIONS
 } from "@/constants/ui";
 import { REPORT_NAV_ITEMS } from "@/constants/reports";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
@@ -173,6 +173,7 @@ export function PLDetailPage() {
 }
 
 function PLDetailPageInner() {
+  const companyName = useCompanyName();
   const services = useMemo(() => getServiceContainer(), []);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -365,7 +366,7 @@ function PLDetailPageInner() {
             </Button>
           </div>
           <div className="mb-4 text-center">
-            <h2 className="text-[28px] font-medium text-[var(--color-text-global)] mb-2">{REPORT_USER_NAME}</h2>
+            <h2 className="text-[28px] font-medium text-[var(--color-text-global)] mb-2">{companyName}</h2>
             <p className="text-[16px] text-[var(--color-text-primary)] mb-2">
               P&amp;L Detail{accountFilter ? ` — ${accountFilter}` : ""}
             </p>

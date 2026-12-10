@@ -85,7 +85,10 @@ export const transactionTypeSchema = z.enum([
   "REFUND",
   "EXPENSE",
   "TRANSFER",
-  "JOURNAL_ENTRY"
+  "JOURNAL_ENTRY",
+  "CREDIT_MEMO",
+  "VENDOR_CREDIT",
+  "CREDIT_CARD_CREDIT"
 ]);
 
 export const transactionStatusSchema = z.enum([
@@ -218,7 +221,7 @@ export type CreateAccountInput = Pick<
 > & { subtype?: string };
 
 export type UpdateAccountInput = Partial<
-  Pick<Account, "name" | "status" | "subtype" | "allowManualEntries" | "locked" | "sortOrder" | "description">
+  Pick<Account, "name" | "status" | "subtype" | "allowManualEntries" | "locked" | "sortOrder" | "description" | "category">
 >;
 
 export type CreateTransactionInput = Pick<

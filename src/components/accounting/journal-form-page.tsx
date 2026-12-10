@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ClipboardPaste, Copy, GripVertical, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
+import { TagsInput, useUsedDetails } from "@/components/accounting/tags-field";
+import { parseTags, tagsToMemo, withTags } from "@/lib/accounting/tags";
 import { MoreMenu, useTransactionPrint } from "@/components/accounting/transaction-actions";
 import { FullScreenFormShell, RT_TOOLBAR_LINK, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
 import { Button } from "@/components/ui/button";
@@ -72,6 +74,8 @@ export function JournalFormPage() {
   const [number, setNumber] = useState("1");
   const [lines, setLines] = useState<Line[]>(startingLines);
   const [memo, setMemo] = useState("");
+  const [tags, setTags] = useState("");
+  const used = useUsedDetails();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -149,6 +153,7 @@ export function JournalFormPage() {
     setDate(txn.transactionDate);
     setNumber(txn.referenceNumber ?? "");
     setMemo(txn.memo ?? "");
+    setTags(txn.details?.tags ?? "");
     const next = txn.postings.map((p) => ({
       ...blankLine(),
       accountId: p.accountId,
@@ -181,6 +186,7 @@ export function JournalFormPage() {
   function resetForm(nextNumber?: string) {
     setLines(startingLines());
     setMemo("");
+    setTags("");
     attachments.reset();
     setError(null);
     if (nextNumber) setNumber(nextNumber);
@@ -272,13 +278,13 @@ export function JournalFormPage() {
     if (!built.ok) return setError(built.error);
     if (txnId && !loaded) return setError(loadError ?? "This transaction is still loading.");
     const { postings, label, payee, sourceAccountId } = built;
-    const body = { transactionDate: date, referenceNumber: number.trim() || undefined, memo: memo.trim() || undefined, payee, accountLabel: label, sourceAccountId, postings };
+    const body = { transactionDate: date, referenceNumber: number.trim() || undefined, memo: memo.trim() || undefined, payee, accountLabel: label, sourceAccountId, postings, details: withTags(loaded?.details, tags) };
     setSaving(true);
     setError(null);
     try {
       let savedId: string;
       if (loaded) {
-        setLoaded(await services.transactionService.updateTransaction(loaded.id, { ...body, dueDate: loaded.dueDate, paymentMethod: loaded.paymentMethod, details: loaded.details }));
+        setLoaded(await services.transactionService.updateTransaction(loaded.id, { ...body, dueDate: loaded.dueDate, paymentMethod: loaded.paymentMethod }));
         savedId = loaded.id;
       } else {
         const created = await services.transactionService.createTransaction({ ...body, type: "JOURNAL_ENTRY" });
@@ -557,11 +563,12 @@ export function JournalFormPage() {
 
         <div className="mt-10 flex flex-wrap gap-8">
           <div className="w-[520px] max-w-full">
+            <div className="mb-4 w-[320px] max-w-full"><TagsInput id="journal-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div>
             <label className={LABEL} htmlFor="journal-memo">Memo</label>
             <textarea id="journal-memo" value={memo} onChange={(event) => setMemo(event.target.value)} className={`${INPUT_BASE_CLASSES} h-40 resize-y rounded px-3 py-2 text-sm`} />
             <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">
               <button type="button" className={RT_LINK} onClick={() => { const names = [...new Set(lines.map((l) => l.name).filter(Boolean))]; if (names.length) setMemo((m) => (m ? `${m} ${names.join(", ")}` : names.join(", "))); }}>Copy Names To Memo</button>
-              <button type="button" className={`${RT_LINK} text-right`} disabled title="Tags aren't available yet">Copy Tags To Memo</button>
+              <button type="button" className={`${RT_LINK} text-right`} disabled={parseTags(tags).length === 0} onClick={() => setMemo(tagsToMemo(memo, parseTags(tags)))}>Copy Tags To Memo</button>
               <button type="button" className={RT_LINK} onClick={() => setMemo(lines.map((l) => l.description.trim()).filter(Boolean).join("; "))}>Copy Descriptions To Memo</button>
               <span />
               <button type="button" className={RT_LINK} onClick={() => setLines((current) => current.map((l) => ({ ...l, description: memo })))}>Copy Memo to Descriptions</button>

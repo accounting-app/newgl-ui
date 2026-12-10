@@ -270,9 +270,6 @@ export function CustomersPage() {
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={PAGE_TITLE_CLASS}>Customers</h1>
-          <button type="button" disabled title="Not available yet" className="mt-1 block cursor-not-allowed text-base text-[var(--color-link-action)] underline opacity-60">
-            Check out the new view with filters
-          </button>
         </div>
         <div className="relative" ref={newCustomerMenuRef}>
           <div className="flex overflow-hidden rounded-md">

@@ -1,0 +1,252 @@
+"use client";
+
+import { localTodayIso } from "@/shared/utils/date";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Trash2 } from "lucide-react";
+import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
+import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/ui/date-field";
+import { InputField } from "@/components/ui/input-field";
+import { Select } from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast/toast-context";
+import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
+import { nextAccountCode } from "@/lib/accounting/next-account-code";
+import { findPayableAccount, findReceivableAccount } from "@/lib/accounting/receivables";
+import { creditPostings, type CreditKind } from "@/lib/accounting/credit-postings";
+import { useCustomers } from "@/lib/hooks/use-customers";
+import { cents } from "@/lib/hooks/use-payment-allocation";
+import { formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
+import { useVendors } from "@/lib/hooks/use-vendors";
+import { getServiceContainer } from "@/lib/services/service-container-v2";
+import type { Account, Transaction } from "@/modules/accounting/domain/models";
+
+const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
+const OUTLINE_BUTTON = "rounded-md border-2 border-[var(--color-ui-primary)] px-4 py-1.5 font-medium text-[var(--color-ui-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+
+type Line = { id: number; accountId: string; description: string; amount: string };
+const blankLines = () => [1, 2, 3].map((id) => ({ id, accountId: "", description: "", amount: "" }));
+
+const KINDS = {
+  creditmemo: { title: "Credit Memo", type: "CREDIT_MEMO", contact: "customer", payeeLabel: "Customer", lineLabel: "Product, service or income account", doneLabel: "Credit memo saved" },
+  vendorcredit: { title: "Vendor Credit", type: "VENDOR_CREDIT", contact: "vendor", payeeLabel: "Vendor", lineLabel: "Category", doneLabel: "Vendor credit saved" },
+  cccredit: { title: "Credit Card Credit", type: "CREDIT_CARD_CREDIT", contact: "vendor", payeeLabel: "Payee", lineLabel: "Category", doneLabel: "Credit card credit saved" },
+  paydown: { title: "Pay Down Credit Card", type: "TRANSFER", contact: "none", payeeLabel: "Payee", lineLabel: "", doneLabel: "Credit card payment saved" }
+} as const satisfies Record<CreditKind, unknown>;
+
+const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+// One form for the credits QBO has next to bills and invoices, and for paying down a card:
+// - Credit memo: money owed back to a customer (income down, receivables down). Applied to invoices on Receive payment.
+// - Vendor credit: money a vendor owes us (expenses down, payables down). Applied to bills on Bill payment.
+// - Credit card credit: a refund onto a card (expenses down, card balance down).
+// - Pay down credit card: money moved from a bank account to the card.
+export function CreditFormPage({ kind }: { kind: CreditKind }) {
+  const rules = KINDS[kind];
+  const router = useRouter();
+  const params = useSearchParams();
+  const { toast } = useToast();
+  const services = useMemo(() => getServiceContainer(), []);
+  const { items: vendors } = useVendors();
+  const { items: customers } = useCustomers();
+  const txnId = params.get("txnId");
+
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [payee, setPayee] = useState(params.get("payee") ?? "");
+  const [accountId, setAccountId] = useState("");
+  const [bankId, setBankId] = useState("");
+  const [date, setDate] = useState(() => localTodayIso());
+  const [refNo, setRefNo] = useState("");
+  const [memo, setMemo] = useState("");
+  const [lines, setLines] = useState<Line[]>(blankLines);
+  const [amount, setAmount] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    services.accountService.listAccounts().then(setAccounts).catch(() => setAccounts([]));
+  }, [services]);
+
+  const { loaded, loadError } = useSavedTransaction(txnId, rules.type, rules.title.toLowerCase(), (txn) => {
+    setDate(txn.transactionDate);
+    setPayee(txn.payee ?? "");
+    setRefNo(txn.referenceNumber ?? "");
+    setMemo(txn.memo ?? "");
+    if (kind === "paydown") {
+      const debit = txn.postings.find((p) => p.type === "DEBIT");
+      const credit = txn.postings.find((p) => p.type === "CREDIT");
+      if (!debit || !credit) return "This transfer can't be shown here.";
+      setAccountId(debit.accountId);
+      setBankId(credit.accountId);
+      setAmount(debit.amount.toFixed(2));
+      return;
+    }
+    const lineSide = kind === "creditmemo" ? "DEBIT" : "CREDIT";
+    const rows = txn.postings.filter((p) => p.type === lineSide);
+    if (rows.length === 0) return "This credit has lines this form can't show.";
+    if (kind === "cccredit") setAccountId(txn.postings.find((p) => p.type === "DEBIT")?.accountId ?? "");
+    setLines(rows.map((p, i) => ({ id: i + 1, accountId: p.accountId, description: p.description ?? "", amount: p.amount.toFixed(2) })));
+  });
+
+  const label = (a: Account) => ({ value: a.id, label: a.name, rightLabel: ACCOUNT_CATEGORY_LABELS[a.category] });
+  const cardOptions = useMemo(() => accounts.filter((a) => a.category === "CREDIT_CARD").map(label), [accounts]);
+  const bankOptions = useMemo(() => accounts.filter((a) => a.category === "BANK").map(label), [accounts]);
+  const lineOptions = useMemo(
+    () =>
+      accounts
+        .filter((a) => (kind === "creditmemo" ? ["INCOME", "OTHER_INCOME"].includes(a.category) : !["ACCOUNTS_PAYABLE", "ACCOUNTS_RECEIVABLE"].includes(a.category)) && a.id !== accountId)
+        .map(label),
+    [accounts, kind, accountId]
+  );
+  const payeeOptions = useMemo(() => {
+    const pool = rules.contact === "customer" ? customers : rules.contact === "vendor" ? vendors : [];
+    const options = pool.map((c) => ({ value: c.name, label: c.name, rightLabel: rules.contact === "customer" ? "Customer" : "Vendor" }));
+    return payee && !options.some((o) => o.value === payee) ? [{ value: payee, label: payee, rightLabel: "" }, ...options] : options;
+  }, [customers, vendors, payee, rules.contact]);
+
+  const total = kind === "paydown" ? cents(amount) : lines.reduce((sum, l) => sum + cents(l.amount), 0);
+  const updateLine = (id: number, patch: Partial<Line>) => setLines((current) => current.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  const closePage = () => leaveFormPage(router);
+
+  async function ensure(category: "ACCOUNTS_PAYABLE" | "ACCOUNTS_RECEIVABLE") {
+    const found = category === "ACCOUNTS_PAYABLE" ? findPayableAccount(accounts) : findReceivableAccount(accounts);
+    if (found) return found.id;
+    const name = category === "ACCOUNTS_PAYABLE" ? "Accounts Payable" : "Accounts Receivable";
+    return (await services.accountService.createAccount({ code: nextAccountCode(accounts), name, category, currency: "USD" })).id;
+  }
+
+  async function save(after: "close" | "new") {
+    setError(null);
+    if (!date) return setError("Enter the date.");
+    if (kind === "paydown" ? !accountId || !bankId : false) return setError("Choose the credit card and the bank account.");
+    if (kind === "paydown" && accountId === bankId) return setError("Choose two different accounts.");
+    if (kind === "cccredit" && !accountId) return setError("Choose the credit card.");
+    if (kind !== "paydown" && !payee.trim()) return setError(`Choose a ${rules.payeeLabel.toLowerCase()}.`);
+    if (total <= 0) return setError("Enter an amount.");
+    const used = lines.filter((l) => cents(l.amount) > 0);
+    if (kind !== "paydown" && used.some((l) => !l.accountId)) return setError("Choose an account on every line that has an amount.");
+    setSaving(true);
+    try {
+      const control = kind === "creditmemo" ? await ensure("ACCOUNTS_RECEIVABLE") : kind === "vendorcredit" ? await ensure("ACCOUNTS_PAYABLE") : accountId;
+      const postings = creditPostings(kind, {
+        control,
+        bankId,
+        lines: used.map((l) => ({ accountId: l.accountId, amountCents: cents(l.amount), description: l.description.trim() || undefined })),
+        totalCents: total
+      });
+      const body = {
+        type: rules.type as Transaction["type"],
+        transactionDate: date,
+        referenceNumber: refNo.trim() || undefined,
+        memo: memo.trim() || undefined,
+        payee: payee.trim() || undefined,
+        accountLabel: accounts.find((a) => a.id === control)?.name,
+        sourceAccountId: kind === "paydown" ? bankId : control,
+        details: formDetails({}),
+        postings
+      };
+      if (loaded) await services.transactionService.updateTransaction(loaded.id, body);
+      else await services.transactionService.postTransaction((await services.transactionService.createTransaction(body)).id);
+      toast({ variant: "success", title: rules.doneLabel });
+      if (after === "close") closePage();
+      else {
+        setLines(blankLines());
+        setAmount("");
+        setRefNo("");
+        setMemo("");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Could not save this ${rules.title.toLowerCase()}.`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const footer = (
+    <div className="ml-auto flex items-center gap-4">
+      <button type="button" onClick={closePage} className={OUTLINE_BUTTON}>Cancel</button>
+      {loaded ? null : <button type="button" disabled={saving} onClick={() => void save("new")} className={OUTLINE_BUTTON}>Save and new</button>}
+      <Button variant="primary" disabled={saving || Boolean(txnId && !loaded && !loadError)} onClick={() => void save("close")}>{saving ? "Saving..." : "Save and close"}</Button>
+    </div>
+  );
+
+  return (
+    <FullScreenFormShell title={rules.title} onClose={closePage} footer={footer} hideSettings>
+      <div className="mx-auto max-w-[1100px] space-y-6 px-6 py-6">
+        {loadError ? <p role="alert" className="text-sm text-[var(--color-negative)]">{loadError}</p> : null}
+        {error ? <p role="alert" className="text-sm text-[var(--color-negative)]">{error}</p> : null}
+        <div className="flex flex-wrap gap-6">
+          {kind === "paydown" ? null : (
+            <div className="w-[320px]">
+              <span className={LABEL}>{rules.payeeLabel}</span>
+              <Select value={payee} onChange={setPayee} options={payeeOptions} placeholder={`Choose a ${rules.payeeLabel.toLowerCase()}`} allowCustomValue={false} />
+            </div>
+          )}
+          {kind === "cccredit" || kind === "paydown" ? (
+            <div className="w-[320px]">
+              <span className={LABEL}>Credit card</span>
+              <Select value={accountId} onChange={setAccountId} options={cardOptions} placeholder="Select credit card" allowCustomValue={false} />
+            </div>
+          ) : null}
+          {kind === "paydown" ? (
+            <div className="w-[320px]">
+              <span className={LABEL}>Pay from bank account</span>
+              <Select value={bankId} onChange={setBankId} options={bankOptions} placeholder="Select bank account" allowCustomValue={false} />
+            </div>
+          ) : null}
+          <div>
+            <label className={LABEL} htmlFor="credit-date">Date</label>
+            <DateField id="credit-date" value={date} onChange={setDate} className="w-[200px]" />
+          </div>
+          <div>
+            <label className={LABEL} htmlFor="credit-ref">{kind === "paydown" ? "Ref no." : "Credit no."}</label>
+            <InputField id="credit-ref" value={refNo} onChange={(event) => setRefNo(event.target.value)} className="w-[200px]" />
+          </div>
+        </div>
+
+        {kind === "paydown" ? (
+          <div>
+            <label className={LABEL} htmlFor="credit-amount">Amount</label>
+            <InputField id="credit-amount" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="w-[200px]" />
+          </div>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--color-divider-tertiary)]">
+                <th className="w-10 px-2 py-2">#</th>
+                <th className="px-2 py-2">{rules.lineLabel}</th>
+                <th className="px-2 py-2">Description</th>
+                <th className="w-40 px-2 py-2 text-right">Amount</th>
+                <th className="w-10" />
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((line, index) => (
+                <tr key={line.id} className="border-b border-[var(--color-divider-tertiary)]">
+                  <td className="px-2 py-2">{index + 1}</td>
+                  <td className="px-2 py-2"><Select value={line.accountId} onChange={(v) => updateLine(line.id, { accountId: v })} options={lineOptions} placeholder="" allowCustomValue={false} /></td>
+                  <td className="px-2 py-2"><InputField aria-label={`Line ${index + 1} description`} value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></td>
+                  <td className="px-2 py-2"><InputField aria-label={`Line ${index + 1} amount`} inputMode="decimal" value={line.amount} onChange={(event) => updateLine(line.id, { amount: event.target.value })} className="text-right" /></td>
+                  <td className="px-2 py-2">
+                    <button type="button" aria-label={`Delete line ${index + 1}`} onClick={() => setLines((current) => (current.length > 1 ? current.filter((l) => l.id !== line.id) : current))}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {kind === "paydown" ? null : (
+          <button type="button" onClick={() => setLines((current) => [...current, { id: Math.max(0, ...current.map((l) => l.id)) + 1, accountId: "", description: "", amount: "" }])} className="text-sm font-medium text-[var(--color-ui-primary)] hover:underline">+ Add lines</button>
+        )}
+
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <div className="w-[480px]">
+            <label className={LABEL} htmlFor="credit-memo">Memo</label>
+            <textarea id="credit-memo" value={memo} onChange={(event) => setMemo(event.target.value)} rows={3} className="w-full rounded-md border border-[var(--color-divider-secondary)] bg-transparent p-3" />
+          </div>
+          <p className="text-lg"><strong>Total</strong> {money(total / 100)}</p>
+        </div>
+      </div>
+    </FullScreenFormShell>
+  );
+}

@@ -30,6 +30,7 @@ import { maskedAccount } from "@/lib/contacts/ach-info";
 import { useBills } from "@/lib/hooks/use-bills";
 import { usePayableBalances } from "@/lib/hooks/use-payable-balances";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { clearVendorBalance } from "@/lib/vendors/inactive-adjustment";
 import { VendorEditDrawer } from "@/components/accounting/vendor-edit-drawer";
 import type { CreateVendorInput, UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
@@ -223,6 +224,8 @@ export function VendorsPage() {
     let done = 0;
     for (const v of targets) {
       try {
+        const owed = openBalanceByVendor.get(v.id) ?? 0;
+        if (!active && owed !== 0 && (await clearVendorBalance(services, accounts, v.name, owed, localTodayIso()))) continue;
         await update(v.id, { status: active ? "ACTIVE" : "ARCHIVED" });
         done += 1;
       } catch {
@@ -268,8 +271,13 @@ export function VendorsPage() {
   async function makeVendorInactive(vendor: Vendor) {
     if (!(await confirmMakeInactive((openBalanceByVendor.get(vendor.id) ?? 0) !== 0 ? [vendor.name] : []))) return;
     try {
+      const owed = openBalanceByVendor.get(vendor.id) ?? 0;
+      if (owed !== 0) {
+        const problem = await clearVendorBalance(services, accounts, vendor.name, owed, localTodayIso());
+        if (problem) return toast({ variant: "error", title: "Could not make this vendor inactive", description: problem });
+      }
       await update(vendor.id, { status: "ARCHIVED" });
-      toast({ variant: "success", title: "Vendor made inactive" });
+      toast({ variant: "success", title: "Vendor made inactive", description: owed !== 0 ? "An adjusting journal entry cleared the balance." : undefined });
     } catch (err) {
       toast({ variant: "error", title: "Could not make this vendor inactive", description: err instanceof Error ? err.message : undefined });
     }
@@ -295,7 +303,7 @@ export function VendorsPage() {
           </button>
         </h1>
         <div className="flex items-center gap-4">
-          <button type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <button data-hidden-until-wired type="button" disabled title="Not available yet" className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </button>

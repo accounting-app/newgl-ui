@@ -26,7 +26,7 @@ import { printHtml } from "@/lib/print/transaction-print";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useToast } from "@/components/ui/toast/toast-context";
-import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
+import { ACCOUNT_CATEGORY_LABELS, ACCOUNT_TYPE_ORDER } from "@/constants/ui";
 import { ACCOUNT_ROOT_GROUPS } from "@/modules/accounting/domain/accounting-reports";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { buildRollupHierarchyRows, filterCollapsed } from "@/lib/accounting/account-hierarchy";
@@ -39,23 +39,6 @@ const CATEGORY_OPTIONS = ACCOUNT_ROOT_GROUPS.flatMap((group) =>
   [...group.categories].map((category) => ({ value: category, label: ACCOUNT_CATEGORY_LABELS[category] }))
 );
 const TYPE_FILTER_OPTIONS = [{ value: "", label: "All" }, ...CATEGORY_OPTIONS];
-
-// QBO lists the chart as one flat table sorted by account type, in this order.
-const ACCOUNT_TYPE_ORDER: Account["category"][] = [
-  "BANK",
-  "ACCOUNTS_RECEIVABLE",
-  "OTHER_CURRENT_ASSET",
-  "FIXED_ASSET",
-  "ACCOUNTS_PAYABLE",
-  "CREDIT_CARD",
-  "OTHER_CURRENT_LIABILITY",
-  "LONG_TERM_LIABILITY",
-  "EQUITY",
-  "INCOME",
-  "EXPENSE",
-  "OTHER_INCOME",
-  "OTHER_EXPENSE"
-];
 
 const LAST_ACCOUNT_KEY = "newgl:chart-last-account";
 const DEFAULT_FILTER_KEY = "newgl:chart-default-filter";
@@ -531,7 +514,7 @@ function ChartOfAccountsMain() {
             <button type="button" onClick={jumpToLast} className="mr-3 inline-flex h-[35px] items-center rounded-full bg-[var(--color-action-standard)] px-[21px] text-[15px] font-bold text-white hover:opacity-90">
               Jump to Last
             </button>
-            <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="mr-[17px] flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
+            <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="mr-[17px] flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
               <MessageSquarePlus className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
               Feedback
             </button>
@@ -969,7 +952,8 @@ function AccountRowActions({
   const hasRegister = accountHasRegister(account);
   // P&L Detail already filters by account name, which is the closest thing to
   // QBO's single-account "Run report" we have for income/expense accounts.
-  const reportHref = PROFIT_AND_LOSS_CATEGORIES.has(account.category) ? `/reports/pl-detail?account=${encodeURIComponent(account.name)}` : null;
+  // Every other account (a balance sheet account without a register) gets the single-account QuickReport.
+  const reportHref = PROFIT_AND_LOSS_CATEGORIES.has(account.category) ? `/reports/pl-detail?account=${encodeURIComponent(account.name)}` : `/reports/account-quick?accountId=${account.id}`;
   const primaryLinkClass = `font-medium text-[var(--color-qbo-link)] hover:underline ${busy ? "pointer-events-none opacity-60" : ""}`;
 
   return (
@@ -978,14 +962,10 @@ function AccountRowActions({
         <Link href={`/register?accountId=${account.id}`} aria-disabled={busy} className={primaryLinkClass}>
           View register
         </Link>
-      ) : reportHref ? (
+      ) : (
         <Link href={reportHref} aria-disabled={busy} className={primaryLinkClass}>
           Run report
         </Link>
-      ) : (
-        <span title="Not available yet" className="cursor-not-allowed font-medium text-[var(--color-text-disabled)]">
-          Run report
-        </span>
       )}
       <button type="button" onClick={() => setOpen((v) => !v)} aria-label="More actions" disabled={busy} className="text-[var(--color-icon-secondary)]">
         <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />

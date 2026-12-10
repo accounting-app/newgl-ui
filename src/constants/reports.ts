@@ -1,7 +1,7 @@
-import { BarChart2, Scale, ListChecks, FileSearch, Users, Clock } from "lucide-react";
+import { BarChart2, Scale, ListChecks, FileSearch, Users, Clock, BookOpenText } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export type ReportType = "profit_loss" | "balance_sheet" | "trial_balance" | "pl_detail" | "by_payee" | "aging";
+export type ReportType = "profit_loss" | "balance_sheet" | "trial_balance" | "pl_detail" | "by_payee" | "aging" | "account_list";
 
 export type ReportNavItem = {
   type: ReportType;
@@ -30,6 +30,13 @@ export const REPORT_NAV_ITEMS: ReportNavItem[] = [
     label: "Balance Sheet",
     description: "Assets, liabilities, and equity as of a date.",
     icon: Scale
+  },
+  {
+    type: "account_list",
+    href: "/reports/account-list",
+    label: "Account List",
+    description: "Every account with its type, detail type, description and balance.",
+    icon: BookOpenText
   },
   {
     type: "trial_balance",

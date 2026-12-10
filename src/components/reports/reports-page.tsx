@@ -1,11 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { InputField } from "@/components/ui/input-field";
 import { SelectField } from "@/components/bank-register/select-field";
 import {
   REPORT_COMPARE_TO_OPTIONS,
@@ -13,20 +11,39 @@ import {
   REPORT_DEFAULT_DISPLAY_COLUMNS_BY,
   REPORT_DEFAULT_PERIOD,
   REPORT_DISPLAY_COLUMNS_OPTIONS,
-  REPORT_PERIOD_OPTIONS,
-  REPORT_USER_NAME
+  REPORT_PERIOD_OPTIONS
 } from "@/constants/ui";
 import { REPORT_NAV_ITEMS } from "@/constants/reports";
 import type { ReportType } from "@/constants/reports";
 import { buildHierarchyRowsMulti, neededParentNames } from "@/lib/accounting/account-hierarchy";
 import type { ReportValueColumn } from "@/components/reports/report-account-rows";
 import { ReportSection } from "@/components/reports/report-section";
-import { ReportAccountRows } from "@/components/reports/report-account-rows";
+import { ReportAccountRows, ReportFormatContext, type FormatValue } from "@/components/reports/report-account-rows";
+import { ProfitLossTable } from "@/components/reports/profit-loss-table";
+import { ReportHeaderBar } from "@/components/reports/report-header-bar";
+import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
+import { ReportCardToolbar, type Density } from "@/components/reports/report-card-toolbar";
+import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
+import { useToast } from "@/components/ui/toast/toast-context";
+import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { useCustomers } from "@/lib/hooks/use-customers";
+import { useVendors } from "@/lib/hooks/use-vendors";
+import {
+  PL_SECTION_KEYS,
+  buildPlModel,
+  computeProfitAndLoss,
+  filterByDate,
+  signedImpact
+} from "@/lib/accounting/profit-loss";
+import { filterPostingsByPayee, payeeByTransaction } from "@/lib/reports/payee-filter";
+import { DEFAULT_REPORT_SETTINGS, formatReportAmount, preparedText, type ReportSettings } from "@/lib/reports/report-settings";
+import { rowsToCsv, rowsToTsv, tableToRows } from "@/lib/reports/table-export";
 import { getTransactionsForAccount } from "@/lib/accounting/drill-down";
 import type { DrillTransaction } from "@/lib/accounting/drill-down";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
-import type { Account, LedgerPosting } from "@/modules/accounting/domain/models";
+import type { Account, LedgerPosting, Transaction } from "@/modules/accounting/domain/models";
 import { listInvoices } from "@/lib/services/invoices-service";
 import type { Invoice } from "@/lib/services/invoices-service";
 import { listBills } from "@/lib/services/bills-service";
@@ -36,6 +53,18 @@ type ReportsPageProps = {
   reportType: ReportType;
 };
 type AccountingMethod = "cash" | "accrual";
+
+/** What "Save As" keeps of a report: everything that can be changed on screen. */
+type SavedReportState = {
+  reportPeriod: ReportPeriodPreset;
+  fromDate: string;
+  toDate: string;
+  accountingMethod: AccountingMethod;
+  displayColumnsBy: string;
+  compareTo: string;
+  settings: ReportSettings;
+  density: Density;
+};
 type ReportPeriodPreset =
   | "all_dates"
   | "today"
@@ -196,19 +225,22 @@ function formatPercent(value: number): string {
   return `${value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
-function formatReportCell(value: number, format: "money" | "percent"): string {
-  return format === "percent" ? formatPercent(value) : formatMoney(value);
-}
-
 /** Renders one <td> per column for a totals/summary row (both single- and multi-column reports use this). */
+const ReportSettingsContext = createContext<ReportSettings>(DEFAULT_REPORT_SETTINGS);
+
 function ReportValueCells({ values, columns }: { values: number[]; columns: ReportValueColumn[] }) {
+  const settings = useContext(ReportSettingsContext);
   return (
     <>
-      {columns.map((column, index) => (
-        <td key={column.key} className="px-3 py-1 text-right font-semibold text-[var(--color-text-primary)]">
-          {formatReportCell(values[index] ?? 0, column.format)}
-        </td>
-      ))}
+      {columns.map((column, index) => {
+        const value = values[index] ?? 0;
+        const shown = column.format === "percent" ? { text: formatPercent(value), negative: false } : formatReportAmount(value, settings, true);
+        return (
+          <td key={column.key} className={`px-3 py-1 text-right font-semibold text-[var(--color-text-primary)] ${shown.negative && settings.data.negativeRed ? "text-red-600" : ""}`}>
+            {shown.text}
+          </td>
+        );
+      })}
     </>
   );
 }
@@ -230,22 +262,6 @@ function formatAsRange(from: string, to: string): string {
     })}`;
   }
   return from || to;
-}
-
-function filterByDate(postings: LedgerPosting[], from: string, to: string): LedgerPosting[] {
-  return postings.filter((posting) => {
-    if (posting.status !== "POSTED") return false;
-    if (from && posting.postingDate < from) return false;
-    if (to && posting.postingDate > to) return false;
-    return true;
-  });
-}
-
-function signedImpact(account: Account, posting: LedgerPosting): number {
-  if (DEBIT_NORMAL_CATEGORIES.has(account.category)) {
-    return posting.entryType === "DEBIT" ? posting.amount : -posting.amount;
-  }
-  return posting.entryType === "CREDIT" ? posting.amount : -posting.amount;
 }
 
 /**
@@ -342,15 +358,6 @@ function makeSyntheticPosting(
 // runs it once per sub-period. Mirrors PlainGL's balances()-as-shared-primitive
 // approach (plaingl/lib/beancount/report.ts).
 
-type PLTotals = {
-  incomeRows: { name: string; amount: number }[];
-  expenseRows: { name: string; amount: number }[];
-  totalIncome: number;
-  totalExpense: number;
-  operatingIncome: number;
-  netIncome: number;
-};
-
 function computeNetIncome(
   postings: LedgerPosting[],
   accountById: Map<string, Account>,
@@ -369,56 +376,6 @@ function computeNetIncome(
     if (expenseCategories.has(account.category)) expenseTotal += impact;
   });
   return incomeTotal - expenseTotal;
-}
-
-function computeProfitAndLoss(
-  postings: LedgerPosting[],
-  accountById: Map<string, Account>,
-  from: string,
-  to: string
-): PLTotals {
-  const incomeCategories = new Set(["INCOME", "OTHER_INCOME"]);
-  const expenseCategories = new Set(["EXPENSE", "OTHER_EXPENSE"]);
-  const incomeMap = new Map<string, number>();
-  const expenseMap = new Map<string, number>();
-
-  filterByDate(postings, from, to).forEach((posting) => {
-    const account = accountById.get(posting.accountId);
-    if (!account) return;
-    const impact = signedImpact(account, posting);
-    if (incomeCategories.has(account.category))
-      incomeMap.set(account.name, (incomeMap.get(account.name) ?? 0) + impact);
-    if (expenseCategories.has(account.category))
-      expenseMap.set(account.name, (expenseMap.get(account.name) ?? 0) + impact);
-  });
-
-  // A real parent account with no direct postings of its own (e.g. "Coding
-  // Services" when all its money is posted to "Coding Services:By Hector M
-  // Garcia") needs a zero row seeded so buildHierarchyRows below has
-  // something to nest its active children under -- but only when a child
-  // actually has activity this period, so a branch with no postings
-  // anywhere in it still doesn't show up at all.
-  const realAccountNames = new Set([...accountById.values()].map((a) => a.name));
-  const neededIncomeParents = neededParentNames([...incomeMap.keys()], realAccountNames);
-  const neededExpenseParents = neededParentNames([...expenseMap.keys()], realAccountNames);
-  neededIncomeParents.forEach((name) => incomeMap.set(name, incomeMap.get(name) ?? 0));
-  neededExpenseParents.forEach((name) => expenseMap.set(name, expenseMap.get(name) ?? 0));
-
-  const incomeRows = [...incomeMap.entries()]
-    .map(([name, amount]) => ({ name, amount }))
-    .filter((r) => Math.abs(r.amount) > 0.0001 || neededIncomeParents.has(r.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const expenseRows = [...expenseMap.entries()]
-    .map(([name, amount]) => ({ name, amount }))
-    .filter((r) => Math.abs(r.amount) > 0.0001 || neededExpenseParents.has(r.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const totalIncome = incomeRows.reduce((s, r) => s + r.amount, 0);
-  const totalExpense = expenseRows.reduce((s, r) => s + r.amount, 0);
-  const operatingIncome = totalIncome - totalExpense;
-
-  return { incomeRows, expenseRows, totalIncome, totalExpense, operatingIncome, netIncome: operatingIncome };
 }
 
 type BSTotals = {
@@ -679,6 +636,24 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   });
   const [collapsedAccounts, setCollapsedAccounts] = useState<Set<string>>(new Set());
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
+  const [settings, setSettings] = useState<ReportSettings>(DEFAULT_REPORT_SETTINGS);
+  const [customizing, setCustomizing] = useState(false);
+  const [density, setDensity] = useState<Density>("compact");
+  const [zoom, setZoom] = useState(100);
+  const [tick, setTick] = useState(0);
+  // Set after the first render: the time differs between the server and the browser.
+  const [generatedAt, setGeneratedAt] = useState<Date | null>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const customers = useCustomers();
+  const vendors = useVendors();
+  const { activeCompany } = useCompany();
+  const { toast } = useToast();
+  // Save As / Run Presets and notes, kept per company in this browser.
+  const reportKey = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
+  const [savedReports, setSavedReports] = usePersistedJSON<SavedReport<SavedReportState>[]>(reportKey("saved-reports"), []);
+  const [reportNotes, setReportNotes] = usePersistedJSON<Record<string, string>>(reportKey("report-notes"), {});
+  const [noteOpen, setNoteOpen] = useState(false);
+  const tableRef = useRef<HTMLTableElement>(null);
 
   function toggleSection(key: string) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -690,6 +665,20 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
       next.has(fullName) ? next.delete(fullName) : next.add(fullName);
       return next;
     });
+  }
+
+  const SECTION_KEYS = [...PL_SECTION_KEYS, "bs_assets", "bs_liabilities_equity", "bs_liabilities", "bs_equity"];
+  function toggleAllSections() {
+    const anyOpen = SECTION_KEYS.some((key) => openSections[key] ?? true);
+    setOpenSections(Object.fromEntries(SECTION_KEYS.map((key) => [key, !anyOpen])));
+    setCollapsedAccounts(new Set());
+  }
+
+  function stepYear(delta: number) {
+    const base = fromDate ? Number(fromDate.slice(0, 4)) : new Date().getFullYear();
+    setReportPeriod("custom");
+    setFromDate(`${base + delta}-01-01`);
+    setToDate(`${base + delta}-12-31`);
   }
 
   useEffect(() => {
@@ -707,7 +696,10 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     // fetched here rather than in a heavier hook since reports are read-only.
     listInvoices().then(setInvoices).catch(() => setInvoices([]));
     listBills().then(setBills).catch(() => setBills([]));
-  }, [services]);
+    // Only the customer / vendor filter in Customize needs the payee of each transaction.
+    services.transactionService.listTransactions({ status: "POSTED" }).then(setTransactions).catch(() => setTransactions([]));
+    setGeneratedAt(new Date());
+  }, [services, tick]);
 
   const reportQueryString = useMemo(
     () =>
@@ -753,14 +745,28 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   // Sheet would also need to drop unpaid AR/AP from Assets/Liabilities
   // entirely (not just change Net Income), which is a materially bigger,
   // separate feature -- so it stays accrual-only for now, deliberately.
-  const plPostings = useMemo(
-    () => (accountingMethod === "cash" ? buildCashBasisPostings(postings, invoices, bills) : postings),
-    [accountingMethod, postings, invoices, bills]
+  const payees = useMemo(
+    () =>
+      payeeByTransaction(
+        transactions,
+        invoices,
+        bills,
+        new Map(customers.items.map((c) => [c.id, c.name])),
+        new Map(vendors.items.map((v) => [v.id, v.name]))
+      ),
+    [transactions, invoices, bills, customers.items, vendors.items]
   );
 
+  const plPostings = useMemo(() => {
+    const basis = accountingMethod === "cash" ? buildCashBasisPostings(postings, invoices, bills) : postings;
+    const { filterBy, filterValue } = settings.data;
+    return filterBy && filterValue ? filterPostingsByPayee(basis, payees, filterValue) : basis;
+  }, [accountingMethod, postings, invoices, bills, payees, settings.data]);
+
+  const rowMode = settings.data.showRows;
   const profitAndLossData = useMemo(
-    () => computeProfitAndLoss(plPostings, accountById, fromDate, toDate),
-    [plPostings, accountById, fromDate, toDate]
+    () => computeProfitAndLoss(plPostings, accountById, fromDate, toDate, rowMode),
+    [plPostings, accountById, fromDate, toDate, rowMode]
   );
 
   const balanceSheetData = useMemo(
@@ -783,9 +789,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     () =>
       columnarPeriods.map((period) => ({
         ...period,
-        data: computeProfitAndLoss(plPostings, accountById, period.from, period.to)
+        data: computeProfitAndLoss(plPostings, accountById, period.from, period.to, rowMode)
       })),
-    [columnarPeriods, plPostings, accountById]
+    [columnarPeriods, plPostings, accountById, rowMode]
   );
 
   const bsColumnarPeriods = useMemo(
@@ -798,8 +804,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   );
 
   const plCompareData = useMemo(
-    () => (compareRange ? computeProfitAndLoss(plPostings, accountById, compareRange.from, compareRange.to) : null),
-    [compareRange, plPostings, accountById]
+    () => (compareRange ? computeProfitAndLoss(plPostings, accountById, compareRange.from, compareRange.to, rowMode) : null),
+    [compareRange, plPostings, accountById, rowMode]
   );
 
   const bsCompareData = useMemo(
@@ -812,30 +818,31 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
 
   // Multi-column view models, shared shape for compare and columnar so the
   // JSX below only branches once. Null when the report is single-column.
+  // Which period columns to keep when "Show columns" is Active (some P&L activity) or Non-zero (a result other than 0).
+  const keepPeriod = useMemo(() => {
+    const plCategories = new Set(["INCOME", "EXPENSE", "OTHER_INCOME", "OTHER_EXPENSE"]);
+    return plColumnarPeriods.map((period) => {
+      if (settings.data.showColumns === "all") return true;
+      if (settings.data.showColumns === "nonzero") return Math.abs(period.data.totals.netIncome) > 0.0001 || Math.abs(period.data.totals.income) > 0.0001 || Math.abs(period.data.totals.expenses) > 0.0001;
+      return filterByDate(plPostings, period.from, period.to).some((posting) => plCategories.has(accountById.get(posting.accountId)?.category ?? ""));
+    });
+  }, [plColumnarPeriods, settings.data.showColumns, plPostings, accountById]);
+
   const plReport = useMemo(() => {
     if (isColumnar && plColumnarPeriods.length > 0) {
+      const withTotal = settings.visual.totalColumn;
+      const shown = plColumnarPeriods.map((_, i) => i).filter((i) => keepPeriod[i]);
       const columns: ReportValueColumn[] = [
-        ...plColumnarPeriods.map((_, i) => ({ key: `period-${i}`, format: "money" as const })),
-        { key: "total", format: "money" as const }
+        ...shown.map((i) => ({ key: `period-${i}`, format: "money" as const })),
+        ...(withTotal ? [{ key: "total", format: "money" as const }] : [])
       ];
-      const columnLabels = [...plColumnarPeriods.map((p) => p.label), "Total"];
-      const withTotal = (values: number[]) => [...values, values.reduce((s, v) => s + v, 0)];
-      return {
-        columns,
-        columnLabels,
-        incomeRows: buildHierarchyRowsMulti(plColumnarPeriods.map((p) => p.data.incomeRows)).map((r) => ({
-          ...r,
-          values: withTotal(r.values)
-        })),
-        expenseRows: buildHierarchyRowsMulti(plColumnarPeriods.map((p) => p.data.expenseRows)).map((r) => ({
-          ...r,
-          values: withTotal(r.values)
-        })),
-        totalIncome: withTotal(plColumnarPeriods.map((p) => p.data.totalIncome)),
-        totalExpense: withTotal(plColumnarPeriods.map((p) => p.data.totalExpense)),
-        operatingIncome: withTotal(plColumnarPeriods.map((p) => p.data.operatingIncome)),
-        netIncome: withTotal(plColumnarPeriods.map((p) => p.data.netIncome))
-      };
+      const columnLabels = [...shown.map((i) => plColumnarPeriods[i].label), ...(withTotal ? ["Total"] : [])];
+      // The Total adds up every period, including any hidden empty ones.
+      const model = buildPlModel(plColumnarPeriods.map((p) => p.data), (values) => [
+        ...shown.map((i) => values[i]),
+        ...(withTotal ? [values.reduce((sum, v) => sum + v, 0)] : [])
+      ]);
+      return { columns, columnLabels, model };
     }
     if (isComparing && plCompareData && compareRange) {
       const columns: ReportValueColumn[] = [
@@ -845,36 +852,12 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         { key: "change-percent", format: "percent" }
       ];
       const columnLabels = [formatAsRange(fromDate, toDate), compareRange.label, "Change ($)", "Change (%)"];
-      const withChange = (cur: number, cmp: number) => [cur, cmp, cur - cmp, percentChange(cur, cmp)];
-      const rowsWithChange = (rows: ReturnType<typeof buildHierarchyRowsMulti>) =>
-        rows.map((r) => ({ ...r, values: withChange(r.values[0], r.values[1]) }));
-      return {
-        columns,
-        columnLabels,
-        incomeRows: rowsWithChange(buildHierarchyRowsMulti([profitAndLossData.incomeRows, plCompareData.incomeRows])),
-        expenseRows: rowsWithChange(
-          buildHierarchyRowsMulti([profitAndLossData.expenseRows, plCompareData.expenseRows])
-        ),
-        totalIncome: withChange(profitAndLossData.totalIncome, plCompareData.totalIncome),
-        totalExpense: withChange(profitAndLossData.totalExpense, plCompareData.totalExpense),
-        operatingIncome: withChange(profitAndLossData.operatingIncome, plCompareData.operatingIncome),
-        netIncome: withChange(profitAndLossData.netIncome, plCompareData.netIncome)
-      };
+      const model = buildPlModel([profitAndLossData, plCompareData], ([cur, cmp]) => [cur, cmp, cur - cmp, percentChange(cur, cmp)]);
+      return { columns, columnLabels, model };
     }
-    // Default: single "Total" column, same numbers the original single-column
-    // report showed.
-    const columns: ReportValueColumn[] = [{ key: "total", format: "money" }];
-    return {
-      columns,
-      columnLabels: ["Total"],
-      incomeRows: buildHierarchyRowsMulti([profitAndLossData.incomeRows]),
-      expenseRows: buildHierarchyRowsMulti([profitAndLossData.expenseRows]),
-      totalIncome: [profitAndLossData.totalIncome],
-      totalExpense: [profitAndLossData.totalExpense],
-      operatingIncome: [profitAndLossData.operatingIncome],
-      netIncome: [profitAndLossData.netIncome]
-    };
-  }, [isColumnar, plColumnarPeriods, isComparing, plCompareData, compareRange, profitAndLossData, fromDate, toDate]);
+    // Default: one "Total" column.
+    return { columns: [{ key: "total", format: "money" }] as ReportValueColumn[], columnLabels: ["Total"], model: buildPlModel([profitAndLossData]) };
+  }, [isColumnar, plColumnarPeriods, keepPeriod, settings.visual.totalColumn, isComparing, plCompareData, compareRange, profitAndLossData, fromDate, toDate]);
 
   const bsReport = useMemo(() => {
     if (isColumnar && bsColumnarPeriods.length > 0) {
@@ -970,139 +953,173 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     return map;
   }, [drillSection, postings, accounts, fromDate, toDate]);
 
-  return (
-    <main className="tw-override main bg-[var(--color-container-background-primary)] text-sm text-[var(--color-text-primary)]">
-      <header className="header header-reports mb-4">
-        <div className="w-full">
-          <nav className="mb-2 flex items-center gap-1.5 text-xs text-[var(--color-icon-secondary)]">
-            <span className="text-[var(--color-icon-secondary)]">‹</span>
-            <Link href="/reports" className="hover:underline text-[var(--color-link-text)]">
-              Standard Reports
-            </Link>
-          </nav>
-          <div
-            role="tablist"
-            aria-label="Report type"
-            className="mb-6 flex items-center gap-1 border-b border-[var(--color-divider-tertiary)]"
+  const isPl = reportType === "profit_loss";
+  const companyName = activeCompany ? activeCompany.label || activeCompany.name : "";
+  const basisLabel = isPl && accountingMethod === "cash" ? "Cash basis" : "Accrual basis";
+  const { visual } = settings;
+  const alignClass = { left: "text-left", center: "text-center", right: "text-right" } as const;
+
+  // Rows are plain numbers and totals carry the currency symbol, as in QuickBooks; Customize decides the rest.
+  const formatRow: FormatValue = (value, kind) =>
+    kind === "percent"
+      ? { text: `${value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`, negative: false }
+      : (() => {
+          const shown = formatReportAmount(value, settings, false);
+          return { text: shown.text, negative: shown.negative && settings.data.negativeRed };
+        })();
+
+  function reportRows(): string[][] {
+    return tableRef.current ? tableToRows(tableRef.current) : [];
+  }
+  function exportCsv() {
+    const rows = reportRows();
+    if (rows.length === 0) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([rowsToCsv([[companyName], [reportLabel], [isPl ? formatAsRange(fromDate, toDate) : `As of ${formatAsRange("", toDate)}`], [], ...rows])], { type: "text/csv" }));
+    link.download = `${reportLabel.replace(/\s+/g, "_")}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+  async function copyReport() {
+    try {
+      await navigator.clipboard.writeText(rowsToTsv(reportRows()));
+      toast({ variant: "success", title: "Report copied to the clipboard" });
+    } catch {
+      toast({ variant: "error", title: "The report couldn't be copied" });
+    }
+  }
+  const allCollapsed = SECTION_KEYS.every((key) => openSections[key] === false);
+
+  const titleBlock = (
+    <div className={`mb-4 ${alignClass[visual.headerAlign]}`}>
+      {(visual.headerLayout === "company"
+        ? [visual.companyName && <h2 key="c" className="text-[22px] font-semibold text-[var(--color-text-global)]">{companyName}</h2>, visual.reportTitle && <p key="t" className="text-base text-[var(--color-text-primary)]">{reportLabel}</p>]
+        : [visual.reportTitle && <h2 key="t" className="text-[22px] font-semibold text-[var(--color-text-global)]">{reportLabel}</h2>, visual.companyName && <p key="c" className="text-base text-[var(--color-text-primary)]">{companyName}</p>]
+      )}
+      {visual.reportPeriod ? <p className="font-medium text-[var(--color-text-primary)]">{isPl ? formatAsRange(fromDate, toDate) : `As of ${formatAsRange("", toDate)}`}</p> : null}
+    </div>
+  );
+
+  const prepared = generatedAt ? preparedText(generatedAt, { date: visual.datePrepared, time: visual.timePrepared }) : "";
+  const footer = (
+    <>
+    {reportNotes[reportType] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{reportNotes[reportType]}</p> : null}
+    {noteOpen ? (
+      <div className="mt-6 print:hidden">
+        <label htmlFor="report-note" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Note on this report (printed with it)</label>
+        <textarea id="report-note" value={reportNotes[reportType] ?? ""} onChange={(event) => setReportNotes((current) => ({ ...current, [reportType]: event.target.value }))} rows={3} className="w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] p-2 text-sm" />
+        <button type="button" onClick={() => setNoteOpen(false)} className="mt-2 text-sm font-medium text-[var(--color-qbo-link)]">Done</button>
+      </div>
+    ) : null}
+    <div className={`mt-6 flex items-center gap-10 text-[var(--color-icon-secondary)] ${visual.footerAlign === "center" ? "justify-center" : visual.footerAlign === "right" ? "justify-end" : "justify-start"}`}>
+      <button type="button" onClick={() => setNoteOpen((v) => !v)} className="flex items-center gap-1.5 text-[var(--color-qbo-link)] print:hidden">{reportNotes[reportType] ? "Edit note" : "Add note"}</button>
+      <span>{[visual.basis ? basisLabel : "", prepared].filter(Boolean).join("  |  ")}</span>
+    </div>
+    </>
+  );
+
+  const tableClass = [
+    "w-full border-collapse text-sm",
+    visual.bandedRows ? "[&_tr.report-row:nth-child(even)]:bg-[var(--color-report-row-alt)]" : "",
+    visual.borders === "none" ? "[&_tr]:!border-0 [&_td]:!border-0" : "",
+    visual.borders === "all" ? "[&_td]:border [&_td]:border-[var(--color-divider-tertiary)] [&_th]:border [&_th]:border-[var(--color-divider-tertiary)]" : "",
+    density === "comfortable" ? "[&_td]:!py-2.5" : ""
+  ].join(" ");
+
+  const tabs = (
+    <div role="tablist" aria-label="Report type" className="mt-4 flex items-center gap-1 border-b border-[var(--color-divider-tertiary)]">
+      {REPORT_NAV_ITEMS.map((item) => {
+        const isActive = item.type === reportType;
+        const href = reportQueryString ? `${item.href}?${reportQueryString}` : item.href;
+        return (
+          <Link
+            key={item.type}
+            href={href}
+            role="tab"
+            aria-selected={isActive}
+            aria-current={isActive ? "page" : undefined}
+            className={`-mb-px border-b-2 px-3 py-1.5 text-xs font-medium transition-colors ${
+              isActive ? "border-[var(--color-ui-primary)] text-[var(--color-text-primary)]" : "border-transparent text-[var(--color-icon-secondary)] hover:text-[var(--color-text-primary)]"
+            }`}
           >
-            {REPORT_NAV_ITEMS.map((item) => {
-              const isActive = item.type === reportType;
-              const href = reportQueryString ? `${item.href}?${reportQueryString}` : item.href;
-              return (
-                <Link
-                  key={item.type}
-                  href={href}
-                  role="tab"
-                  aria-selected={isActive}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`-mb-px border-b-2 px-3 py-1.5 text-xs font-medium transition-colors ${
-                    isActive
-                      ? "border-[var(--color-ui-primary)] text-[var(--color-text-primary)]"
-                      : "border-transparent text-[var(--color-icon-secondary)] hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-          <h1 className="page-title">{reportLabel}</h1>
-        </div>
-        <div className="header-filters">
-          <div>
-            <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">Report period</p>
-            <SelectField
-              value={reportPeriod}
-              onChange={handlePeriodChange}
-              options={REPORT_PERIOD_OPTIONS}
-              placeholder="Select"
-              allowCustomValue={false}
-              optionSize="sm"
-            />
-          </div>
-          <div>
-            <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">From</p>
-            <InputField type="date" value={fromDate} onChange={(e) => handleFromChange(e.target.value)} />
-          </div>
-          <div>
-            <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">To</p>
-            <InputField type="date" value={toDate} onChange={(e) => handleToChange(e.target.value)} />
-          </div>
-          {/* Cash vs Accrual only changes revenue/expense recognition timing, so
-              it's meaningful for Profit and Loss only -- the Balance Sheet's
-              own asset/liability balances are real ledger facts either way
-              (see plPostings' doc comment above). Showing this toggle there
-              without it doing anything would be the exact "looks functional,
-              isn't" trap this fix is closing on the P&L side. */}
-          {reportType === "profit_loss" ? (
+            {item.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <ReportSettingsContext.Provider value={settings}>
+    <ReportFormatContext.Provider value={formatRow}>
+    <main className="tw-override main bg-[var(--color-container-background-primary)] text-sm text-[var(--color-text-primary)]">
+      <ReportHeaderBar
+        period={reportPeriod}
+        from={fromDate}
+        to={toDate}
+        onPeriod={handlePeriodChange}
+        onFrom={handleFromChange}
+        onTo={handleToChange}
+        onStepYear={stepYear}
+        method={isPl ? accountingMethod : undefined}
+        onMethod={isPl ? setAccountingMethod : undefined}
+        moreOptions={
+          <>
             <div>
-              <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">Accounting method</p>
-              <div className="inline-flex h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-container-background-primary)] p-0.5">
-                <button
-                  className={`flex-1 rounded text-xs ${accountingMethod === "cash" ? "bg-[var(--color-report-toggle-active)] text-white" : "text-[var(--color-text-primary)]"}`}
-                  onClick={() => setAccountingMethod("cash")}
-                  type="button"
-                >
-                  Cash
-                </button>
-                <button
-                  className={`flex-1 rounded text-xs ${accountingMethod === "accrual" ? "bg-[var(--color-report-toggle-active)] text-white" : "text-[var(--color-text-primary)]"}`}
-                  onClick={() => setAccountingMethod("accrual")}
-                  type="button"
-                >
-                  Accrual
-                </button>
-              </div>
+              <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">Display columns by</p>
+              <SelectField value={displayColumnsBy} onChange={setDisplayColumnsBy} options={REPORT_DISPLAY_COLUMNS_OPTIONS} placeholder="Select" allowCustomValue={false} optionSize="sm" />
             </div>
-          ) : null}
-          <div>
-            <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">Display columns by</p>
-            <SelectField
-              value={displayColumnsBy}
-              onChange={setDisplayColumnsBy}
-              options={REPORT_DISPLAY_COLUMNS_OPTIONS}
-              placeholder="Select"
-              allowCustomValue={false}
-              optionSize="sm"
-            />
-          </div>
-          <div>
-            <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">Compare to</p>
-            <SelectField
-              value={compareTo}
-              onChange={setCompareTo}
-              options={REPORT_COMPARE_TO_OPTIONS}
-              placeholder="Select Period"
-              allowCustomValue={false}
-              optionSize="sm"
-            />
-          </div>
-        </div>
-      </header>
+            <div>
+              <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">Compare to</p>
+              <SelectField value={compareTo} onChange={setCompareTo} options={REPORT_COMPARE_TO_OPTIONS} placeholder="Select Period" allowCustomValue={false} optionSize="sm" />
+            </div>
+          </>
+        }
+        actions={[
+          { label: "Export Report to CSV", onSelect: exportCsv },
+          { label: allCollapsed ? "Expand All Rows" : "Collapse All Rows", onSelect: toggleAllSections },
+          { label: "Copy Report to Clipboard", onSelect: () => void copyReport() },
+          { label: "Print", onSelect: () => window.print() }
+        ]}
+        onCustomize={() => setCustomizing(true)}
+        presets={reportsOfType(savedReports, reportType).map((r) => ({ id: r.id, name: r.name }))}
+        onSaveAs={(name) => {
+          setSavedReports((current) => saveReport(current, { name, reportType, state: { reportPeriod, fromDate, toDate, accountingMethod, displayColumnsBy, compareTo, settings, density } }, localId(), new Date().toISOString()));
+          toast({ variant: "success", title: `Saved as "${name}"`, description: "Find it under Run Presets." });
+        }}
+        onRunPreset={(id) => {
+          const saved = savedReports.find((r) => r.id === id)?.state;
+          if (!saved) return;
+          setReportPeriod(saved.reportPeriod);
+          setFromDate(saved.fromDate);
+          setToDate(saved.toDate);
+          setAccountingMethod(saved.accountingMethod);
+          setDisplayColumnsBy(saved.displayColumnsBy);
+          setCompareTo(saved.compareTo);
+          setSettings(saved.settings);
+          setDensity(saved.density);
+        }}
+        onDeletePreset={(id) => setSavedReports((current) => removeReport(current, id))}
+      >
+        {tabs}
+      </ReportHeaderBar>
 
       <section className="page-content">
-      <section className="report-print-card mx-auto mt-8 w-full max-w-[840px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-5 shadow-sm">
+      <section className="report-print-card mx-auto mt-8 w-full max-w-[1000px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-6 pb-6 pt-4 shadow-sm" style={{ zoom: zoom / 100 }}>
+        <ReportCardToolbar
+          density={density}
+          zoom={zoom}
+          onDensity={setDensity}
+          onZoom={setZoom}
+          sisterHref={isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}
+          sisterLabel={isPl ? "Open Balance Sheet" : "Open Profit and Loss"}
+          onRefresh={() => setTick((n) => n + 1)}
+          onToggleAll={toggleAllSections}
+          onPrint={() => window.print()}
+          onExport={exportCsv}
+        />
 
-        {/* ── Report toolbar ── */}
-        <div className="mb-4 flex flex-wrap items-center justify-end gap-2 border-b border-[var(--color-divider-tertiary)] pb-3">
-          <span className="text-xs text-[var(--color-icon-secondary)]">
-            {reportType === "profit_loss" && accountingMethod === "cash" ? "Cash basis" : "Accrual basis"}
-          </span>
-          <Button variant="secondary" size="sm" className="no-print" onClick={() => window.print()}>
-            Print
-          </Button>
-        </div>
-
-        {/* ── Report title block ── */}
-        <div className="mb-4 text-center">
-          <h2 className="text-[28px] font-medium text-[var(--color-text-global)] mb-2">{REPORT_USER_NAME}</h2>
-          <p className="text-[16px] text-[var(--color-text-primary)] mb-2">{reportLabel}</p>
-          <p className="text-xs text-[var(--color-icon-secondary)]">
-            {reportType === "profit_loss"
-              ? formatAsRange(fromDate, toDate)
-              : `As of ${formatAsRange("", toDate)}`}
-          </p>
-        </div>
+        {titleBlock}
 
         {/* ── Detail view (replaces the summary table when a section is drilled into) ── */}
         {drillSection !== null ? (
@@ -1182,87 +1199,30 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
 
         ) : reportType === "profit_loss" ? (
           /* ── Profit & Loss summary table ── */
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-y border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)]">
-                <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]"> </th>
-                {plReport.columnLabels.map((label, i) => (
-                  <th key={plReport.columns[i].key} className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <ReportSection
-                label="Income"
-                isOpen={openSections.income ?? true}
-                onToggle={() => toggleSection("income")}
-                valueColumnCount={plReport.columns.length}
-              >
-                <ReportAccountRows
-                  rows={plReport.incomeRows}
-                  columns={plReport.columns}
-                  collapsedNames={collapsedAccounts}
-                  rowKeyPrefix="income"
-                  onToggleCollapse={toggleAccountCollapse}
-                  onDrillAmount={() => setDrillSection({
-                    label: "Income",
-                    reportLabel,
-                    rows: profitAndLossData.incomeRows,
-                    total: profitAndLossData.totalIncome,
-                  })}
-                />
-                <tr className="border-b border-[var(--color-divider-tertiary)]">
-                  <td className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">Total for Income</td>
-                  <ReportValueCells values={plReport.totalIncome} columns={plReport.columns} />
-                </tr>
-              </ReportSection>
-
-              <tr className="border-b border-[var(--color-divider-tertiary)] bg-[var(--color-report-row-alt)]">
-                <td className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">Gross Profit</td>
-                <ReportValueCells values={plReport.totalIncome} columns={plReport.columns} />
-              </tr>
-
-              <ReportSection
-                label="Expenses"
-                isOpen={openSections.expenses ?? true}
-                onToggle={() => toggleSection("expenses")}
-                valueColumnCount={plReport.columns.length}
-              >
-                <ReportAccountRows
-                  rows={plReport.expenseRows}
-                  columns={plReport.columns}
-                  collapsedNames={collapsedAccounts}
-                  rowKeyPrefix="expense"
-                  onToggleCollapse={toggleAccountCollapse}
-                  onDrillAmount={() => setDrillSection({
-                    label: "Expenses",
-                    reportLabel,
-                    rows: profitAndLossData.expenseRows,
-                    total: profitAndLossData.totalExpense,
-                  })}
-                />
-                <tr className="border-b border-[var(--color-divider-tertiary)]">
-                  <td className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">Total for Expenses</td>
-                  <ReportValueCells values={plReport.totalExpense} columns={plReport.columns} />
-                </tr>
-              </ReportSection>
-
-              <tr className="border-b border-[var(--color-divider-tertiary)] bg-[var(--color-report-row-alt)]">
-                <td className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">Net Operating Income</td>
-                <ReportValueCells values={plReport.operatingIncome} columns={plReport.columns} />
-              </tr>
-              <tr className="border-b border-[var(--color-divider-tertiary)] bg-[var(--color-report-row-alt)]">
-                <td className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">Net Income</td>
-                <ReportValueCells values={plReport.netIncome} columns={plReport.columns} />
-              </tr>
-            </tbody>
+          <table ref={tableRef} className={tableClass}>
+            <ProfitLossTable
+              model={plReport.model}
+              columns={plReport.columns}
+              columnLabels={plReport.columnLabels}
+              settings={settings}
+              openSections={openSections}
+              collapsedAccounts={collapsedAccounts}
+              onToggleSection={toggleSection}
+              onToggleAccount={toggleAccountCollapse}
+              onDrill={(section, label) =>
+                setDrillSection({
+                  label,
+                  reportLabel,
+                  rows: profitAndLossData.rows[section],
+                  total: profitAndLossData.totals[section]
+                })
+              }
+            />
           </table>
 
         ) : (
           /* ── Balance Sheet summary table ── */
-          <table className="w-full border-collapse text-sm">
+          <table ref={tableRef} className={tableClass}>
             <thead>
               <tr className="border-y border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)]">
                 <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]"> </th>
@@ -1429,8 +1389,23 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           </table>
         )}
 
+        {footer}
       </section>
       </section>
+
+      {customizing ? (
+        <ReportCustomizePanel
+          settings={settings}
+          customerNames={customers.items.map((c) => c.name).sort((a, b) => a.localeCompare(b))}
+          vendorNames={vendors.items.map((v) => v.name).sort((a, b) => a.localeCompare(b))}
+          hasTitles={isPl}
+          hasFilters={isPl}
+          onApply={(next) => { setSettings(next); setCustomizing(false); }}
+          onClose={() => setCustomizing(false)}
+        />
+      ) : null}
     </main>
+    </ReportFormatContext.Provider>
+    </ReportSettingsContext.Provider>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useBillApprovals } from "@/lib/hooks/use-bill-approvals";
+import { approvalLabel, waitingFor } from "@/lib/bills/approvals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ListFilter, MessageSquareText, SlidersHorizontal, X } from "lucide-react";
@@ -59,6 +61,7 @@ export function PayBillsFormPage() {
   const params = useSearchParams();
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
+  const approvals = useBillApprovals();
   const { items: vendors } = useVendors();
 
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -133,16 +136,20 @@ export function PayBillsFormPage() {
   const chosen = rows.filter((b) => picked.has(b.id));
   const totalCents = chosen.reduce((sum, b) => sum + cents(b.openBalance), 0);
   const openTotal = rows.reduce((sum, b) => sum + b.openBalance, 0);
-  const allPicked = rows.length > 0 && rows.every((b) => picked.has(b.id));
+  const ready = (id: string) => waitingFor(approvals.settings, approvals.state, id) === null;
+  const allPicked = rows.length > 0 && rows.filter((b) => ready(b.id)).every((b) => picked.has(b.id)) && rows.some((b) => ready(b.id));
 
   const closePage = () => leaveFormPage(router);
-  const toggle = (id: string) => setPicked((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const toggle = (id: string) => setPicked((current) => {
+    if (!current.has(id) && !ready(id)) { toast({ variant: "error", title: "This bill needs approval before it can be paid" }); return current; }
+    const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const status = (b: Bill) => (b.dueDate < today ? `Overdue ${Math.round((Date.parse(today) - Date.parse(b.dueDate)) / 86400000)} days` : b.dueDate === today ? "Due today" : `Due in ${Math.round((Date.parse(b.dueDate) - Date.parse(today)) / 86400000)} days`);
 
   async function save(after: "stay" | "close") {
     setMenuOpen(false);
     if (!account) return setError("Choose the payment account.");
     if (chosen.length === 0) return setError("Tick at least one bill to pay.");
+    if (chosen.some((b) => !ready(b.id))) return setError("Some of these bills still need approval.");
     setSaving(true);
     setError(null);
     try {
@@ -194,7 +201,7 @@ export function PayBillsFormPage() {
       <div className="px-6 pb-8 pt-5">
         <section className="rounded-lg bg-[var(--color-container-background-secondary)] px-6 py-5">
           <div className="flex justify-end">
-            <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 font-medium text-[var(--color-link-action)] hover:underline"><MessageSquareText className="h-5 w-5" aria-hidden="true" />Give feedback</button>
+            <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 font-medium text-[var(--color-link-action)] hover:underline"><MessageSquareText className="h-5 w-5" aria-hidden="true" />Give feedback</button>
           </div>
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div className="flex flex-wrap items-start gap-4">
@@ -266,7 +273,7 @@ export function PayBillsFormPage() {
         <table className="w-full min-w-[1150px] table-fixed border-collapse text-sm">
           <thead>
             <tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left">
-              <th className="w-12 px-3 py-4"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((b) => b.id)))} aria-label="Select all bills" className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></th>
+              <th className="w-12 px-3 py-4"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.filter((b) => ready(b.id)).map((b) => b.id)))} aria-label="Select all bills" className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></th>
               <th className={TH}>Payee</th>
               {show("ref") ? <th className={`${TH} w-[9%]`}>Ref no.</th> : null}
               <th className={`${TH} w-[11%]`}>Due date ↑</th>
@@ -289,12 +296,18 @@ export function PayBillsFormPage() {
                 {show("ref") ? <td className="truncate px-3 py-3">{b.billNumber ?? ""}</td> : null}
                 <td className="px-3 py-3">{display(b.dueDate)}</td>
                 {show("status") ? <td className={`px-3 py-3 ${b.dueDate < today ? "text-[var(--color-negative)]" : ""}`}>{status(b)}</td> : null}
-                {show("approval") ? <td className="px-3 py-3 text-right">—</td> : null}
+                {show("approval") ? <td className="px-3 py-3 text-right">{approvalLabel(approvals.settings, approvals.state, b.id) || "—"}</td> : null}
                 <td className="px-3 py-3 text-right">{money(b.openBalance)}</td>
                 {show("credit") ? <td className="px-3 py-3 text-right">{money(0)}</td> : null}
                 <td className="px-3 py-3 text-right">{picked.has(b.id) ? money(b.openBalance) : ""}</td>
                 {show("total") ? <td className="px-3 py-3 text-right">{money(b.openBalance)}</td> : null}
-                <td className="px-3 py-3 text-right"><button type="button" onClick={() => toggle(b.id)} className="text-[var(--color-link-action)] hover:underline">{picked.has(b.id) ? "Unselect" : "Select"}</button></td>
+                <td className="px-3 py-3 text-right">
+                  {waitingFor(approvals.settings, approvals.state, b.id) ? (
+                    <button type="button" onClick={() => approvals.approve(b.id, waitingFor(approvals.settings, approvals.state, b.id)!)} className="text-[var(--color-link-action)] hover:underline">{waitingFor(approvals.settings, approvals.state, b.id) === "bill" ? "Approve bill" : "Approve payment"}</button>
+                  ) : (
+                    <button type="button" onClick={() => toggle(b.id)} className="text-[var(--color-link-action)] hover:underline">{picked.has(b.id) ? "Unselect" : "Select"}</button>
+                  )}
+                </td>
               </tr>
             ))}
             <tr className="border-y-2 border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-secondary)] font-semibold text-[var(--color-text-global)]">

@@ -24,7 +24,7 @@ export type Bill = {
   /** What is still owed, and the payments (or credits) applied so far. */
   openBalance: number;
   paidAmount: number;
-  payments: { transactionId: string; amount: number }[];
+  payments: { transactionId: string; amount: number; reference?: string }[];
 };
 
 export type CreateBillInput = {
@@ -63,7 +63,7 @@ export function payBill(billId: string, input: PayBillInput): Promise<Bill> {
 }
 
 /** Applies money from an existing payment (or unapplied credit) to this bill. Posts nothing. */
-export function applyBillPayment(billId: string, input: { paymentTransactionId: string; amount: number }): Promise<Bill> {
+export function applyBillPayment(billId: string, input: { paymentTransactionId: string; amount: number; reference?: string }): Promise<Bill> {
   return request<Bill>(BASE_API_URL, `/bills/${billId}/apply`, { method: "POST", body: JSON.stringify(input) });
 }
 

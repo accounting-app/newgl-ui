@@ -16,6 +16,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
+import { clearVendorBalance } from "@/lib/vendors/inactive-adjustment";
 import { copiedContactFrom, stashCopiedContact } from "@/lib/contacts/copy-contact";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { createClient } from "@/lib/supabase/client";
@@ -25,6 +26,7 @@ import { VendorEditDrawer, type VendorEditSection } from "@/components/accountin
 import { openingBalanceLocked } from "@/lib/contacts/opening-balance-lock";
 import { maskedAccount } from "@/lib/contacts/ach-info";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { recategorizeBody, singleCategoryLine } from "@/lib/accounting/recategorize";
 import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
 import { loadExtras, saveExtras, type ContactExtras } from "@/lib/contacts/contact-extras";
 import { useContactNotes, useCustomFields } from "@/lib/hooks/use-contact-records";
@@ -41,7 +43,7 @@ const money = (value: number) => value.toLocaleString("en-US", { style: "currenc
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
 // A bill payment is money paid against a bill, so it is listed as a negative (like QuickBooks).
-const SIGNED = (t: Transaction) => (t.type === "BILL_PAYMENT" ? -AMOUNT(t) : AMOUNT(t));
+const SIGNED = (t: Transaction) => (t.type === "BILL_PAYMENT" || t.type === "VENDOR_CREDIT" || t.type === "CREDIT_CARD_CREDIT" ? -AMOUNT(t) : AMOUNT(t));
 const LINK = "text-[var(--color-link-action)]";
 const PAGE_SIZE = 50;
 const TH = "px-3 py-3 text-left text-[13px] font-semibold uppercase text-[var(--color-text-global)]";
@@ -204,6 +206,18 @@ export function VendorDetailPage() {
 
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const expenseAccountOptions = useMemo(() => accounts.filter((a) => a.category === "EXPENSE" || a.category === "OTHER_EXPENSE").map((a) => ({ value: a.id, label: a.name })), [accounts]);
+  // A one-line expense or check can be moved to another expense account right in the list.
+  async function changeCategory(t: Transaction, accountId: string) {
+    const body = recategorizeBody(t, accountById, accountId);
+    if (!body) return;
+    try {
+      const saved = await services.transactionService.updateTransaction(t.id, body);
+      setTxns((current) => current.map((x) => (x.id === t.id ? saved : x)));
+      toast({ variant: "success", title: "Category changed" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not change the category", description: err instanceof Error ? err.message : undefined });
+    }
+  }
   function categoryOf(t: Transaction): string {
     const expense = t.postings.find((p) => accountById.get(p.accountId)?.category === "EXPENSE" || accountById.get(p.accountId)?.category === "OTHER_EXPENSE");
     const line = expense ?? t.postings.find((p) => p.type === "DEBIT" && p.accountId !== t.sourceAccountId);
@@ -261,8 +275,13 @@ export function VendorDetailPage() {
     if (!vendor) return;
     if (!(await confirmMakeInactive(openBalance !== 0 ? [vendor.name] : []))) return;
     try {
+      // Clear the open balance with an adjusting journal entry first, so a failure leaves the vendor as it was.
+      if (openBalance !== 0) {
+        const problem = await clearVendorBalance(services, accounts, vendor.name, openBalance, localTodayIso());
+        if (problem) return toast({ variant: "error", title: "Could not make inactive", description: problem });
+      }
       await vendors.update(vendor.id, { status: "ARCHIVED" });
-      toast({ variant: "success", title: "Vendor made inactive" });
+      toast({ variant: "success", title: "Vendor made inactive", description: openBalance !== 0 ? "An adjusting journal entry cleared the balance." : undefined });
       router.push("/all-apps/expenses-bills/vendors");
     } catch (err) {
       toast({ variant: "error", title: "Could not make inactive", description: err instanceof Error ? err.message : undefined });
@@ -303,7 +322,7 @@ export function VendorDetailPage() {
           >
             Vendor P&amp;L
           </button>
-          <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
+          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             Give feedback
           </button>
@@ -331,8 +350,8 @@ export function VendorDetailPage() {
               { label: "Bill", onSelect: () => router.push(`/all-apps/expenses-bills/bills?new=1&vendor=${encodeURIComponent(nameId)}`) },
               { label: "Expense", onSelect: () => router.push("/expense?rt=close") },
               { label: "Check", onSelect: () => router.push("/check?rt=close") },
-              { label: "Vendor Credit", disabled: true, onSelect: () => undefined },
-              { label: "Pay down credit card", disabled: true, onSelect: () => undefined }
+              { label: "Vendor Credit", onSelect: () => router.push(`/vendorcredit?payee=${encodeURIComponent(vendor?.name ?? "")}`) },
+              { label: "Pay down credit card", onSelect: () => router.push("/paydowncard") }
             ]}
           />
         </div>
@@ -510,7 +529,18 @@ export function VendorDetailPage() {
                           <td className="px-3 py-3">{titleCase(t.type)}</td>
                           <td className="px-3 py-3">{t.referenceNumber ?? ""}</td>
                           <td className="px-3 py-3">{t.payee}</td>
-                          <td className="px-3 py-3">{categoryOf(t)}</td>
+                          <td className="px-3 py-3">
+                            {singleCategoryLine(t, accountById) ? (
+                              <select
+                                aria-label={`Category for ${t.referenceNumber || t.type}`}
+                                value={singleCategoryLine(t, accountById)!.accountId}
+                                onChange={(e) => void changeCategory(t, e.target.value)}
+                                className="max-w-[200px] rounded border border-[var(--color-input-border-primary)] bg-transparent px-1 py-1 text-sm"
+                              >
+                                {expenseAccountOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                              </select>
+                            ) : categoryOf(t)}
+                          </td>
                           {showMemo ? <td className="px-3 py-3">{t.memo ?? ""}</td> : null}
                           <td className="px-3 py-3 text-right">{money(SIGNED(t))}</td>
                           {showStatus ? <td className="px-3 py-3">{t.status === "VOIDED" ? "Voided" : ""}</td> : null}

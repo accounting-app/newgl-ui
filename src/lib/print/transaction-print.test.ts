@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
 import { amountInWords } from "./amount-in-words";
-import { transactionPrintHtml } from "./transaction-print";
+import { billFormPrintHtml, remittanceAdviceHtml, transactionPrintHtml } from "./transaction-print";
 
 const accounts = [
   { id: "bank", name: "Cash" },
@@ -42,4 +42,26 @@ describe("transactionPrintHtml", () => {
     expect(html).toContain("Debits");
     expect(html).toContain("Total $1,105.07");
   });
+});
+
+describe("remittanceAdviceHtml", () => {
+  const payment = { type: "BILL_PAYMENT", transactionDate: "2026-12-01", payee: "Acme <Co>", referenceNumber: "1001", memo: "" } as Transaction;
+  const html = remittanceAdviceHtml(payment, "My Co", [
+    { number: "B-1", date: "2026-11-01", amount: 100 },
+    { number: "", date: "2026-11-15", amount: 50.5 }
+  ]);
+  test("lists each bill and the total", () => {
+    expect(html).toContain("Bill # B-1");
+    expect(html).toContain("11/15/2026");
+    expect(html).toContain("150.50");
+  });
+  test("escapes the payee", () => expect(html).toContain("Acme &lt;Co&gt;"));
+});
+
+test("billFormPrintHtml lists the lines, total and memo", () => {
+  const html = billFormPrintHtml({ vendorName: "A & B", billNo: "7", billDate: "2026-12-01", dueDate: "2026-12-31", memo: "thanks", total: 30, lines: [{ category: "Rent", description: "Dec", amount: 30 }] });
+  expect(html).toContain("A &amp; B");
+  expect(html).toContain("12/31/2026");
+  expect(html).toContain("30.00");
+  expect(html).toContain("thanks");
 });

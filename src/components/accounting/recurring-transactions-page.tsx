@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { RECURRING_CHANGED_EVENT, deleteRecurring, describeSchedule, listRecurring, runDueRecurring, updateRecurring } from "@/lib/services/recurring-service";
 import type { RecurringKind, RecurringMode, RecurringTemplate } from "@/lib/services/recurring-service";
 
-const KIND_LABEL: Record<RecurringKind, string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry" };
+const KIND_LABEL: Record<RecurringKind, string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry", BILL: "Bill" };
 const MODE_LABEL: Record<RecurringMode, string> = { SCHEDULED: "Scheduled", REMINDER: "Reminder", UNSCHEDULED: "Unscheduled" };
 // The form each template kind is filled into (Sales Receipt has no "Make recurring").
 const FORM_ROUTE: Partial<Record<RecurringKind, string>> = { EXPENSE: "/expense", CHECK: "/check", DEPOSIT: "/deposit", JOURNAL_ENTRY: "/journal" };

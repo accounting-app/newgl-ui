@@ -14,6 +14,9 @@ import { useSalesData } from "@/components/sales/use-sales-data";
 import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
 import { EstimateFormDrawer } from "@/components/customer-hub/estimate-form-drawer";
 import { ImportCustomersModal } from "@/components/customer-hub/import-customers-modal";
+import { opportunitiesKey } from "@/components/customer-hub/opportunities-page";
+import { usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { pipelineSummary, type Opportunity } from "@/lib/sales/opportunities";
 import type { Estimate } from "@/lib/services/estimates-service";
 import type { Invoice } from "@/lib/services/invoices-service";
 
@@ -21,12 +24,13 @@ function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function FunnelStage({ label, value, tooltip, last = false }: { label: string; value: string; tooltip?: string; last?: boolean }) {
+function FunnelStage({ label, value, tooltip, href, last = false }: { label: string; value: string; tooltip?: string; href?: string; last?: boolean }) {
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-[150px] flex-1 rounded-lg border border-[var(--color-divider-tertiary)] p-4" title={tooltip}>
         <p className="text-sm text-[var(--color-text-global)]">{label}</p>
         <p className="mt-1 text-lg font-semibold text-[var(--color-text-global)]">{value}</p>
+        {href ? <Link href={href} className="text-sm text-[var(--color-link-action)] hover:underline">View</Link> : null}
       </div>
       {!last ? <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-icon-secondary)]" aria-hidden="true" /> : null}
     </div>
@@ -45,6 +49,7 @@ export function CustomerHubOverviewPage() {
   const { toast } = useToast();
   const { customers, productsServices, invoices, estimates, addInvoice, addEstimate, addCustomer, addCustomerRecord } = useSalesData();
 
+  const [opportunities] = usePersistedJSON<Opportunity[]>(opportunitiesKey(activeCompany?.name), []);
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
   const [showEstimateDrawer, setShowEstimateDrawer] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -112,7 +117,7 @@ export function CustomerHubOverviewPage() {
           <span className="text-sm text-[var(--color-text-disabled)]">Last 365 days</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <FunnelStage label="Open opportunities" value="--" tooltip="No sales-pipeline tracking in this app yet" />
+          <FunnelStage label="Open opportunities" value={String(pipelineSummary(opportunities).open)} href="/all-apps/customer-hub/opportunities" />
           <FunnelStage label="Open estimates" value={String(openEstimates.length)} />
           <FunnelStage label="Open contracts" value="--" tooltip="No contracts feature in this app" />
           <FunnelStage label="In progress projects" value="--" tooltip="No project tracking in this app" />

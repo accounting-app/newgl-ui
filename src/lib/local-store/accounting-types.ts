@@ -28,7 +28,9 @@ export type PendingBankTxn = {
   splitLineCount?: number;
   /** Set when Post created the real ledger transaction; Undo voids it. */
   postedTransactionId?: string;
-  postedType?: "Deposit" | "Expense";
+  postedType?: "Deposit" | "Expense" | "Matched";
+  /** The bank line was matched to a transaction that already existed; Undo must not void it. */
+  matched?: boolean;
   status: PendingTxnStatus;
   createdAt: string;
 };

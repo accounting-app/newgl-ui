@@ -36,7 +36,7 @@ export function FullScreenFormShell({ title, onClose, toolbar, onSettings, setti
   const bodyRef = useRef<HTMLDivElement>(null);
   const tools = (
     <>
-          <button type="button" disabled aria-label="Pin" title="Pin isn't available yet" className={`${ICON_BUTTON} text-[var(--color-negative)]`}><MapPin className="h-5 w-5" aria-hidden="true" /></button>
+          <button data-hidden-until-wired type="button" disabled aria-label="Pin" title="Pin isn't available yet" className={`${ICON_BUTTON} text-[var(--color-negative)]`}><MapPin className="h-5 w-5" aria-hidden="true" /></button>
           <button type="button" aria-label="Scroll to bottom" title="Scroll to bottom" onClick={() => bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: "smooth" })} className={`${ICON_BUTTON} text-[var(--color-negative)]`}><ArrowDown className="h-5 w-5" aria-hidden="true" /></button>
     </>
   );
@@ -53,12 +53,12 @@ export function FullScreenFormShell({ title, onClose, toolbar, onSettings, setti
           {centerTools || toolbarFirst || hideTools ? null : tools}
           {toolbar}
           {toolbarFirst && !centerTools ? tools : null}
-          <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className={ICON_BUTTON}>
+          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className={ICON_BUTTON}>
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             {centerTools ? "Give feedback" : "Feedback"}
           </button>
           {hideSettings ? null : <button type="button" onClick={onSettings} disabled={!onSettings} aria-label={settingsLabel} title={settingsLabel} className={`${ICON_BUTTON} ml-3`}><Settings className="h-5 w-5" aria-hidden="true" /></button>}
-          <button type="button" onClick={() => toast({ variant: "info", title: "Help isn't available yet" })} aria-label="Help" className={ICON_BUTTON}><CircleHelp className="h-5 w-5" aria-hidden="true" /></button>
+          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Help isn't available yet" })} aria-label="Help" className={ICON_BUTTON}><CircleHelp className="h-5 w-5" aria-hidden="true" /></button>
           <button type="button" onClick={onClose} aria-label="Close form" className={`${ICON_BUTTON} ml-2`}><X className="h-6 w-6" aria-hidden="true" /></button>
         </div>
       </header>

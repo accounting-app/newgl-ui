@@ -7,12 +7,14 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { MoreMenu, useTransactionPrint } from "@/components/accounting/transaction-actions";
 import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
-import { type DocFilter, type DocSort, filterAndSortDocs, CHECKBOX, CreditsTable, ListCount, ListTools, OpenDocumentsTable, RT_BUTTON, SECTION_TITLE } from "@/components/accounting/payment-form-parts";
+import { type CreditFilter, type CreditSort, type DocFilter, type DocSort, CREDIT_VIEW, filterAndSortCredits, filterAndSortDocs, CHECKBOX, CreditsTable, ListCount, ListTools, OpenDocumentsTable, RT_BUTTON, SECTION_TITLE } from "@/components/accounting/payment-form-parts";
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
+import { useCompany } from "@/lib/company/company-provider";
+import { printHtml, remittanceAdviceHtml } from "@/lib/print/transaction-print";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { nextAccountCode } from "@/lib/accounting/next-account-code";
 import { nextCheckNumber } from "@/lib/accounting/next-check-number";
@@ -65,7 +67,10 @@ export function BillPaymentFormPage() {
   const [billSearch, setBillSearch] = useState("");
   const [docFilter, setDocFilter] = useState<DocFilter>("all");
   const [docSort, setDocSort] = useState<DocSort>("due");
+  const [copyRef, setCopyRef] = useState(false);
   const [creditSearch, setCreditSearch] = useState("");
+  const [creditFilter, setCreditFilter] = useState<CreditFilter>("all");
+  const [creditSort, setCreditSort] = useState<CreditSort>("newest");
   const [headerOpen, setHeaderOpen] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +101,7 @@ export function BillPaymentFormPage() {
 
   // ?txnId= opens a saved payment to edit it (the register's "Edit").
   const { loaded, setLoaded, loadError } = useSavedTransaction(txnId, "BILL_PAYMENT", "a bill payment", (txn) => {
+    const isCopy = txn.id === "";
     const debits = txn.postings.filter((p) => p.type === "DEBIT");
     const credits = txn.postings.filter((p) => p.type === "CREDIT");
     if (debits.length !== 1 || credits.length !== 1) return CANNOT_SHOW;
@@ -106,9 +112,11 @@ export function BillPaymentFormPage() {
     setMailing(txn.details?.mailing ?? "");
     setPrintLater(txn.details?.printLater === "1");
     setMemo(txn.memo ?? "");
+    // A copy starts with no bills ticked, so its amount and attachments are left for the new payment.
+    if (isCopy) return;
     allocation.setAmount(credits[0].amount.toFixed(2));
     void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
-  });
+  }, params.get("copyFrom"));
   const savedSourceId = loaded?.postings.find((p) => p.type === "CREDIT")?.accountId;
   // The bills this saved payment is applied to. While there are any, its amount and payee are fixed.
   const appliedHere = useMemo(() => {
@@ -174,7 +182,7 @@ export function BillPaymentFormPage() {
     docSort,
     (b) => ({ dueDate: b.dueDate, original: b.amount, open: b.openBalance, label: `Bill${b.billNumber ? ` # ${b.billNumber}` : ""}` })
   );
-  const creditRows = credits.filter((c) => !creditSearch.trim() || usDate(c.date).includes(creditSearch.trim()));
+  const creditRows = filterAndSortCredits(credits.filter((c) => !creditSearch.trim() || usDate(c.date).includes(creditSearch.trim())), creditFilter, creditSort);
   const paying = open.filter((b) => cents(allocation.payments[b.id] ?? 0) > 0).map((b) => ({ bill: b, cents: cents(allocation.payments[b.id]!), open: cents(b.openBalance) }));
   const creditsUsed = credits.filter((c) => cents(allocation.used[c.id] ?? 0) > 0).map((c) => ({ id: c.id, cents: cents(allocation.used[c.id]!), available: cents(c.amount) }));
   const creditUsedCents = creditsUsed.reduce((sum, c) => sum + c.cents, 0);
@@ -186,6 +194,14 @@ export function BillPaymentFormPage() {
 
   const closePage = () => leaveFormPage(router);
   const printSaved = useTransactionPrint();
+  const { activeCompany } = useCompany();
+  // The remittance advice lists the bills this saved payment was applied to.
+  function printRemittance() {
+    if (!loaded) return toast({ variant: "info", title: "Save the payment first, then print the remittance advice" });
+    const lines = bills.filter((b) => appliedHere.has(b.id)).map((b) => ({ number: b.billNumber ?? "", date: b.billDate, amount: (appliedHere.get(b.id) ?? 0) / 100 }));
+    if (lines.length === 0) return toast({ variant: "info", title: "This payment isn't applied to any bill yet" });
+    printHtml(remittanceAdviceHtml(loaded, activeCompany?.label || activeCompany?.name || "", lines));
+  }
   function choosePayee(name: string) {
     setPayee(name);
     setMailing(addressFor(name));
@@ -213,7 +229,7 @@ export function BillPaymentFormPage() {
   async function applyTo(transactionId: string | undefined) {
     const sources = [...creditsUsed.map((c) => ({ id: c.id, available: c.cents })), ...(transactionId ? [{ id: transactionId, available: moneyCents }] : [])];
     for (const step of planApplications(paying.map((p) => ({ id: p.bill.id, cents: p.cents })), sources)) {
-      await applyBillPayment(step.documentId, { paymentTransactionId: step.sourceId, amount: step.cents / 100 });
+      await applyBillPayment(step.documentId, { paymentTransactionId: step.sourceId, amount: step.cents / 100, ...(copyRef && refNo.trim() ? { reference: refNo.trim() } : {}) });
     }
   }
   const notApplied = (err: unknown) => `The payment was saved, but not all of it could be applied: ${err instanceof Error ? err.message : "unknown error"}`;
@@ -327,8 +343,8 @@ export function BillPaymentFormPage() {
   const footer = (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-8">
       <button type="button" onClick={closePage} className={OUTLINE_BUTTON}>Cancel</button>
-      <button type="button" disabled title="Copying this payment isn't available yet" className={FOOTER_RT}>RightTool Copy</button>
-      <button type="button" disabled title="Remittance advice isn't available yet" className={FOOTER_RT}>Remittance</button>
+      <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the payment first, then copy it"} onClick={() => loaded && router.push(`/billpayment?copyFrom=${encodeURIComponent(loaded.id)}`)} className={FOOTER_RT}>RightTool Copy</button>
+      <button type="button" onClick={() => void printRemittance()} className={FOOTER_RT}>Remittance</button>
       <button type="button" onClick={() => void printSaved(loaded, "check")} className={FOOTER_LINK}>Print check</button>
       <button type="button" disabled title="Ordering checks isn't available yet" className={FOOTER_LINK}>Order checks</button>
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
@@ -417,7 +433,7 @@ export function BillPaymentFormPage() {
           <h2 className={SECTION_TITLE}>Outstanding Transactions</h2>
           <ListTools placeholder="Find Bill No." value={billSearch} onChange={setBillSearch} view={{ filter: docFilter, onFilter: setDocFilter, sort: docSort, onSort: setDocSort }}>
             <button type="button" onClick={copyBillMemos} disabled={selected.length === 0} className={RT_BUTTON}>Copy Memos from Bills</button>
-            <button type="button" disabled title="Copying the reference number to bills isn't available yet" className={RT_BUTTON}>Copy Payment Ref# to Bills</button>
+            <button type="button" aria-pressed={copyRef} disabled={!refNo.trim()} title={refNo.trim() ? "Keep this Ref no. on the bills the payment is applied to" : "Enter a Ref no. first"} onClick={() => setCopyRef((v) => !v)} className={`${RT_BUTTON} ${copyRef ? "bg-[var(--color-action-passive-subtle-hover)]" : ""}`}>{copyRef ? "✓ " : ""}Copy Payment Ref# to Bills</button>
           </ListTools>
           <OpenDocumentsTable
             noun="bill"
@@ -435,7 +451,7 @@ export function BillPaymentFormPage() {
         {credits.length > 0 ? (
           <section className="mt-8">
             <h2 className={SECTION_TITLE}>Credits</h2>
-            <ListTools placeholder="Find Credit No." value={creditSearch} onChange={setCreditSearch} />
+            <ListTools placeholder="Find Credit No." value={creditSearch} onChange={setCreditSearch} view={{ ...CREDIT_VIEW, filter: creditFilter, onFilter: setCreditFilter, sort: creditSort, onSort: setCreditSort }} />
             <CreditsTable rows={creditRows} used={allocation.used} href={(id) => `/billpayment?txnId=${id}`} onToggle={allocation.toggleCredit} onAmount={allocation.setCredit} />
             <ListCount count={creditRows.length} />
           </section>

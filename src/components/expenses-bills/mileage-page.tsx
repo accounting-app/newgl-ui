@@ -12,6 +12,10 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { DEFAULT_MILEAGE_RATE } from "@/lib/local-store/expenses-bills-types";
+import { ImportTripsModal, ManageLocationsModal, ManageVehiclesModal, MileageRulesModal } from "@/components/expenses-bills/mileage-dialogs";
+import { downloadCsv } from "@/lib/export/list-export";
+import { primaryVehicle, useMileageSettings } from "@/lib/mileage/mileage-settings";
+import { tripsToList } from "@/lib/mileage/trips-csv";
 import { useMileageEntries } from "@/lib/hooks/use-mileage-entries";
 import type { CreateMileageEntryInput, MileageEntry, MileageTripType } from "@/lib/services/mileage-service";
 
@@ -96,9 +100,8 @@ function MileageOnboarding({ onAddTripManually, onSkip }: { onAddTripManually: (
   );
 }
 
-const ADD_TRIP_MENU_ITEMS = ["Manage vehicles", "Import trips", "Download my trips", "Download company trips", "Manage favorite locations", "Manage mileage rules"];
 
-function AddTripDrawer({ onSave, onClose }: { onSave: (input: CreateMileageEntryInput, roundTrip: boolean) => void; onClose: () => void }) {
+function AddTripDrawer({ onSave, onClose, ratePerMile, vehicleName, favorites }: { onSave: (input: CreateMileageEntryInput, roundTrip: boolean) => void; onClose: () => void; ratePerMile: number; vehicleName: string; favorites: string[] }) {
   const today = localTodayIso();
   const [tripDate, setTripDate] = useState(today);
   const [distance, setDistance] = useState("");
@@ -124,7 +127,7 @@ function AddTripDrawer({ onSave, onClose }: { onSave: (input: CreateMileageEntry
       {
         date: tripDate,
         miles: parsedMiles,
-        ratePerMile: DEFAULT_MILEAGE_RATE,
+        ratePerMile,
         type: tripType,
         startAddress: startAddress.trim() || undefined,
         endAddress: endAddress.trim() || undefined,
@@ -148,8 +151,9 @@ function AddTripDrawer({ onSave, onClose }: { onSave: (input: CreateMileageEntry
           <div className="flex flex-col gap-4">
             <InputField label="Trip date *" type="date" value={tripDate} onChange={(e) => setTripDate(e.target.value)} required />
             <NumberField label="Distance (mi) *" placeholder="Add distance" value={distance} onChange={(e) => setDistance(e.target.value)} required />
-            <InputField label="Start point" placeholder="Add Address" value={startAddress} onChange={(e) => setStartAddress(e.target.value)} />
-            <InputField label="End point" placeholder="Add Address" value={endAddress} onChange={(e) => setEndAddress(e.target.value)} />
+            <InputField label="Start point" placeholder="Add Address" list="mileage-favorites" value={startAddress} onChange={(e) => setStartAddress(e.target.value)} />
+            <InputField label="End point" placeholder="Add Address" list="mileage-favorites" value={endAddress} onChange={(e) => setEndAddress(e.target.value)} />
+            <datalist id="mileage-favorites">{favorites.map((p) => <option key={p} value={p} />)}</datalist>
 
             <div className="flex items-center gap-6">
               <label className="flex items-center gap-2 text-sm text-[var(--color-text-global)]">
@@ -166,10 +170,8 @@ function AddTripDrawer({ onSave, onClose }: { onSave: (input: CreateMileageEntry
 
             <div>
               <p className="mb-1 text-xs text-[var(--color-icon-secondary)]">Vehicle</p>
-              {/* Single-vehicle system for now -- no fleet management, so
-                  this isn't a real picker (see the honestly-disabled
-                  "Manage vehicles" item in the Add trip menu). */}
-              <p className="flex h-9 items-center rounded border border-[var(--color-input-disabled-border)] bg-[var(--color-input-disabled-background)] px-3 text-sm text-[var(--color-input-disabled-text)]">My vehicle</p>
+              {/* The primary vehicle (set under Manage vehicles); trips don't store a vehicle yet. */}
+              <p className="flex h-9 items-center rounded border border-[var(--color-input-disabled-border)] bg-[var(--color-input-disabled-background)] px-3 text-sm text-[var(--color-input-disabled-text)]">{vehicleName}</p>
             </div>
 
             <div className="flex items-center justify-between border-t border-[var(--color-divider-tertiary)] pt-4">
@@ -215,6 +217,8 @@ export function MileagePage() {
   const onboardingKey = activeCompany ? companyScopedKey(activeCompany.name, "mileage-onboarding-skipped") : "newgl:phase1:pending:mileage-onboarding-skipped";
   const [onboardingSkipped, setOnboardingSkipped] = usePersistedJSON(onboardingKey, false);
   const [showAddTripDrawer, setShowAddTripDrawer] = useState(false);
+  const [settings, setSettings] = useMileageSettings();
+  const [dialog, setDialog] = useState<"vehicles" | "import" | "locations" | "rules" | null>(null);
   const showOnboarding = hydrated && entries.length === 0 && !onboardingSkipped;
 
   const [taxYear, setTaxYear] = useState(String(new Date().getFullYear()));
@@ -262,6 +266,33 @@ export function MileagePage() {
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [tabRows, search]);
 
+  // One person uses each company's mileage log, so "my trips" and "company trips" are the same file.
+  const download = () => {
+    if (entries.length === 0) return toast({ variant: "info", title: "There are no trips to download yet" });
+    downloadCsv(tripsToList(entries), "mileage-trips");
+  };
+  const menuItems = [
+    { label: "Manage vehicles", run: () => setDialog("vehicles") },
+    { label: "Import trips", run: () => setDialog("import") },
+    { label: "Download my trips", run: download },
+    { label: "Download company trips", run: download },
+    { label: "Manage favorite locations", run: () => setDialog("locations") },
+    { label: "Manage mileage rules", run: () => setDialog("rules") }
+  ];
+
+  async function importTrips(trips: CreateMileageEntryInput[]) {
+    let done = 0;
+    try {
+      for (const trip of trips) {
+        await add(trip);
+        done += 1;
+      }
+      toast({ variant: "success", title: `${done} trip${done === 1 ? "" : "s"} imported` });
+    } catch (err) {
+      toast({ variant: "error", title: `Imported ${done} of ${trips.length} trips, then stopped`, description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
   async function handleSaveTrip(input: CreateMileageEntryInput, roundTrip: boolean) {
     try {
       await add(input);
@@ -291,7 +322,7 @@ export function MileagePage() {
           }}
           onSkip={() => setOnboardingSkipped(true)}
         />
-        {showAddTripDrawer ? <AddTripDrawer onSave={handleSaveTrip} onClose={() => setShowAddTripDrawer(false)} /> : null}
+        {showAddTripDrawer ? <AddTripDrawer onSave={handleSaveTrip} onClose={() => setShowAddTripDrawer(false)} ratePerMile={settings.ratePerMile} vehicleName={primaryVehicle(settings).name} favorites={settings.favoriteLocations} /> : null}
       </>
     );
   }
@@ -312,15 +343,17 @@ export function MileagePage() {
           </div>
           {addTripMenuOpen ? (
             <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
-              {ADD_TRIP_MENU_ITEMS.map((label) => (
+              {menuItems.map((item) => (
                 <button
-                  key={label}
+                  key={item.label}
                   type="button"
-                  disabled
-                  title="Not available yet"
-                  className="block w-full cursor-not-allowed px-3 py-1.5 text-left text-sm text-[var(--color-text-disabled)]"
+                  onClick={() => {
+                    setAddTripMenuOpen(false);
+                    item.run();
+                  }}
+                  className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
                 >
-                  {label}
+                  {item.label}
                 </button>
               ))}
             </div>
@@ -404,16 +437,16 @@ export function MileagePage() {
           <div className="flex items-center gap-2 text-sm">
             <Car className="h-5 w-5 text-[var(--color-icon-secondary)]" aria-hidden="true" />
             <div>
-              <p className="font-medium text-[var(--color-text-global)]">My vehicle</p>
+              <p className="font-medium text-[var(--color-text-global)]">{primaryVehicle(settings).name}</p>
               <p className="text-xs text-[var(--color-text-disabled)]">
-                Primary vehicle · <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-[var(--color-link-action)]">Manage vehicles</button>
+                Primary vehicle · <button type="button" onClick={() => setDialog("vehicles")} className="text-[var(--color-link-action)] hover:underline">Manage vehicles</button>
               </p>
             </div>
           </div>
 
           <div className="text-sm">
             <p className="font-medium text-[var(--color-text-global)]">
-              {formatRate(DEFAULT_MILEAGE_RATE)} <span className="font-normal text-[var(--color-text-disabled)]">Per mile</span>
+              {formatRate(settings.ratePerMile)} <span className="font-normal text-[var(--color-text-disabled)]">Per mile</span>
             </p>
             <p className="max-w-xs text-xs text-[var(--color-text-disabled)]">You&apos;re driving towards a sizable mileage allowance. Keep it up!</p>
           </div>
@@ -482,7 +515,7 @@ export function MileagePage() {
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">
                     {entry.type === "BUSINESS" ? formatMoney(entry.miles * entry.ratePerMile) : "$0.00"}
                   </td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">My vehicle</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{primaryVehicle(settings).name}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{entry.type === "BUSINESS" ? "Business" : "Personal"}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
                     <button type="button" onClick={() => remove(entry.id)} className="text-sm font-medium text-[var(--color-negative)] hover:underline">
@@ -496,7 +529,11 @@ export function MileagePage() {
         </table>
       </div>
 
-      {showAddTripDrawer ? <AddTripDrawer onSave={handleSaveTrip} onClose={() => setShowAddTripDrawer(false)} /> : null}
+      {showAddTripDrawer ? <AddTripDrawer onSave={handleSaveTrip} onClose={() => setShowAddTripDrawer(false)} ratePerMile={settings.ratePerMile} vehicleName={primaryVehicle(settings).name} favorites={settings.favoriteLocations} /> : null}
+      {dialog === "vehicles" ? <ManageVehiclesModal settings={settings} onChange={setSettings} onClose={() => setDialog(null)} /> : null}
+      {dialog === "locations" ? <ManageLocationsModal settings={settings} onChange={setSettings} onClose={() => setDialog(null)} /> : null}
+      {dialog === "rules" ? <MileageRulesModal settings={settings} onChange={setSettings} onClose={() => setDialog(null)} /> : null}
+      {dialog === "import" ? <ImportTripsModal ratePerMile={settings.ratePerMile} onImport={importTrips} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }

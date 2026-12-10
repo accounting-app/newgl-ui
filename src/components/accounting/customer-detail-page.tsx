@@ -19,6 +19,7 @@ import { CustomerEditDrawer, type CustomerEditSection } from "@/components/accou
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import type { UpdateCustomerInput } from "@/lib/services/customers-service";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { CustomerStatementsPanel } from "@/components/accounting/customer-statements-panel";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { useCompany } from "@/lib/company/company-provider";
 import { createClient } from "@/lib/supabase/client";
@@ -40,12 +41,12 @@ import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import type { Transaction } from "@/modules/accounting/domain/models";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const RECURRING_KIND_LABEL: Record<RecurringTemplate["kind"], string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry" };
+const RECURRING_KIND_LABEL: Record<RecurringTemplate["kind"], string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry", BILL: "Bill" };
 const RECURRING_MODE_LABEL: Record<RecurringTemplate["mode"], string> = { SCHEDULED: "Scheduled", REMINDER: "Reminder", UNSCHEDULED: "Unscheduled" };
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 const AMOUNT = (t: Transaction) => t.postings.filter((p) => p.type === "DEBIT").reduce((sum, p) => sum + p.amount, 0);
 // Money coming back out to the customer (a refund or a deposit that reverses one) is listed as a negative.
-const SIGNED = (t: Transaction) => (t.type === "REFUND" || t.type === "DEPOSIT" ? -AMOUNT(t) : AMOUNT(t));
+const SIGNED = (t: Transaction) => (t.type === "REFUND" || t.type === "DEPOSIT" || t.type === "CREDIT_MEMO" ? -AMOUNT(t) : AMOUNT(t));
 const LINK = "text-[var(--color-link-action)]";
 const PAGE_SIZE = 50;
 type TxnStatus = { label: string; paid?: boolean };
@@ -93,6 +94,7 @@ export function CustomerDetailPage() {
   const customer = customers.items.find((c) => c.id === nameId);
 
   const [tab, setTab] = useState<Tab>("Transaction List");
+  const [statementOpen, setStatementOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [recent, setRecent] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("name");
@@ -244,13 +246,13 @@ export function CustomerDetailPage() {
       toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
     }
   }
-  const soonItem = (what: string) => () => toast({ variant: "info", title: `${what} isn't available yet` });
   // QuickBooks shows a different menu for each kind of row: a payment can only be printed, voided or deleted;
   // a sales receipt or invoice can also print a packing slip; everything else gets the general menu.
   const rowMenuItems = (t: Transaction) => {
     const viewEdit = FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : [];
     const duplicate = { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } };
-    const send = { label: "Send", onSelect: soonItem("Send") };
+    // Sending needs an email service (UI_GAPS_PLAN.md, Phase 3), so it stays visible and switched off.
+    const send = { label: "Send", disabled: true, onSelect: () => undefined };
     const packingSlip = { label: "Print packing slip", onSelect: () => void printPackingSlip(t) };
     const voidItem = { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") };
     const deleteItem = { label: "Delete", onSelect: () => void removeTransaction(t, "delete") };
@@ -333,7 +335,7 @@ export function CustomerDetailPage() {
           >
             Customer P&amp;L
           </button>
-          <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
+          <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className="flex items-center gap-2 text-base text-[var(--color-text-global)] hover:underline">
             <MessageSquareText className="h-5 w-5" aria-hidden="true" />
             Give feedback
           </button>
@@ -364,8 +366,8 @@ export function CustomerDetailPage() {
               { label: "Estimate", onSelect: () => router.push("/all-apps/customer-hub/estimates") },
               { label: "Payment Link", disabled: true, onSelect: () => undefined },
               { label: "Sales Receipt", onSelect: () => router.push("/salesreceipt") },
-              { label: "Credit memo", disabled: true, onSelect: () => undefined },
-              { label: "Statement", disabled: true, onSelect: () => undefined }
+              { label: "Credit memo", onSelect: () => router.push(`/creditmemo?payee=${encodeURIComponent(customer?.name ?? "")}`) },
+              { label: "Statement", onSelect: () => { setTab("Statements"); setStatementOpen(true); } }
             ]}
           />
         </div>
@@ -483,7 +485,7 @@ export function CustomerDetailPage() {
 
               <nav className="mt-6 flex flex-wrap gap-x-8 border-b border-[var(--color-divider-tertiary)]" aria-label="Customer sections">
                 {TABS.map((t) => (
-                  <button key={t} type="button" disabled={t === "Statements"} title={t === "Statements" ? SOON : undefined} onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${t === "Statements" ? "cursor-not-allowed border-transparent text-[var(--color-text-disabled)]" : tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
+                  <button key={t} type="button" onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${t === "Statements" ? "cursor-not-allowed border-transparent text-[var(--color-text-disabled)]" : tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
                     {t}
                     {t === "Tasks" ? <span className="rounded bg-pink-600 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-white">New</span> : null}
                   </button>
@@ -512,7 +514,7 @@ export function CustomerDetailPage() {
                     </div>
                     <div className="flex items-center gap-4 text-base">
                       <Link href="/all-apps/recurring-transactions" className={`${LINK} hover:underline`}>View Recurring Templates</Link>
-                      <button type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className={`flex items-center gap-2 ${LINK}`}><MessageSquareHeart className="h-5 w-5" aria-hidden="true" />Feedback</button>
+                      <button data-hidden-until-wired type="button" onClick={() => toast({ variant: "info", title: "Feedback isn't available yet" })} className={`flex items-center gap-2 ${LINK}`}><MessageSquareHeart className="h-5 w-5" aria-hidden="true" />Feedback</button>
                     </div>
                   </div>
                   <table className="w-full border-collapse text-sm">
@@ -591,16 +593,7 @@ export function CustomerDetailPage() {
                   </div>
                 </div>
               ) : tab === "Statements" ? (
-                <div className="mt-8">
-                  <div className="mb-4 flex items-end gap-3">
-                    <button type="button" disabled title={SOON} className="flex h-10 cursor-not-allowed items-center gap-2 rounded-md border border-[var(--color-qbo-green-border)] px-3 text-base text-[var(--color-text-disabled)]">Batch actions <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
-                    <div className="w-[190px]"><Select label="Date" value="12m" onChange={() => undefined} options={[{ value: "12m", label: "Last 12 months" }]} placeholder="Last 12 months" allowCustomValue={false} optionSize="sm" /></div>
-                  </div>
-                  <table className="w-full border-collapse text-sm">
-                    <thead><tr className="border-b-2 border-[var(--color-divider-tertiary)]">{["Date ▾", "No.", "Customer", "Start date", "End date", "Statement type", "Action"].map((h) => <th key={h} className={`${TH} uppercase`}>{h}</th>)}</tr></thead>
-                    <tbody><tr><td colSpan={7} className="px-3 py-10 text-center text-base">You have not created any statements yet.</td></tr></tbody>
-                  </table>
-                </div>
+                customer ? <CustomerStatementsPanel customerId={customer.id} customerName={customer.name} invoices={invoices.filter((i) => i.customerId === customer.id)} txns={txns} createOpen={statementOpen} onCreateOpen={() => setStatementOpen(true)} onCreateClose={() => setStatementOpen(false)} /> : null
               ) : tab === "Recurring Transactions" ? (
                 <div className="mt-4">
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
