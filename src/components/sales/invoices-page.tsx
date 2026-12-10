@@ -1,5 +1,6 @@
 "use client";
 
+import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { dueStatus } from "@/lib/accounting/due-status";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
@@ -36,6 +37,7 @@ export function InvoicesPage() {
   const { toast } = useToast();
   const { customers, productsServices, invoices, addInvoice, addCustomer, payInvoice, removeInvoice } = useSalesData();
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
+  const [linkInvoiceId, setLinkInvoiceId] = useState<string | null>(null);
   // "New transaction > Invoice" on a customer page lands here with ?new=1&customer=<id>.
   const [presetCustomerId, setPresetCustomerId] = useState<string | undefined>(undefined);
   useEffect(() => {
@@ -124,9 +126,9 @@ export function InvoicesPage() {
             </ul>
             <div className="mt-6 flex gap-3">
               <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
-              <button type="button" disabled title="No payments processor integration yet" className="cursor-not-allowed rounded-full border border-[var(--color-button-border)] px-5 py-2 text-sm font-medium text-[var(--color-text-disabled)]">
+              <a href="https://stripe.com/pricing" target="_blank" rel="noopener noreferrer" title="Stripe's card processing rates" className="rounded-full border border-[var(--color-button-border)] px-5 py-2 text-sm font-medium text-[var(--color-text-disabled)]">
                 Compare rates
-              </button>
+              </a>
             </div>
           </div>
           <FileText className="hidden h-28 w-28 shrink-0 text-[var(--color-ui-primary)] lg:block" aria-hidden="true" />
@@ -136,9 +138,9 @@ export function InvoicesPage() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Tips &amp; resources</p>
           <ul className="flex flex-col gap-1.5 text-sm">
             <li>
-              <button type="button" disabled title="No online payment collection yet" className="cursor-not-allowed text-[var(--color-text-disabled)]">
+              <a href="/recvpayment" className="text-[var(--color-link-action)] hover:underline">
                 Record a customer payment
-              </button>
+              </a>
             </li>
             <li>
               <button type="button" onClick={() => setShowInvoiceDrawer(true)} className="text-[var(--color-link-action)] hover:underline">
@@ -213,6 +215,11 @@ export function InvoicesPage() {
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
                     <div className="flex justify-end gap-3 text-[13px]">
+                      {invoice.status === "OPEN" ? (
+                        <button type="button" onClick={() => setLinkInvoiceId(invoice.id)} className="font-medium text-[var(--color-link-action)] hover:underline">
+                          Payment link
+                        </button>
+                      ) : null}
                       {invoice.status !== "PAID" ? (
                         <button type="button" onClick={() => setPayingInvoice(invoice)} className="font-medium text-[var(--color-link-action)] hover:underline">
                           Mark paid
@@ -238,6 +245,7 @@ export function InvoicesPage() {
         <InvoiceFormDrawer initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
       ) : null}
 
+      {linkInvoiceId ? <PaymentLinkDialog invoiceId={linkInvoiceId} onClose={() => setLinkInvoiceId(null)} /> : null}
       {payingInvoice ? (
         <PayInvoiceDialog
           invoice={payingInvoice}

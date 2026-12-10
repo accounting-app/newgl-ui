@@ -1,5 +1,6 @@
 "use client";
 
+import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -55,6 +56,7 @@ export function SalesOverviewPage() {
 
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
+  const [showPaymentLink, setShowPaymentLink] = useState(false);
   const [showAllActions, setShowAllActions] = useState(false);
   const [glanceHidden, setGlanceHidden] = useState(false);
 
@@ -94,9 +96,9 @@ export function SalesOverviewPage() {
   const maxMonthlyIncome = Math.max(...monthlyIncome, 1);
 
   const SALES_CREATE_ACTIONS: CreateAction[] = [
-    { label: "Get paid online", disabledReason: "No online payment collection yet" },
+    { label: "Get paid online", onClick: () => router.push("/all-apps/sales-get-paid/payouts") },
     { label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
-    { label: "Create payment link", disabledReason: "No online payment collection yet" },
+    { label: "Create payment link", onClick: () => setShowPaymentLink(true) },
     { label: "Create recurring payment", disabledReason: "No online payment collection yet" },
     { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") }
   ];
@@ -202,7 +204,7 @@ export function SalesOverviewPage() {
                   <div className="min-w-[190px] flex-1 rounded-lg border border-[var(--color-divider-tertiary)] p-4">
                     <p className="font-semibold text-[var(--color-text-global)]">Create a new payment request</p>
                     <p className="mt-1 text-sm text-[var(--color-text-primary)]">Start getting paid faster.</p>
-                    <button type="button" disabled title="No online payment collection yet" className="mt-2 cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)] underline">
+                    <button type="button" onClick={() => router.push("/all-apps/sales-get-paid/payouts")} className="mt-2 text-sm font-medium text-[var(--color-link-action)] underline">
                       Activate payments
                     </button>
                     <div className="mt-3">
@@ -292,6 +294,7 @@ export function SalesOverviewPage() {
         </>
       )}
 
+      {showPaymentLink ? <PaymentLinkDialog onClose={() => setShowPaymentLink(false)} /> : null}
       {showInvoiceDrawer ? (
         <InvoiceFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
       ) : null}
