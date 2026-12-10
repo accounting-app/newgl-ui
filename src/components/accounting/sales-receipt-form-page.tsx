@@ -135,6 +135,24 @@ export function SalesReceiptFormPage() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [menuOpen]);
 
+  // "Copy to Sales Receipt" from the expense form leaves its payee, memo and lines here (opened with ?copy=1); take them once.
+  useEffect(() => {
+    if (params.get("copy") !== "1") return;
+    try {
+      const draft = JSON.parse(window.localStorage.getItem("newgl:sales-receipt-copy:v1") ?? "null");
+      window.localStorage.removeItem("newgl:sales-receipt-copy:v1");
+      if (!draft) return;
+      setCustomer(draft.payee ?? "");
+      setMessage(draft.memo ?? "");
+      const next = ((draft.lines ?? []) as { description?: string; amount?: string }[]).map((l) => ({ ...blankLine(), description: l.description ?? "", amount: l.amount ?? "" }));
+      while (next.length < 2) next.push(blankLine());
+      setLines(next);
+    } catch {
+      // storage unavailable: an empty form
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ?txnId= opens a saved sales receipt to edit it (the register's "Edit").
   const { loaded, setLoaded, loadError } = useSavedTransaction(txnId, "SALES_RECEIPT", "a sales receipt", (txn) => {
     const debits = txn.postings.filter((p) => p.type === "DEBIT");

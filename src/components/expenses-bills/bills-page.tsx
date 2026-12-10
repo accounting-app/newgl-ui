@@ -22,7 +22,7 @@ import { useBills } from "@/lib/hooks/use-bills";
 import type { Bill, BillStatus } from "@/lib/services/bills-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
-import { TransactionFormModal } from "@/components/expenses-bills/transaction-form-modal";
+import { BILL_COPY_KEY, type BillDraft, TransactionFormModal } from "@/components/expenses-bills/transaction-form-modal";
 import { PayBillsModal } from "@/components/expenses-bills/pay-bills-modal";
 
 function formatMoney(value: number): string {
@@ -76,7 +76,7 @@ export function BillsPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
-  const { items: vendors } = useVendors();
+  const { items: vendors, hydrated: vendorsHydrated } = useVendors();
   const { items: bills, hydrated, add, update, pay, remove } = useBills();
 
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -210,16 +210,35 @@ export function BillsPage() {
   const [showPayBills, setShowPayBills] = useState(false);
   const [addBillMenuOpen, setAddBillMenuOpen] = useState(false);
   const [newBillVendorId, setNewBillVendorId] = useState("");
+  // "Copy to Bill" from the expense form leaves its payee, memo and lines here (opened with ?copy=1).
+  const [billDraft, setBillDraft] = useState<BillDraft | null>(null);
+  const [copyPending, setCopyPending] = useState(false);
   // Links from the Expenses overview ("Create bill", "Pay bills") open the right window straight away.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("new") === "1") {
+    if (params.get("new") === "1" && params.get("copy") === "1") {
+      try {
+        const draft = JSON.parse(window.localStorage.getItem(BILL_COPY_KEY) ?? "null");
+        window.localStorage.removeItem(BILL_COPY_KEY);
+        if (draft) setBillDraft(draft);
+      } catch {
+        // storage unavailable: an empty bill
+      }
+      setCopyPending(true);
+    } else if (params.get("new") === "1") {
       setNewBillVendorId(params.get("vendor") ?? "");
       setShowNewBillModal(true);
     }
     if (params.get("pay") === "1") setShowPayBills(true);
     if (params.has("new") || params.has("pay")) window.history.replaceState(null, "", window.location.pathname);
   }, []);
+  // The copied bill opens once the vendors are loaded, so its vendor can be picked by name.
+  useEffect(() => {
+    if (!copyPending || !vendorsHydrated) return;
+    setCopyPending(false);
+    setNewBillVendorId(vendors.find((v) => v.name === billDraft?.payee)?.id ?? "");
+    setShowNewBillModal(true);
+  }, [copyPending, vendorsHydrated, vendors, billDraft]);
   const addBillMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -834,6 +853,7 @@ export function BillsPage() {
       {showNewBillModal ? (
         <TransactionFormModal
           initialPayeeId={newBillVendorId}
+          initialDraft={billDraft ?? undefined}
           type="BILL"
           accounts={accounts}
           vendors={vendors}

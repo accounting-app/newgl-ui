@@ -422,6 +422,32 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
       // not persisted
     }
   }
+  // Sales Receipt: the payee becomes the customer; each line keeps its description and amount (the service is chosen there).
+  function copyToSalesReceipt() {
+    const filled = lines.filter((l) => l.description || Number(l.amount) > 0);
+    try {
+      window.localStorage.setItem("newgl:sales-receipt-copy:v1", JSON.stringify({ payee, memo, lines: filled.map(({ description, amount }) => ({ description, amount })) }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open("/salesreceipt?rt=close&copy=1", "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
+  // Bill: the payee, memo and category lines go to a new bill (the vendor is matched by name).
+  function copyToBill() {
+    const filled = lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0);
+    try {
+      window.localStorage.setItem("newgl:bill-copy:v1", JSON.stringify({ payee, memo, lines: filled.map(({ categoryAccountId, description, amount }) => ({ categoryAccountId, description, amount })) }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open("/all-apps/expenses-bills/bills?new=1&copy=1", "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
   // Journal Entry: each category line becomes a debit, and the payment account gets one credit for the total.
   function copyToJournal() {
     const filled = lines.filter((l) => l.categoryAccountId && Number(l.amount) > 0);
@@ -448,6 +474,8 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   function copyTo() {
     if (!copyTarget) return;
     if (copyTarget === "Journal Entry") return copyToJournal();
+    if (copyTarget === "Bill") return copyToBill();
+    if (copyTarget === "Sales Receipt") return copyToSalesReceipt();
     if (copyTarget !== "Expense" && copyTarget !== "Check") {
       toast({ variant: "info", title: `Copying to ${copyTarget} isn't available yet` });
       return;

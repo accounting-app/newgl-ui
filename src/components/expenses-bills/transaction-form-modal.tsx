@@ -61,6 +61,10 @@ const today = () => localTodayIso();
 // a Check's check-number sequence, and a Credit's negative-postings
 // convention each map onto the real ledger -- exactly the "features"
 // the user asked to defer, not something to guess at here.
+/** What "Copy to Bill" on the expense form hands over. */
+export const BILL_COPY_KEY = "newgl:bill-copy:v1";
+export type BillDraft = { payee?: string; memo?: string; lines?: { categoryAccountId: string; description: string; amount: string }[] };
+
 export type BillSaveInput = {
   vendorId: string;
   billNumber: string;
@@ -77,6 +81,7 @@ export function TransactionFormModal({
   vendors,
   nextCheckNumber,
   initialPayeeId = "",
+  initialDraft,
   onSaveBill,
   onClose
 }: {
@@ -86,6 +91,8 @@ export function TransactionFormModal({
   nextCheckNumber: number;
   /** Pre-selects the vendor, e.g. when opened from a vendor row. */
   initialPayeeId?: string;
+  /** Pre-fills the memo and lines, e.g. from "Copy to Bill". */
+  initialDraft?: BillDraft;
   /** Only meaningful for type "BILL" -- Bills already has real local
    * persistence (unlike Expense/Check/Vendor Credit/Credit Card Credit,
    * which need a real ledger transaction posted, deferred for now), so
@@ -106,8 +113,11 @@ export function TransactionFormModal({
   const [refNo, setRefNo] = useState("");
   const [checkNo, setCheckNo] = useState(String(nextCheckNumber));
   const [printLater, setPrintLater] = useState(false);
-  const [memo, setMemo] = useState("");
-  const [lines, setLines] = useState<LineItem[]>([newLineItem(), newLineItem()]);
+  const [memo, setMemo] = useState(initialDraft?.memo ?? "");
+  const [lines, setLines] = useState<LineItem[]>(() => {
+    const copied = (initialDraft?.lines ?? []).filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ ...newLineItem(), categoryAccountId: l.categoryAccountId, description: l.description ?? "", amount: l.amount ?? "" }));
+    return copied.length > 0 ? copied : [newLineItem(), newLineItem()];
+  });
   const [showLinesTable, setShowLinesTable] = useState(true);
 
   const vendorOptions = vendors.map((v) => ({ value: v.id, label: v.name }));
