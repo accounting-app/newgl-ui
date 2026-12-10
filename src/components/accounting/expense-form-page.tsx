@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
 import { Modal } from "@/components/ui/modal";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
+import { SuggestField, TagsInput, useUsedDetails } from "@/components/accounting/tags-field";
+import { parseTags, tagsToMemo } from "@/lib/accounting/tags";
 import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
@@ -31,12 +33,12 @@ import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
 
-type Line = { id: string; categoryAccountId: string; description: string; amount: string };
+type Line = { id: string; categoryAccountId: string; description: string; amount: string; className: string };
 
 let lineCounter = 0;
 const blankLine = (): Line => {
   lineCounter += 1;
-  return { id: `expense-line-${lineCounter}`, categoryAccountId: "", description: "", amount: "" };
+  return { id: `expense-line-${lineCounter}`, categoryAccountId: "", description: "", amount: "", className: "" };
 };
 const startingLines = () => [blankLine(), blankLine(), blankLine(), blankLine()];
 
@@ -53,7 +55,7 @@ const COPY_TARGETS = ["Bill", "Check", "Credit Card Credit", "Credit Memo", "Del
 const COPY_KEY = "newgl:expense-copy:v1";
 const COLUMNS_KEY = "newgl:expense-columns:v1";
 const TAGS_KEY = "newgl:expense-use-tags:v1";
-type Columns = { description: boolean; amount: boolean };
+type Columns = { description: boolean; amount: boolean; class: boolean };
 const COPY_ICON_BUTTON = "flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const CHECKBOX = "h-5 w-5 cursor-pointer rounded accent-[var(--color-ui-primary)] disabled:cursor-not-allowed";
 const RT_LINK = "text-left text-sm font-semibold text-[var(--color-negative)] hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
@@ -93,6 +95,9 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const [refNo, setRefNo] = useState("");
   const [lines, setLines] = useState<Line[]>(startingLines);
   const [memo, setMemo] = useState("");
+  const [tags, setTags] = useState("");
+  const [location, setLocation] = useState("");
+  const used = useUsedDetails();
   // The chevron under the header folds it away to give the lines more room.
   const [headerOpen, setHeaderOpen] = useState(true);
   // QBO shows lines as plain text; only the one being edited has input boxes.
@@ -115,7 +120,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const [panel, setPanel] = useState<"copy" | "settings" | null>(null);
   const [copyTarget, setCopyTarget] = useState("");
   const [copyCardOpen, setCopyCardOpen] = useState(true);
-  const [columns, setColumns] = useState<Columns>({ description: true, amount: true });
+  const [columns, setColumns] = useState<Columns>({ description: true, amount: true, class: false });
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [useTags, setUseTags] = useState(true);
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -152,7 +157,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   useEffect(() => {
     try {
       const cols = JSON.parse(window.localStorage.getItem(COLUMNS_KEY) ?? "null");
-      if (cols && typeof cols === "object") setColumns({ description: cols.description !== false, amount: cols.amount !== false });
+      if (cols && typeof cols === "object") setColumns({ description: cols.description !== false, amount: cols.amount !== false, class: cols.class === true });
       setUseTags(window.localStorage.getItem(TAGS_KEY) !== "0");
       // A "Copy to Expense" from another tab leaves the draft here; take it once.
       if (params.get("copy") === "1") {
@@ -284,9 +289,12 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
           else setRefNo(txn.referenceNumber ?? "");
         }
         setMemo(txn.memo ?? "");
+        setTags(txn.details?.tags ?? "");
+        setLocation(txn.details?.location ?? "");
         setMailing(txn.details?.mailing ?? "");
         setPrintLater(txn.details?.printLater === "1");
-        const next = categoryLines.map((p) => ({ ...blankLine(), categoryAccountId: p.accountId, description: p.description ?? "", amount: p.amount.toFixed(2) }));
+        const next = categoryLines.map((p) => ({ ...blankLine(), categoryAccountId: p.accountId, description: p.description ?? "", amount: p.amount.toFixed(2), className: p.details?.class ?? "" }));
+        if (next.some((l) => l.className)) setColumns((c) => ({ ...c, class: true }));
         while (next.length < 2) next.push(blankLine());
         setLines(next);
       })
@@ -306,6 +314,8 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     setPrintLater(false);
     setLines(startingLines());
     setMemo("");
+    setTags("");
+    setLocation("");
     attachments.reset();
     setError(null);
   }
@@ -327,7 +337,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
       if (txnId && !loaded) throw new Error(loadError ?? "This transaction is still loading.");
       const body = {
         paymentMethod: method || undefined,
-        details: isCheck ? formDetails({ mailing, printLater: printLater ? "1" : "" }) : undefined,
+        details: formDetails({ ...(isCheck ? { mailing, printLater: printLater ? "1" : "" } : {}), tags: useTags ? parseTags(tags).join(", ") : "", location }),
         transactionDate: date,
         referenceNumber: (isCheck ? checkNo : refNo).trim() || undefined,
         memo: memo.trim() || undefined,
@@ -335,7 +345,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
         accountLabel: used.length > 1 ? "Split" : categoryName(used[0].categoryAccountId),
         sourceAccountId: paymentAccount.id,
         postings: [
-          ...used.map((l) => ({ accountId: l.categoryAccountId, type: "DEBIT" as const, amount: cents(l.amount) / 100, description: l.description.trim() || undefined })),
+          ...used.map((l) => ({ accountId: l.categoryAccountId, type: "DEBIT" as const, amount: cents(l.amount) / 100, description: l.description.trim() || undefined, details: formDetails({ class: l.className }) })),
           { accountId: paymentAccount.id, type: "CREDIT" as const, amount: total }
         ]
       };
@@ -731,7 +741,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                         <li><label className="flex items-center gap-3 opacity-60"><input type="checkbox" checked disabled className={CHECKBOX} />Category</label></li>
                         <li><label className="flex cursor-pointer items-center gap-3"><input type="checkbox" checked={columns.description} onChange={(event) => setColumn("description", event.target.checked)} className={CHECKBOX} />Description</label></li>
                         <li><label className="flex cursor-pointer items-center gap-3"><input type="checkbox" checked={columns.amount} onChange={(event) => setColumn("amount", event.target.checked)} className={CHECKBOX} />Amount</label></li>
-                        <li><label className="flex items-center gap-3 opacity-60" title="Classes aren't available yet"><input type="checkbox" disabled className={CHECKBOX} />Class</label></li>
+                        <li><label className="flex cursor-pointer items-center gap-3"><input type="checkbox" checked={columns.class} onChange={(event) => setColumn("class", event.target.checked)} className={CHECKBOX} />Class</label></li>
                       </ul>
                     </div>
                   ) : null}
@@ -742,6 +752,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                   <col className="w-6" />
                   <col className="w-10" />
                   <col className="w-[28%]" />
+                  {columns.class ? <col className="w-[16%]" /> : null}
                   {columns.description ? <col /> : null}
                   {columns.amount ? <col className="w-[18%]" /> : null}
                   {!columns.description && !columns.amount ? <col /> : null}
@@ -753,6 +764,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                     <th aria-hidden="true" />
                     <th className="px-2 py-3 text-center">#</th>
                     <th className="px-2 py-3">Category</th>
+                    {columns.class ? <th className="border-l border-[var(--color-divider-tertiary)] px-2 py-3">Class</th> : null}
                     {columns.description ? <th className="border-l border-[var(--color-divider-tertiary)] px-2 py-3">Description</th> : null}
                     {columns.amount ? <th className="border-l border-[var(--color-divider-tertiary)] px-2 py-3 text-right">Amount</th> : null}
                     {!columns.description && !columns.amount ? <th /> : null}
@@ -772,6 +784,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                           <button type="button" aria-label={`Line ${index + 1} category`} onClick={() => setActiveLineId(line.id)} className="block min-h-9 w-full truncate px-3 text-left">{categoryName(line.categoryAccountId)}</button>
                         )}
                       </td>
+                      {columns.class ? <td className="border-l border-[var(--color-divider-tertiary)] px-2 py-2"><input list="expense-classes" value={line.className} onChange={(event) => updateLine(line.id, { className: event.target.value })} aria-label={`Line ${index + 1} class`} className={`${INPUT_BASE_CLASSES} h-9 rounded px-3 text-sm`} /></td> : null}
                       {columns.description ? <td className="border-l border-[var(--color-divider-tertiary)] px-2 py-2">
                         {activeLineId === line.id ? (
                           <input value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} aria-label={`Line ${index + 1} description`} className={`${INPUT_BASE_CLASSES} h-9 rounded px-3 text-sm`} />
@@ -818,13 +831,18 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                 </p>
               </div>
 
+          <datalist id="expense-classes">{used.classes.map((c) => <option key={c} value={c} />)}</datalist>
+          <div className="mt-6 flex flex-wrap gap-8">
+            {useTags ? <div className="w-[320px] max-w-full"><TagsInput id="expense-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div> : null}
+            <div className="w-[240px] max-w-full"><SuggestField id="expense-location" label="Location" value={location} onChange={setLocation} suggestions={used.locations} /></div>
+          </div>
           <div className="mt-6 flex flex-wrap gap-8">
             <div className="w-[520px] max-w-full">
               <label className={LABEL} htmlFor="expense-memo">Memo</label>
               <textarea id="expense-memo" value={memo} onChange={(event) => setMemo(event.target.value)} className={`${INPUT_BASE_CLASSES} h-40 resize-y rounded px-3 py-2 text-sm`} />
               <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">
                 <button type="button" className={RT_LINK} onClick={copyNamesToMemo} disabled={!payee}>Copy Names To Memo</button>
-                {useTags ? <button type="button" className={RT_LINK} disabled title="Tags aren't available yet">Copy Tags To Memo</button> : <span />}
+                {useTags ? <button type="button" className={RT_LINK} onClick={() => setMemo(tagsToMemo(memo, parseTags(tags)))} disabled={parseTags(tags).length === 0}>Copy Tags To Memo</button> : <span />}
                 <button type="button" className={RT_LINK} onClick={copyDescriptionsToMemo}>Copy Descriptions To Memo</button>
                 <span />
                 <button type="button" className={RT_LINK} onClick={copyMemoToDescriptions}>Copy Memo to Descriptions</button>
