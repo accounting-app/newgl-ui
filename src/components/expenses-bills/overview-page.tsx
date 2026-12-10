@@ -11,6 +11,8 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useBills } from "@/lib/hooks/use-bills";
+import { useBillApprovals } from "@/lib/hooks/use-bill-approvals";
+import { pendingCount } from "@/lib/bills/approvals";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
@@ -40,6 +42,7 @@ function FunnelStage({
   linkHref,
   linkLabel,
   disabledReason,
+  toggle,
   last = false
 }: {
   label: string;
@@ -48,6 +51,8 @@ function FunnelStage({
   linkHref?: string;
   linkLabel?: string;
   disabledReason?: string;
+  /** A switch under the value, for steps the user turns on (approval). */
+  toggle?: { on: boolean; label: string; onChange: (on: boolean) => void };
   last?: boolean;
 }) {
   return (
@@ -67,6 +72,12 @@ function FunnelStage({
             {linkLabel}
           </Link>
         ) : null}
+        {toggle ? (
+          <label className="mt-1 flex cursor-pointer items-center gap-2 text-sm text-[var(--color-link-action)]">
+            <input type="checkbox" checked={toggle.on} onChange={(event) => toggle.onChange(event.target.checked)} aria-label={toggle.label} />
+            {toggle.on ? "On" : "Set up"}
+          </label>
+        ) : null}
       </div>
       {!last ? <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-icon-secondary)]" aria-hidden="true" /> : null}
     </div>
@@ -83,6 +94,7 @@ export function ExpensesBillsOverviewPage() {
   const services = useMemo(() => getServiceContainer(), []);
 
   const { items: bills, hydrated: billsHydrated } = useBills();
+  const approvals = useBillApprovals();
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -267,9 +279,9 @@ export function ExpensesBillsOverviewPage() {
                           linkHref="/all-apps/expenses-bills/bills"
                           linkLabel="Upload bills"
                         />
-                        <FunnelStage label="Set up bill approval" value="--" disabledReason="Not available yet" />
+                        <FunnelStage label={approvals.settings.billApproval ? "Bill approval" : "Set up bill approval"} help="Bills must be approved on Pay bills before they can be paid." value={approvals.settings.billApproval ? `${pendingCount(approvals.settings, approvals.state, bills.filter((b) => b.status === "OPEN").map((b) => b.id), "bill")} waiting` : "--"} toggle={{ on: approvals.settings.billApproval, label: "Bill approval", onChange: (on) => approvals.setStep("billApproval", on) }} />
                         <FunnelStage label="Unpaid" value={formatMoney(unpaidTotal)} />
-                        <FunnelStage label="Set up payment approval" value="--" disabledReason="Not available yet" />
+                        <FunnelStage label={approvals.settings.paymentApproval ? "Payment approval" : "Set up payment approval"} help="Bills need a second approval for payment, after bill approval." value={approvals.settings.paymentApproval ? `${pendingCount(approvals.settings, approvals.state, bills.filter((b) => b.status === "OPEN").map((b) => b.id), "payment")} waiting` : "--"} toggle={{ on: approvals.settings.paymentApproval, label: "Payment approval", onChange: (on) => approvals.setStep("paymentApproval", on) }} />
                         <FunnelStage label="Paid" value={formatMoney(paidTotal)} last />
                       </div>
                     )}
