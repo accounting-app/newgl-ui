@@ -422,9 +422,32 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
       // not persisted
     }
   }
+  // Journal Entry: each category line becomes a debit, and the payment account gets one credit for the total.
+  function copyToJournal() {
+    const filled = lines.filter((l) => l.categoryAccountId && Number(l.amount) > 0);
+    if (filled.length === 0 || !paymentAccountId) {
+      toast({ variant: "error", title: "Choose the payment account and at least one category line with an amount first" });
+      return;
+    }
+    const total = filled.reduce((sum, l) => sum + Number(l.amount), 0);
+    const journalLines = [
+      ...filled.map((l) => ({ accountId: l.categoryAccountId, debit: String(Number(l.amount)), credit: "", description: l.description, name: payee })),
+      { accountId: paymentAccountId, debit: "", credit: String(Math.round(total * 100) / 100), description: "", name: payee }
+    ];
+    try {
+      window.localStorage.setItem("newgl:journal-copy:v1", JSON.stringify({ memo, lines: journalLines }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open("/journal?rt=close&copy=1", "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
   // Expense and Check share this form: copying to either opens a new one pre-filled with this one.
   function copyTo() {
     if (!copyTarget) return;
+    if (copyTarget === "Journal Entry") return copyToJournal();
     if (copyTarget !== "Expense" && copyTarget !== "Check") {
       toast({ variant: "info", title: `Copying to ${copyTarget} isn't available yet` });
       return;
