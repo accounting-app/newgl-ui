@@ -19,6 +19,7 @@ import { CustomerEditDrawer, type CustomerEditSection } from "@/components/accou
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import type { UpdateCustomerInput } from "@/lib/services/customers-service";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { CustomerStatementsPanel } from "@/components/accounting/customer-statements-panel";
 import { ContactNotes } from "@/components/accounting/contact-notes";
 import { useCompany } from "@/lib/company/company-provider";
 import { createClient } from "@/lib/supabase/client";
@@ -93,6 +94,7 @@ export function CustomerDetailPage() {
   const customer = customers.items.find((c) => c.id === nameId);
 
   const [tab, setTab] = useState<Tab>("Transaction List");
+  const [statementOpen, setStatementOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [recent, setRecent] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("name");
@@ -365,7 +367,7 @@ export function CustomerDetailPage() {
               { label: "Payment Link", disabled: true, onSelect: () => undefined },
               { label: "Sales Receipt", onSelect: () => router.push("/salesreceipt") },
               { label: "Credit memo", disabled: true, onSelect: () => undefined },
-              { label: "Statement", disabled: true, onSelect: () => undefined }
+              { label: "Statement", onSelect: () => { setTab("Statements"); setStatementOpen(true); } }
             ]}
           />
         </div>
@@ -483,7 +485,7 @@ export function CustomerDetailPage() {
 
               <nav className="mt-6 flex flex-wrap gap-x-8 border-b border-[var(--color-divider-tertiary)]" aria-label="Customer sections">
                 {TABS.map((t) => (
-                  <button key={t} type="button" disabled={t === "Statements"} title={t === "Statements" ? SOON : undefined} onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${t === "Statements" ? "cursor-not-allowed border-transparent text-[var(--color-text-disabled)]" : tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
+                  <button key={t} type="button" onClick={() => setTab(t)} className={`-mb-px flex items-center gap-2 border-b-2 px-1 pb-3 text-lg ${t === "Statements" ? "cursor-not-allowed border-transparent text-[var(--color-text-disabled)]" : tab === t ? "border-[var(--color-qbo-green)] text-[var(--color-text-global)]" : "border-transparent"}`}>
                     {t}
                     {t === "Tasks" ? <span className="rounded bg-pink-600 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-white">New</span> : null}
                   </button>
@@ -591,16 +593,7 @@ export function CustomerDetailPage() {
                   </div>
                 </div>
               ) : tab === "Statements" ? (
-                <div className="mt-8">
-                  <div className="mb-4 flex items-end gap-3">
-                    <button type="button" disabled title={SOON} className="flex h-10 cursor-not-allowed items-center gap-2 rounded-md border border-[var(--color-qbo-green-border)] px-3 text-base text-[var(--color-text-disabled)]">Batch actions <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
-                    <div className="w-[190px]"><Select label="Date" value="12m" onChange={() => undefined} options={[{ value: "12m", label: "Last 12 months" }]} placeholder="Last 12 months" allowCustomValue={false} optionSize="sm" /></div>
-                  </div>
-                  <table className="w-full border-collapse text-sm">
-                    <thead><tr className="border-b-2 border-[var(--color-divider-tertiary)]">{["Date ▾", "No.", "Customer", "Start date", "End date", "Statement type", "Action"].map((h) => <th key={h} className={`${TH} uppercase`}>{h}</th>)}</tr></thead>
-                    <tbody><tr><td colSpan={7} className="px-3 py-10 text-center text-base">You have not created any statements yet.</td></tr></tbody>
-                  </table>
-                </div>
+                customer ? <CustomerStatementsPanel customerId={customer.id} customerName={customer.name} invoices={invoices.filter((i) => i.customerId === customer.id)} txns={txns} createOpen={statementOpen} onCreateOpen={() => setStatementOpen(true)} onCreateClose={() => setStatementOpen(false)} /> : null
               ) : tab === "Recurring Transactions" ? (
                 <div className="mt-4">
                   <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
