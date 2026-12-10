@@ -6,6 +6,8 @@ import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-s
 import { DateField } from "@/components/ui/date-field";
 import { nextSalesReceiptNumber } from "@/lib/accounting/next-check-number";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, CircleHelp, Copy, GripVertical, Lock, LockOpen, Plus, Trash2 } from "lucide-react";
 import { MoreMenu, useTransactionPrint } from "@/components/accounting/transaction-actions";
@@ -45,6 +47,13 @@ const CARD_TITLE = "border-b border-[var(--color-divider-tertiary)] px-5 py-4 te
 const CELL_INPUT = `${INPUT_BASE_CLASSES} h-9 rounded px-3 text-sm`;
 
 const OUTLINE_BUTTON = "rounded-md border-2 border-[var(--color-ui-primary)] px-4 py-1.5 font-medium text-[var(--color-ui-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+const RECEIPT_FIELDS = [
+  { id: "reference", label: "Reference no." },
+  { id: "addresses", label: "Billing address" },
+  { id: "message", label: "Message on sales receipt" },
+  { id: "statement", label: "Message on statement" },
+  { id: "attachments", label: "Attachments" }
+];
 const FOOTER_LINK = "font-medium text-[var(--color-ui-primary)] hover:underline";
 
 const cents = (value: string) => Math.round((Number(value) || 0) * 100);
@@ -87,6 +96,21 @@ export function SalesReceiptFormPage() {
   const [lines, setLines] = useState<Line[]>(startingLines);
   const [message, setMessage] = useState("");
   const [statement, setStatement] = useState("");
+  // Customize (footer): which optional parts of the form show, remembered per company. Hidden fields keep their values.
+  const { activeCompany } = useCompany();
+  const fieldsKey = activeCompany ? companyScopedKey(activeCompany.name, "sales-receipt-hidden-fields") : "newgl:phase1:pending:sales-receipt-hidden-fields";
+  const [hiddenFields, setHiddenFields] = usePersistedJSON<string[]>(fieldsKey, []);
+  const show = (id: string) => !hiddenFields.includes(id);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const customizeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!customizeOpen) return;
+    const close = (event: MouseEvent) => {
+      if (customizeRef.current && !customizeRef.current.contains(event.target as Node)) setCustomizeOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [customizeOpen]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -345,7 +369,20 @@ export function SalesReceiptFormPage() {
       {txnId ? null : <button type="button" onClick={() => resetForm()} className={FOOTER_LINK}>Clear</button>}
       <button type="button" onClick={() => void printSaved(loaded)} className={FOOTER_LINK}>Print or Preview</button>
       {divider}
-      <button type="button" disabled title="Customizing the form isn't available yet" className={`${FOOTER_LINK} cursor-not-allowed opacity-60`}>Customize</button>
+      <div ref={customizeRef} className="relative">
+        <button type="button" aria-expanded={customizeOpen} onClick={() => setCustomizeOpen((v) => !v)} className={FOOTER_LINK}>Customize</button>
+        {customizeOpen ? (
+          <div className="absolute bottom-full right-0 mb-2 w-64 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 text-left shadow-lg">
+            <p className="mb-1 text-sm font-semibold text-[var(--color-text-global)]">Show on this form</p>
+            {RECEIPT_FIELDS.map((field) => (
+              <label key={field.id} className="flex cursor-pointer items-center gap-2 py-1 text-sm text-[var(--color-text-global)]">
+                <input type="checkbox" checked={show(field.id)} onChange={() => setHiddenFields(show(field.id) ? [...hiddenFields, field.id] : hiddenFields.filter((id) => id !== field.id))} />
+                {field.label}
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </div>
       {divider}
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
       <button type="button" disabled={saving || Boolean(txnId && !loaded)} onClick={() => void save("stay")} className={`${OUTLINE_BUTTON} disabled:opacity-50`}>Record</button>
@@ -439,10 +476,12 @@ export function SalesReceiptFormPage() {
                     <label htmlFor="receipt-date" className={LABEL}>Sales Receipt Date</label>
                     <DateField id="receipt-date" value={date} onChange={setDate} />
                   </div>
-                  <div>
-                    <label htmlFor="receipt-ref" className={LABEL}>Reference no.</label>
-                    <InputField id="receipt-ref" value={refNo} onChange={(event) => setRefNo(event.target.value)} />
-                  </div>
+                  {show("reference") ? (
+                    <div>
+                      <label htmlFor="receipt-ref" className={LABEL}>Reference no.</label>
+                      <InputField id="receipt-ref" value={refNo} onChange={(event) => setRefNo(event.target.value)} />
+                    </div>
+                  ) : null}
                   <div>
                     <span className={LABEL}>Payment method</span>
                     <Select value={method} onChange={setMethod} options={methods.options} placeholder="Select method" allowCustomValue={false} onAddNew={() => setMethodModalOpen(true)} addNewLabel="+ Add new" />
@@ -455,7 +494,7 @@ export function SalesReceiptFormPage() {
               )}
             </div>
           </section>
-          {!detailsHidden ? (
+          {!detailsHidden && show("addresses") ? (
             <section className={`${CARD} w-[595px] max-w-full`}>
               <h2 className={CARD_TITLE}>Addresses</h2>
               <div className="px-5 py-5">
@@ -537,14 +576,14 @@ export function SalesReceiptFormPage() {
 
         <div className="mt-8 flex flex-wrap items-start justify-between gap-8">
           <div className="w-[460px] max-w-full space-y-6">
-            <div>
+            {show("message") ? <div>
               <label htmlFor="receipt-message" className={LABEL}>Message displayed on sales receipt</label>
               <textarea id="receipt-message" value={message} onChange={(event) => setMessage(event.target.value)} className={`${INPUT_BASE_CLASSES} h-[122px] resize-none rounded px-3 py-2 text-sm`} />
-            </div>
-            <div>
+            </div> : null}
+            {show("statement") ? <div>
               <label htmlFor="receipt-statement" className={LABEL}>Message displayed on statement</label>
               <textarea id="receipt-statement" value={statement} onChange={(event) => setStatement(event.target.value)} className={`${INPUT_BASE_CLASSES} h-[122px] resize-none rounded px-3 py-2 text-sm`} />
-            </div>
+            </div> : null}
           </div>
           <dl className="w-[565px] max-w-full space-y-6 text-lg text-[var(--color-text-global)]">
             <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(totalCents / 100)}</dd></div>
@@ -555,9 +594,9 @@ export function SalesReceiptFormPage() {
           </dl>
         </div>
 
-        <div className="mt-8 w-[660px] max-w-full">
+        {show("attachments") ? <div className="mt-8 w-[660px] max-w-full">
           <AttachmentsField attachments={attachments} formLabel="Sales Receipt" />
-        </div>
+        </div> : null}
         <p className="mt-6 text-center"><a href="https://www.intuit.com/privacy/" target="_blank" rel="noreferrer" className="text-[var(--color-link-action)] hover:underline">Privacy</a></p>
         {error ?? loadError ? <p className="mt-3 text-sm text-[var(--color-negative)]" role="alert">{error ?? loadError}</p> : null}
       </section>
