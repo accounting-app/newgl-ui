@@ -25,7 +25,7 @@ import type { CreateEstimateInput } from "@/lib/services/estimates-service";
 export function useSalesData() {
   const { items: customers, hydrated: customersHydrated, add: addCustomerRaw, update: updateCustomer, remove: removeCustomer } = useCustomers();
   const { items: productsServices, update: updateProductOrService, hydrated: productsHydrated, add: addProductRaw, update: updateProduct, remove: removeProduct } = useProductsServices();
-  const { items: invoices, hydrated: invoicesHydrated, add: addInvoiceRaw, update: updateInvoice, pay: payInvoice, remove: removeInvoice } = useInvoices();
+  const { items: invoices, hydrated: invoicesHydrated, add: addInvoiceRaw, update: updateInvoice, pay: payInvoice, remove: removeInvoice, refresh: refreshInvoices } = useInvoices();
   const { items: estimates, hydrated: estimatesHydrated, add: addEstimateRaw, update: updateEstimate, remove: removeEstimate } = useEstimates();
 
   /** Full customer record -- the "New customer" form on the Customers screen. */
@@ -66,6 +66,7 @@ export function useSalesData() {
     updateInvoice,
     payInvoice,
     removeInvoice,
+    refreshInvoices,
     addProductOrService,
     updateProduct,
     removeProduct,

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export type DropdownMenuItem = {
   label: string;
@@ -17,32 +18,48 @@ type DropdownMenuProps = {
 };
 
 // Small action menu (QBO's "View report v" / "Save for later v" style).
-// Closes on outside click, Escape, or after picking an item.
+// Closes on outside click, Escape, scrolling, or after picking an item. The menu is drawn on the page body, so
+// a table or panel that scrolls its own content can't cut it off.
 export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  // Opens upward when there is no room below the trigger and more room above.
-  const [flipUp, setFlipUp] = useState(false);
+  // Placed from the trigger's position; opens upward when there is no room below and more room above.
+  const [place, setPlace] = useState<CSSProperties>({ visibility: "hidden" });
 
   useLayoutEffect(() => {
-    if (!open || !containerRef.current || !menuRef.current) return;
-    const trigger = containerRef.current.getBoundingClientRect();
+    if (!open || !containerRef.current || !menuRef.current) {
+      setPlace({ visibility: "hidden" });
+      return;
+    }
+    const anchor = containerRef.current.getBoundingClientRect();
     const height = menuRef.current.offsetHeight + 4;
-    setFlipUp(window.innerHeight - trigger.bottom < height && trigger.top > window.innerHeight - trigger.bottom);
-  }, [open]);
+    const flipUp = window.innerHeight - anchor.bottom < height && anchor.top > window.innerHeight - anchor.bottom;
+    setPlace({
+      ...(flipUp ? { bottom: window.innerHeight - anchor.top + 4 } : { top: anchor.bottom + 4 }),
+      ...(align === "right" ? { right: document.documentElement.clientWidth - anchor.right } : { left: anchor.left })
+    });
+  }, [open, align]);
 
   useEffect(() => {
     if (!open) return;
     function handleMouseDown(event: MouseEvent) {
-      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) setOpen(false);
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setOpen(false);
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") setOpen(false);
     }
+    // A fixed menu would be left behind when its trigger moves.
+    function handleMove(event: Event) {
+      if (!(event.target instanceof Node && menuRef.current?.contains(event.target))) setOpen(false);
+    }
+    window.addEventListener("scroll", handleMove, true);
+    window.addEventListener("resize", handleMove);
     document.addEventListener("mousedown", handleMouseDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.removeEventListener("scroll", handleMove, true);
+      window.removeEventListener("resize", handleMove);
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
@@ -51,13 +68,13 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
   return (
     <div ref={containerRef} className="relative inline-block">
       {trigger({ onClick: () => setOpen((current) => !current), "aria-haspopup": "menu", "aria-expanded": open })}
-      {open ? (
+      {open
+        ? createPortal(
         <div
           role="menu"
           ref={menuRef}
-          className={`absolute z-40 ${flipUp ? "bottom-full mb-1" : "mt-1"} min-w-[10rem] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-md ${
-            align === "right" ? "right-0" : "left-0"
-          }`}
+          style={place}
+          className="fixed z-[70] min-w-[10rem] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-md"
         >
           {items.map((item) => (
             <button
@@ -74,8 +91,10 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
               {item.label}
             </button>
           ))}
-        </div>
-      ) : null}
+        </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

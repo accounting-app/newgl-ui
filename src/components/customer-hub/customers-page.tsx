@@ -61,7 +61,7 @@ export function CustomersPage() {
   const router = useRouter();
   const { activeCompany } = useCompany();
   const { toast } = useToast();
-  const { customers, invoices, productsServices, estimates, addCustomerRecord, updateCustomer, addInvoice, addCustomer } = useSalesData();
+  const { customers, invoices, productsServices, estimates, addCustomerRecord, updateCustomer, addInvoice, addCustomer, refreshInvoices } = useSalesData();
 
   const [summaryOpen, setSummaryOpen] = useState(true);
   // "Jump to Last Click": the customer you last opened (kept for the browser tab), so you can find your place again.
@@ -201,7 +201,10 @@ export function CustomersPage() {
     if (owed === 0) return null;
     const services = getServiceContainer();
     const open = invoices.filter((i) => i.customerId === customer.id && i.status === "OPEN");
-    return clearContactBalance(services, await services.accountService.listAccounts(), "customer", customer.name, owed, localTodayIso(), open);
+    const problem = await clearContactBalance(services, await services.accountService.listAccounts(), "customer", customer.name, owed, localTodayIso(), open);
+    // The adjustment paid off invoices: reload them so the totals above the list are right.
+    await refreshInvoices();
+    return problem;
   }
   async function setSelectedActive(active: boolean) {
     const targets = selectedCustomers.filter((c) => (c.status === "ACTIVE") !== active);
