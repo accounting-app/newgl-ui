@@ -16,7 +16,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ChartCleanupHistory } from "@/components/settings/chart-cleanup-history";
 import { ChartCleanupIntroModal, CLEANUP_INTRO_HIDDEN_KEY } from "@/components/settings/chart-cleanup-intro-modal";
-import { ChartEditMode, ChartEditSettingsPanel, type EditColumn } from "@/components/settings/chart-edit-mode";
+import { CleanupSuggestionsPanel } from "@/components/settings/cleanup-suggestions-panel";
+import { ChartEditMode,ChartEditSettingsPanel, type EditColumn } from "@/components/settings/chart-edit-mode";
 import { addCleanupEntry, type CleanupJob } from "@/lib/services/chart-cleanup-service";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
@@ -646,6 +647,7 @@ function ChartOfAccountsMain() {
         </Card>
       ) : null}
 
+      {editMode ? <CleanupSuggestionsPanel accounts={accounts} onReload={loadAccounts} onLog={(description) => recordCleanup(editMode, description)} /> : null}
       {editMode ? (
         <ChartEditMode
           accounts={accounts}
