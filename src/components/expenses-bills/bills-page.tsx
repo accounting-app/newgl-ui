@@ -888,6 +888,8 @@ export function BillsPage() {
               dueDate: input.dueDate,
               amount: input.amount,
               taxAmount: input.taxAmount,
+              className: input.className,
+              location: input.location,
               categoryAccountId: input.categoryAccountId,
               memo: input.memo || undefined
             });

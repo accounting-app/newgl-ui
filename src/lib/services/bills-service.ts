@@ -19,6 +19,8 @@ export type Bill = {
   taxAmount?: number;
   categoryAccountId: string;
   memo?: string;
+  className?: string;
+  location?: string;
   status: BillStatus;
   postedTransactionId?: string;
   paymentTransactionId?: string;
@@ -38,6 +40,8 @@ export type CreateBillInput = {
   taxAmount?: number;
   categoryAccountId: string;
   memo?: string;
+  className?: string;
+  location?: string;
 };
 
 export type UpdateBillInput = Partial<CreateBillInput>;

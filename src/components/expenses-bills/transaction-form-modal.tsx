@@ -1,5 +1,6 @@
 "use client";
 
+import { SuggestField, useUsedDetails } from "@/components/accounting/tags-field";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
@@ -86,6 +87,8 @@ export type BillSaveInput = {
   taxAmount?: number;
   categoryAccountId: string;
   memo: string;
+  className?: string;
+  location?: string;
 };
 
 export function TransactionFormModal({
@@ -162,6 +165,9 @@ export function TransactionFormModal({
 
   // Sales tax paid on a purchase is part of its cost, so it goes into the bill's category.
   const [tax, setTax] = useState("");
+  const [className, setClassName] = useState("");
+  const [location, setLocation] = useState("");
+  const usedDetails = useUsedDetails();
   const taxAmount = type === "BILL" ? Math.max(0, Math.round((Number(tax) || 0) * 100) / 100) : 0;
   const total = Math.round((lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) + taxAmount) * 100) / 100;
 
@@ -188,6 +194,8 @@ export function TransactionFormModal({
     setBillNo("");
     setMemo("");
     setTax("");
+    setClassName("");
+    setLocation("");
     setLines([newLineItem(), newLineItem()]);
   }
 
@@ -281,6 +289,8 @@ export function TransactionFormModal({
           dueDate,
           amount: total,
           taxAmount,
+          className: className.trim() || undefined,
+          location: location.trim() || undefined,
           categoryAccountId: category.categoryAccountId,
           memo: memo.trim()
         });
@@ -585,6 +595,13 @@ export function TransactionFormModal({
                   <p className="text-sm font-semibold text-[var(--color-text-global)]">Total {formatMoney(total)}</p>
                 </div>
               </div>
+
+              {type === "BILL" ? (
+                <div className="mt-4 flex flex-wrap gap-4">
+                  <div className="w-60"><SuggestField id="bill-class" label="Class" value={className} onChange={setClassName} suggestions={usedDetails.classes} /></div>
+                  <div className="w-60"><SuggestField id="bill-location" label="Location" value={location} onChange={setLocation} suggestions={usedDetails.locations} /></div>
+                </div>
+              ) : null}
 
               <div className="mt-6 grid grid-cols-2 gap-6">
                 <div>
