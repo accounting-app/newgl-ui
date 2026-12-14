@@ -40,7 +40,7 @@ export function EstimateFormDrawer({
   onSave: (input: CreateEstimateInput) => void;
   onClose: () => void;
 }) {
-  const [customerId, setCustomerId] = useState(estimate?.customerId ?? "");
+  const [customerId, setCustomerId] = useState(estimate?.customerId ?? copied?.customer ?? "");
   const [estimateNumber, setEstimateNumber] = useState(estimate?.estimateNumber ?? "");
   const [estimateDate, setEstimateDate] = useState(estimate?.estimateDate ?? today());
   const [expirationDate, setExpirationDate] = useState(estimate?.expirationDate ?? "");

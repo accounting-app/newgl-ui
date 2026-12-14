@@ -61,7 +61,8 @@ export function draftTotals(drafts: DraftLine[], taxRate: string): { subtotal: n
 }
 
 /** What "Copy to Invoice / Estimate" hands over from another form. */
-export type CopiedDocument = { memo: string; amount: number; lines: DocumentLine[] };
+/** `customer` is a customer's id or typed name, when the source knows one. */
+export type CopiedDocument = { memo: string; amount: number; lines: DocumentLine[]; customer?: string };
 
 export const COPY_TO_KEYS = { invoice: "newgl:invoice-copy:v1", estimate: "newgl:estimate-copy:v1" } as const;
 
@@ -71,9 +72,9 @@ export function takeCopiedDocument(key: string): CopiedDocument | undefined {
     const stored = window.localStorage.getItem(key);
     if (!stored) return undefined;
     window.localStorage.removeItem(key);
-    const draft = JSON.parse(stored) as { memo?: string; lines?: { description?: string; amount?: string | number }[] };
+    const draft = JSON.parse(stored) as { memo?: string; customer?: string; lines?: { description?: string; amount?: string | number }[] };
     const lines = (draft.lines ?? []).map((l) => ({ description: l.description || undefined, amount: Number(l.amount) || 0 }));
-    return lines.length ? { memo: draft.memo ?? "", amount: 0, lines } : undefined;
+    return lines.length ? { memo: draft.memo ?? "", amount: 0, lines, ...(draft.customer ? { customer: draft.customer } : {}) } : undefined;
   } catch {
     return undefined;
   }

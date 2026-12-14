@@ -46,7 +46,7 @@ export function InvoiceFormDrawer({
   // Doubles as both a selected customer id and (while allowCustomValue is
   // typing a name that doesn't match any option) the raw typed text --
   // same pattern as the Vendor "From/To" field on Bank Transactions.
-  const [customerId, setCustomerId] = useState(invoice?.customerId ?? initialCustomerId ?? "");
+  const [customerId, setCustomerId] = useState(invoice?.customerId ?? initialCustomerId ?? copied?.customer ?? "");
   const [invoiceNumber, setInvoiceNumber] = useState(invoice?.invoiceNumber ?? "");
   const [invoiceDate, setInvoiceDate] = useState(invoice?.invoiceDate ?? today());
   const [dueDate, setDueDate] = useState(invoice?.dueDate ?? today());
