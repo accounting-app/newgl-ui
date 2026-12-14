@@ -31,7 +31,7 @@ const leafOf = (name: string) => name.slice(name.lastIndexOf(":") + 1);
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 function gridTemplate(columns: EditColumn[]): string {
-  return ["minmax(0,2fr)", "minmax(0,1fr)", "minmax(0,1fr)", columns.includes("description") ? "minmax(0,1.3fr)" : null, columns.includes("balance") ? "110px" : null, columns.includes("bank") ? "110px" : null, "110px", "130px"].filter(Boolean).join(" ");
+  return ["96px", "minmax(0,2fr)", "minmax(0,1fr)", "minmax(0,1fr)", columns.includes("description") ? "minmax(0,1.3fr)" : null, columns.includes("balance") ? "110px" : null, columns.includes("bank") ? "110px" : null, "110px", "130px"].filter(Boolean).join(" ");
 }
 
 type Props = {
@@ -61,6 +61,7 @@ export function ChartEditMode({ accounts, accountService, columns, onReload, onA
     [accounts]
   );
   const template = gridTemplate(columns);
+  const [renumberSubaccounts, setRenumberSubaccounts] = useState(false);
 
   async function run(account: Account, work: () => Promise<void>, failure: string) {
     setBusyId(account.id);
@@ -88,6 +89,19 @@ export function ChartEditMode({ accounts, accountService, columns, onReload, onA
       await accountService.updateAccount(account.id, { name: next });
       onLog(`Renamed "${account.name}" to "${next}"`);
     }, "Could not rename this account");
+  }
+
+  async function saveNumber(account: Account) {
+    const typed = drafts[`n:${account.id}`]?.trim();
+    setDrafts((current) => {
+      const { [`n:${account.id}`]: _dropped, ...rest } = current;
+      return rest;
+    });
+    if (!typed || typed === account.code) return;
+    await run(account, async () => {
+      await accountService.updateAccount(account.id, { code: typed, ...(renumberSubaccounts ? { updateSubaccountNumbers: true } : {}) });
+      onLog(`Changed the number of "${account.name}" to ${typed}`);
+    }, "Could not change the account number");
   }
 
   async function saveType(account: Account, value: string) {
@@ -167,6 +181,10 @@ export function ChartEditMode({ accounts, accountService, columns, onReload, onA
 
   return (
     <div className="mt-6 flex flex-col gap-6">
+      <label className="flex w-fit items-center gap-2 text-sm text-[var(--color-text-global)]">
+        <Checkbox checked={renumberSubaccounts} onChange={(event) => setRenumberSubaccounts(event.target.checked)} aria-label="Auto-update subaccount numbers" />
+        Auto-update subaccount numbers
+      </label>
       {groups.map((group) => {
         const closed = collapsed.has(group.key);
         return (
@@ -183,6 +201,7 @@ export function ChartEditMode({ accounts, accountService, columns, onReload, onA
             {closed ? null : (
               <div className="mt-4">
                 <div className="grid items-center gap-3 px-2 pb-2 text-sm font-semibold text-[var(--color-text-global)]" style={{ gridTemplateColumns: template }}>
+                  <span>Number</span>
                   <span className="pl-7">Account name</span>
                   <span>Account type</span>
                   <span>Detail type</span>
@@ -217,6 +236,15 @@ export function ChartEditMode({ accounts, accountService, columns, onReload, onA
                       className={`grid items-center gap-3 rounded px-2 py-1.5 hover:bg-[var(--color-table-row-hover)] ${dragId === account.id ? "opacity-40" : ""} ${showLine ? (over?.place === "before" ? "border-t-2 border-t-[var(--color-qbo-green)]" : "border-b-2 border-b-[var(--color-qbo-green)]") : ""}`}
                       style={{ gridTemplateColumns: template }}
                     >
+                      <InputField
+                        aria-label={`Account number for ${account.name}`}
+                        value={drafts[`n:${account.id}`] ?? account.code}
+                        maxLength={20}
+                        disabled={locked || busy}
+                        onChange={(event) => setDrafts((current) => ({ ...current, [`n:${account.id}`]: event.target.value }))}
+                        onBlur={() => void saveNumber(account)}
+                        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                      />
                       <div className="flex items-center gap-1" style={{ paddingLeft: `${depth * 1.5}rem` }}>
                         <span
                           draggable={!busy}
