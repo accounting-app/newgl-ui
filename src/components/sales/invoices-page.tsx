@@ -1,5 +1,6 @@
 "use client";
 
+import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { dueStatus } from "@/lib/accounting/due-status";
@@ -35,7 +36,8 @@ const STATUS_LABEL: Record<InvoiceStatus, string> = { DRAFT: "Draft", OPEN: "Unp
 export function InvoicesPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
-  const { customers, productsServices, invoices, addInvoice, addCustomer, payInvoice, removeInvoice } = useSalesData();
+  const { customers, productsServices, invoices, addInvoice, updateInvoice, addCustomer, payInvoice, removeInvoice } = useSalesData();
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
   const [linkInvoiceId, setLinkInvoiceId] = useState<string | null>(null);
   // "New transaction > Invoice" on a customer page lands here with ?new=1&customer=<id>.
@@ -60,7 +62,18 @@ export function InvoicesPage() {
   const tabInvoices = useMemo(() => invoices.filter((i) => i.status === tab).sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)), [invoices, tab]);
   const total = useMemo(() => tabInvoices.reduce((sum, i) => sum + (i.status === "OPEN" ? i.openBalance : i.amount), 0), [tabInvoices]);
 
-  async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
+  async function handleEditInvoice(input: CreateInvoiceInput) {
+    if (!editingInvoice) return;
+    try {
+      await updateInvoice(editingInvoice.id, input);
+      setEditingInvoice(null);
+      toast({ variant: "success", title: "Invoice updated" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not update this invoice", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  async function handleSaveInvoice(input: CreateInvoiceInput) {
     try {
       await addInvoice(input);
       setShowInvoiceDrawer(false);
@@ -222,6 +235,11 @@ export function InvoicesPage() {
                           Payment link
                         </button>
                       ) : null}
+                      {invoice.status === "OPEN" && invoice.paidAmount === 0 ? (
+                        <button type="button" onClick={() => setEditingInvoice(invoice)} className="font-medium text-[var(--color-link-action)] hover:underline">
+                          Edit
+                        </button>
+                      ) : null}
                       {invoice.status !== "PAID" ? (
                         <button type="button" onClick={() => setPayingInvoice(invoice)} className="font-medium text-[var(--color-link-action)] hover:underline">
                           Mark paid
@@ -247,6 +265,9 @@ export function InvoicesPage() {
         <InvoiceFormDrawer initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
       ) : null}
 
+      {editingInvoice ? (
+        <InvoiceFormDrawer invoice={editingInvoice} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleEditInvoice} onClose={() => setEditingInvoice(null)} />
+      ) : null}
       {linkInvoiceId ? <PaymentLinkDialog invoiceId={linkInvoiceId} onClose={() => setLinkInvoiceId(null)} /> : null}
       {payingInvoice ? (
         <PayInvoiceDialog

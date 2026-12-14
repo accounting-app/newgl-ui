@@ -7,7 +7,7 @@ import { Handshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import type { Estimate, EstimateStatus } from "@/lib/services/estimates-service";
+import type { CreateEstimateInput, Estimate, EstimateStatus } from "@/lib/services/estimates-service";
 import { useSalesData } from "@/components/sales/use-sales-data";
 import { createInvoice } from "@/lib/services/invoices-service";
 import { EstimateFormDrawer } from "@/components/customer-hub/estimate-form-drawer";
@@ -28,11 +28,12 @@ export function EstimatesPage() {
   const { toast } = useToast();
   const { customers, productsServices, estimates, addEstimate, addCustomer, updateEstimate, removeEstimate } = useSalesData();
   const [showDrawer, setShowDrawer] = useState(false);
+  const [editing, setEditing] = useState<Estimate | null>(null);
 
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const sorted = useMemo(() => [...estimates].sort((a, b) => b.estimateDate.localeCompare(a.estimateDate)), [estimates]);
 
-  async function handleSave(input: Omit<Estimate, "id" | "createdAt" | "status">) {
+  async function handleSave(input: CreateEstimateInput) {
     try {
       await addEstimate(input);
       setShowDrawer(false);
@@ -60,6 +61,8 @@ export function EstimatesPage() {
       const invoice = await createInvoice({
         customerId: estimate.customerId,
         productServiceId: estimate.productServiceId,
+        lines: estimate.lines,
+        taxRate: estimate.taxRate,
         invoiceDate: iso(today),
         dueDate: iso(due),
         amount: estimate.amount,
@@ -69,6 +72,17 @@ export function EstimatesPage() {
       toast({ variant: "success", title: `Invoice ${invoice.invoiceNumber ?? ""} created from this estimate`.replace("  ", " ") });
     } catch (err) {
       toast({ variant: "error", title: "Could not create an invoice", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  async function handleEdit(input: CreateEstimateInput) {
+    if (!editing) return;
+    try {
+      await updateEstimate(editing.id, input);
+      setEditing(null);
+      toast({ variant: "success", title: "Estimate updated" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not update this estimate", description: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -166,6 +180,9 @@ export function EstimatesPage() {
                         Create invoice
                       </button>
                     ) : null}
+                    <button type="button" onClick={() => setEditing(estimate)} className="font-medium text-[var(--color-link-action)] hover:underline">
+                      Edit
+                    </button>
                     <button type="button" onClick={() => handleDelete(estimate.id)} className="font-medium text-[var(--color-negative)] hover:underline">
                       Delete
                     </button>
@@ -177,6 +194,7 @@ export function EstimatesPage() {
         </table>
       </div>
 
+      {editing ? <EstimateFormDrawer estimate={editing} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleEdit} onClose={() => setEditing(null)} /> : null}
       {showDrawer ? (
         <EstimateFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
       ) : null}

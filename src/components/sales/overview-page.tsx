@@ -1,5 +1,6 @@
 "use client";
 
+import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -103,7 +104,7 @@ export function SalesOverviewPage() {
     { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") }
   ];
 
-  async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
+  async function handleSaveInvoice(input: CreateInvoiceInput) {
     try {
       await addInvoice(input);
       setShowInvoiceDrawer(false);

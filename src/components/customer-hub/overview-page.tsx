@@ -1,5 +1,7 @@
 "use client";
 
+import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
+import type { CreateEstimateInput } from "@/lib/services/estimates-service";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
@@ -65,7 +67,7 @@ export function CustomerHubOverviewPage() {
   const overdueTotal = useMemo(() => overdueInvoices.reduce((sum, i) => sum + i.openBalance, 0), [overdueInvoices]);
   const unpaidInvoices = useMemo(() => invoices.filter((i) => i.status === "OPEN"), [invoices]);
 
-  async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
+  async function handleSaveInvoice(input: CreateInvoiceInput) {
     try {
       await addInvoice(input);
       setShowInvoiceDrawer(false);
@@ -75,7 +77,7 @@ export function CustomerHubOverviewPage() {
     }
   }
 
-  async function handleSaveEstimate(input: Omit<Estimate, "id" | "createdAt" | "status">) {
+  async function handleSaveEstimate(input: CreateEstimateInput) {
     try {
       await addEstimate(input);
       setShowEstimateDrawer(false);

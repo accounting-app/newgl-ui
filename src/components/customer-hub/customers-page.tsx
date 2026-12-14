@@ -1,5 +1,6 @@
 "use client";
 
+import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -250,7 +251,7 @@ export function CustomersPage() {
     setCopiedValues(undefined);
   }
 
-  async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
+  async function handleSaveInvoice(input: CreateInvoiceInput) {
     try {
       await addInvoice(input);
       setInvoiceDrawerFor(null);

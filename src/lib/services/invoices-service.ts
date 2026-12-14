@@ -1,4 +1,5 @@
 import { BASE_API_URL } from "@/configuration";
+import type { DocumentLine } from "@/lib/accounting/document-lines";
 import { request } from "@/lib/services/http-service-container";
 
 // Invoices for the caller's CURRENTLY ACTIVE company (see newgl-api's
@@ -7,6 +8,9 @@ export type InvoiceStatus = "DRAFT" | "OPEN" | "PAID";
 
 export type Invoice = {
   id: string;
+  lines?: DocumentLine[];
+  taxRate?: number;
+  taxAmount?: number;
   customerId: string;
   productServiceId?: string;
   invoiceNumber?: string;
@@ -30,7 +34,10 @@ export type CreateInvoiceInput = {
   invoiceNumber?: string;
   invoiceDate: string;
   dueDate: string;
-  amount: number;
+  /** Left out when `lines` are given. */
+  amount?: number;
+  lines?: DocumentLine[];
+  taxRate?: number;
   memo?: string;
 };
 

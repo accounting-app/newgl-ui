@@ -1,5 +1,6 @@
 "use client";
 
+import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
 import { useMemo, useState } from "react";
@@ -30,7 +31,7 @@ export function SalesTransactionsPage() {
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const sorted = useMemo(() => [...invoices].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate)), [invoices]);
 
-  async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
+  async function handleSaveInvoice(input: CreateInvoiceInput) {
     try {
       await addInvoice(input);
       setShowInvoiceDrawer(false);
