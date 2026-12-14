@@ -1,5 +1,6 @@
 "use client";
 
+import { SavedReportControls } from "@/components/reports/saved-report-controls";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -59,7 +60,8 @@ export function AccountListReportPage() {
         })}
       </div>
 
-      <div className="mb-4 flex justify-end gap-2">
+      <div className="mb-4 flex flex-wrap items-start justify-end gap-2">
+        <SavedReportControls reportType="account-list" />
         <Button variant="secondary" size="sm" disabled={rows.length === 0} onClick={() => downloadCsv(listData(), "account-list")}>Export</Button>
         <Button variant="secondary" size="sm" disabled={rows.length === 0 || !companyName} onClick={() => printHtml(listPrintHtml(listData(), companyName))}>Print</Button>
       </div>

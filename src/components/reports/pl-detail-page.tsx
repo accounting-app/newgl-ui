@@ -1,5 +1,6 @@
 "use client";
 
+import { SavedReportControls } from "@/components/reports/saved-report-controls";
 import { useCompanyName } from "@/lib/company/use-company-name";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -360,7 +361,8 @@ function PLDetailPageInner() {
 
       <section className="page-content">
         <section className="report-print-card mx-auto mt-8 w-full max-w-[840px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-5 shadow-sm">
-          <div className="mb-4 flex justify-end">
+          <div className="mb-4 flex flex-wrap items-start justify-end gap-2">
+            <SavedReportControls reportType="pl-detail" state={{ reportPeriod, fromDate, toDate, accountFilter }} onRun={(saved) => { setReportPeriod(saved.reportPeriod); setFromDate(saved.fromDate); setToDate(saved.toDate); setAccountFilter(saved.accountFilter); }} />
             <Button variant="secondary" size="sm" className="no-print" onClick={() => window.print()}>
               Print
             </Button>
