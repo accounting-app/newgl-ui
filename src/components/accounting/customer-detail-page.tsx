@@ -397,6 +397,7 @@ export function CustomerDetailPage() {
               { label: "Estimate", onSelect: () => router.push("/all-apps/customer-hub/estimates") },
               { label: "Payment Link", disabled: true, onSelect: () => undefined },
               { label: "Sales Receipt", onSelect: () => router.push("/salesreceipt") },
+              { label: "Refund Receipt", onSelect: () => router.push("/refundreceipt") },
               { label: "Credit memo", onSelect: () => router.push(`/creditmemo?payee=${encodeURIComponent(customer?.name ?? "")}`) },
               { label: "Statement", onSelect: () => { setTab("Statements"); setStatementOpen(true); } }
             ]}

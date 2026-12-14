@@ -33,3 +33,4 @@ export function nextJournalNumber(transactions: Pick<Transaction, "type" | "refe
     .map((txn) => ({ transactionType: "JOURNAL_ENTRY" as const, refNumber: txn.referenceNumber, createdAt: txn.createdAt ?? "" }));
   return nextDocumentNumber(journals, ["JOURNAL_ENTRY"], "1");
 }
+export const nextRefundReceiptNumber = (entries: NumberedEntry[]) => nextDocumentNumber(entries, ["REFUND"], "1001");

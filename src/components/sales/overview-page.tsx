@@ -101,7 +101,8 @@ export function SalesOverviewPage() {
     { label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
     { label: "Create payment link", onClick: () => setShowPaymentLink(true) },
     { label: "Create recurring payment", onClick: () => router.push("/salesreceipt?recurring=1") },
-    { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") }
+    { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") },
+    { label: "Create refund receipt", onClick: () => router.push("/refundreceipt") }
   ];
 
   async function handleSaveInvoice(input: CreateInvoiceInput) {

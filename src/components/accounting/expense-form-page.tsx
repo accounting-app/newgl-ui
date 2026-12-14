@@ -437,15 +437,15 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     }
   }
   // Sales Receipt: the payee becomes the customer; each line keeps its description and amount (the service is chosen there).
-  function copyToSalesReceipt() {
+  function copyToSalesReceipt(refund = false) {
     const filled = lines.filter((l) => l.description || Number(l.amount) > 0);
     try {
-      window.localStorage.setItem("newgl:sales-receipt-copy:v1", JSON.stringify({ payee, memo, lines: filled.map(({ description, amount }) => ({ description, amount })) }));
+      window.localStorage.setItem(refund ? "newgl:refund-copy:v1" : "newgl:sales-receipt-copy:v1", JSON.stringify({ payee, memo, lines: filled.map(({ description, amount }) => ({ description, amount })) }));
     } catch {
       toast({ variant: "error", title: "Could not copy this expense" });
       return;
     }
-    window.open("/salesreceipt?rt=close&copy=1", "_blank");
+    window.open(refund ? "/refundreceipt?rt=close&copy=1" : "/salesreceipt?rt=close&copy=1", "_blank");
     setPanel(null);
     setCopyTarget("");
   }
@@ -556,6 +556,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     if (copyTarget === "Credit Memo") return copyToCredit("creditmemo");
     if (copyTarget === "Vendor Credit") return copyToCredit("vendorcredit");
     if (copyTarget === "Credit Card Credit") return copyToCredit("cccredit");
+    if (copyTarget === "Refund Receipt") return copyToSalesReceipt(true);
     if (copyTarget === "Purchase Order") return copyToNonPosting("PURCHASE_ORDER");
     if (copyTarget === "Sales Order") return copyToNonPosting("SALES_ORDER");
     if (copyTarget === "Delayed Charge") return copyToNonPosting("DELAYED_CHARGE");

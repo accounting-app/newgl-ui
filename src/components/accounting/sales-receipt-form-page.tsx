@@ -8,7 +8,7 @@ import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
 import { DateField } from "@/components/ui/date-field";
-import { nextSalesReceiptNumber } from "@/lib/accounting/next-check-number";
+import { nextRefundReceiptNumber, nextSalesReceiptNumber } from "@/lib/accounting/next-check-number";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
@@ -68,8 +68,17 @@ const lineAmount = (l: Line) => (l.amount === "" ? 0 : cents(l.amount));
 // QBO's full-screen Sales Receipt (/salesreceipt?rtAccountId=...&rt=close).
 // rtAccountId is the account the money is deposited to. Record posts a real
 // sales receipt: the deposit account is debited, each line credits its
-// product's income account.
-export function SalesReceiptFormPage() {
+// product's income account. With `refund` it is QBO's Refund Receipt (/refundreceipt): the same
+// form run the other way, money going back out of the account and off the income accounts.
+export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
+  const title = refund ? "Refund Receipt" : "Sales Receipt";
+  const noun = title.toLowerCase();
+  const path = refund ? "/refundreceipt" : "/salesreceipt";
+  const txnType = refund ? ("REFUND" as const) : ("SALES_RECEIPT" as const);
+  // The side of the entry the money account is on; the lines and sales tax take the other.
+  const moneySide = refund ? ("CREDIT" as const) : ("DEBIT" as const);
+  const lineSide = refund ? ("DEBIT" as const) : ("CREDIT" as const);
+  const copyKey = refund ? "newgl:refund-copy:v1" : "newgl:sales-receipt-copy:v1";
   const router = useRouter();
   const params = useSearchParams();
   const { toast } = useToast();
@@ -156,8 +165,8 @@ export function SalesReceiptFormPage() {
   useEffect(() => {
     if (params.get("copy") !== "1") return;
     try {
-      const draft = JSON.parse(window.localStorage.getItem("newgl:sales-receipt-copy:v1") ?? "null");
-      window.localStorage.removeItem("newgl:sales-receipt-copy:v1");
+      const draft = JSON.parse(window.localStorage.getItem(copyKey) ?? "null");
+      window.localStorage.removeItem(copyKey);
       if (!draft) return;
       setCustomer(draft.payee ?? "");
       setMessage(draft.memo ?? "");
@@ -172,7 +181,7 @@ export function SalesReceiptFormPage() {
 
   // The customer page's "Recurring payment" opens the form ready to schedule for that customer.
   useEffect(() => {
-    if (params.get("recurring") !== "1") return;
+    if (refund || params.get("recurring") !== "1") return;
     setCustomer(params.get("customer") ?? "");
     tpl.start(localTodayIso());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -212,14 +221,13 @@ export function SalesReceiptFormPage() {
   }, [templateParam]);
 
   // ?txnId= opens a saved sales receipt to edit it (the register's "Edit").
-  const { loaded, setLoaded, loadError } = useSavedTransaction(txnId, "SALES_RECEIPT", "a sales receipt", (txn) => {
-    const debits = txn.postings.filter((p) => p.type === "DEBIT");
-    const allCredits = txn.postings.filter((p) => p.type === "CREDIT");
-    const credits = allCredits.filter((p) => p.details?.salesTax !== "1");
-    if (debits.length !== 1 || credits.length === 0) return CANNOT_SHOW;
+  const { loaded, setLoaded, loadError } = useSavedTransaction(txnId, txnType, `a ${noun}`, (txn) => {
+    const money = txn.postings.filter((p) => p.type === moneySide);
+    const others = txn.postings.filter((p) => p.type === lineSide && p.details?.salesTax !== "1");
+    if (money.length !== 1 || others.length === 0) return CANNOT_SHOW;
     const d = txn.details ?? {};
     setTax(d.taxName && Number(d.taxRate) > 0 ? { name: d.taxName, percent: Number(d.taxRate) } : null);
-    setDepositId(debits[0].accountId);
+    setDepositId(money[0].accountId);
     setDate(txn.transactionDate);
     setCustomer(txn.payee ?? "");
     setEmail(d.email ?? "");
@@ -234,7 +242,7 @@ export function SalesReceiptFormPage() {
     // The register memo is the statement message. (Receipts saved earlier kept it the other way round.)
     setStatement(d.statement ?? txn.memo ?? "");
     setMessage(d.statement !== undefined ? txn.memo ?? "" : d.message ?? "");
-    const next: Line[] = credits.map((p) => {
+    const next: Line[] = others.map((p) => {
       // Qty x rate is only shown while it still agrees with the posted amount.
       const keepRate = cents(String(Number(p.details?.qty) * Number(p.details?.rate))) === cents(String(p.amount));
       return {
@@ -252,7 +260,7 @@ export function SalesReceiptFormPage() {
     setLines(next);
     if (txn.id) void attachments.loadLinked(txn.id).catch(() => toast({ variant: "error", title: "Could not load the attachments" }));
   }, params.get("copyFrom"));
-  const savedSourceId = txnId ? loaded?.postings.find((p) => p.type === "DEBIT")?.accountId : undefined;
+  const savedSourceId = txnId ? loaded?.postings.find((p) => p.type === moneySide)?.accountId : undefined;
 
   const depositAccounts = useMemo(() => accounts.filter((a) => a.id === savedSourceId || DEPOSIT_CATEGORIES.has(a.category)).sort((a, b) => a.name.localeCompare(b.name)), [accounts, savedSourceId]);
   const depositAccount = accounts.find((a) => a.id === depositId);
@@ -268,13 +276,13 @@ export function SalesReceiptFormPage() {
     services.registerService
       .listRegisterEntries(depositId)
       .then((entries) => {
-        if (!cancelled && !numberTyped.current) setNumber(nextSalesReceiptNumber(entries));
+        if (!cancelled && !numberTyped.current) setNumber(refund ? nextRefundReceiptNumber(entries) : nextSalesReceiptNumber(entries));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [txnId, depositId, services]);
+  }, [txnId, depositId, services, refund]);
 
   const incomeAccounts = useMemo(() => accounts.filter((a) => a.category === "INCOME" || a.category === "OTHER_INCOME"), [accounts]);
   const customerRecord = customers.find((c) => c.name === customer);
@@ -335,8 +343,8 @@ export function SalesReceiptFormPage() {
   /** `asTemplate` saves the same entry as a recurring template instead of recording it. */
   async function save(after: "stay" | "close" | "new", asTemplate = false) {
     setMenuOpen(false);
-    if (!depositAccount) return setError("Choose the account to deposit to.");
-    if (!date) return setError("Enter the sales receipt date.");
+    if (!depositAccount) return setError(refund ? "Choose the account to refund from." : "Choose the account to deposit to.");
+    if (!date) return setError(`Enter the ${noun} date.`);
     const used = lines.filter((l) => l.productId || lineAmount(l) > 0);
     if (used.length === 0) return setError("Add at least one line with a product/service and an amount.");
     if (used.some((l) => lineAmount(l) <= 0)) return setError("Every line needs an amount above zero.");
@@ -372,15 +380,15 @@ export function SalesReceiptFormPage() {
         accountLabel: creditAccounts.length > 1 ? "Split" : accounts.find((a) => a.id === creditAccounts[0])?.name ?? "",
         sourceAccountId: depositAccount.id,
         postings: [
-          { accountId: depositAccount.id, type: "DEBIT" as const, amount: total },
+          { accountId: depositAccount.id, type: moneySide, amount: total },
           ...postedLines.map(({ line, accountId }) => ({
             accountId,
-            type: "CREDIT" as const,
+            type: lineSide,
             amount: lineAmount(line) / 100,
             description: line.description.trim() || undefined,
             details: formDetails({ productId: line.productId, qty: line.qty, rate: line.rate, class: line.className.trim() })
           })),
-          ...(owed > 0 ? [{ accountId: taxAccountId, type: "CREDIT" as const, amount: owed / 100, description: `${tax?.name} (${tax?.percent}%)`, details: { salesTax: "1" } }] : [])
+          ...(owed > 0 ? [{ accountId: taxAccountId, type: lineSide, amount: owed / 100, description: `${tax?.name} (${tax?.percent}%)`, details: { salesTax: "1" } }] : [])
         ]
       };
       if (head) {
@@ -399,13 +407,13 @@ export function SalesReceiptFormPage() {
         setLoaded(await services.transactionService.updateTransaction(loaded.id, body));
         await attachments.linkTo(loaded.id).catch(() => toast({ variant: "error", title: "Saved, but the attachments could not be linked" }));
         await attachments.loadLinked(loaded.id).catch(() => undefined);
-        toast({ variant: "success", title: "Sales receipt saved" });
-        if (after === "new") window.location.assign("/salesreceipt");
+        toast({ variant: "success", title: `${title.replace(" Receipt", " receipt")} saved` });
+        if (after === "new") window.location.assign(path);
         else if (after === "close") closePage();
         else services.accountService.listAccounts().then(setAccounts).catch(() => undefined);
         return;
       }
-      const created = await services.transactionService.createTransaction({ ...body, type: "SALES_RECEIPT" });
+      const created = await services.transactionService.createTransaction({ ...body, type: txnType });
       await services.transactionService.postTransaction(created.id);
       if (useTplId) {
         await advanceRecurring(useTplId).catch(() => toast({ variant: "error", title: "Recorded, but the recurring template's next date did not move" }));
@@ -414,14 +422,14 @@ export function SalesReceiptFormPage() {
       await attachments.linkTo(created.id).catch(() => toast({ variant: "error", title: "Saved, but the attachments could not be linked" }));
       const following = /^\d+$/.test(number.trim()) ? String(Number(number) + 1) : number;
       numberTyped.current = false;
-      toast({ variant: "success", title: "Sales receipt recorded" });
+      toast({ variant: "success", title: `${title.replace(" Receipt", " receipt")} recorded` });
       if (after === "close") closePage();
       else {
         resetForm(following);
         services.accountService.listAccounts().then(setAccounts).catch(() => undefined);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not record this sales receipt.");
+      setError(err instanceof Error ? err.message : `Could not record this ${noun}.`);
     } finally {
       setSaving(false);
     }
@@ -435,7 +443,7 @@ export function SalesReceiptFormPage() {
     const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(escape).join(",")).join("\n")], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "sales-receipt-lines.csv";
+    a.download = `${noun.replace(" ", "-")}-lines.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -501,7 +509,7 @@ export function SalesReceiptFormPage() {
         ) : null}
       </div>
       {divider}
-      {txnId ? null : <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>}
+      {txnId || refund ? null : <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>}
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
       <button type="button" disabled={saving || Boolean(txnId && !loaded)} onClick={() => void save("stay")} className={`${OUTLINE_BUTTON} disabled:opacity-50`}>Record</button>
       <div ref={menuRef} className="relative inline-flex">
@@ -519,7 +527,7 @@ export function SalesReceiptFormPage() {
   );
 
   return (
-    <FullScreenFormShell title={<><span className="font-semibold">{`Sales Receipt # ${number}`}</span> {loaded?.reconcileStatus === "R" ? <span className="text-lg text-[var(--color-negative)]">(Reconciled)</span> : null}</>} onClose={closePage} toolbar={toolbar} footer={footer}>
+    <FullScreenFormShell title={<><span className="font-semibold">{`${title} # ${number}`}</span> {loaded?.reconcileStatus === "R" ? <span className="text-lg text-[var(--color-negative)]">(Reconciled)</span> : null}</>} onClose={closePage} toolbar={toolbar} footer={footer}>
       <div className="px-6 pb-8 pt-5">
         {tpl.active ? (
           <div className="pb-6">
@@ -555,7 +563,7 @@ export function SalesReceiptFormPage() {
             </label>
           </div>
           <div className="w-[140px]">
-            <label htmlFor="receipt-number" className={LABEL}>Sales Receipt no.</label>
+            <label htmlFor="receipt-number" className={LABEL}>{title} no.</label>
             <InputField id="receipt-number" value={number} onChange={(event) => { numberTyped.current = true; setNumber(event.target.value); }} />
           </div>
           <label className="flex cursor-pointer items-center gap-2 self-center pt-4 text-base font-semibold text-[var(--color-negative)]">
@@ -571,10 +579,10 @@ export function SalesReceiptFormPage() {
         <div className="mt-6 flex flex-wrap items-start gap-6">
           <section className={`${CARD} w-[870px] max-w-full`}>
             <h2 className={CARD_TITLE}>
-              Record or charge
+              {refund ? "Refund" : "Record or charge"}
             </h2>
             <div className="flex flex-wrap gap-8 px-5 py-6">
-              <div className="w-[300px] space-y-5">
+              <div className={refund ? "hidden" : "w-[300px] space-y-5"}>
                 <label className="flex gap-3">
                   <input type="radio" name="receipt-mode" checked={!charge} onChange={() => setCharge(false)} className="mt-1.5 h-5 w-5 accent-[var(--color-ui-primary)]" />
                   <span><span className="block text-lg text-[var(--color-text-global)]">Record payment</span><span className="text-base">Received via check, cash, other</span></span>
@@ -599,7 +607,7 @@ export function SalesReceiptFormPage() {
               ) : (
               <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3" style={{ minWidth: 520 }}>
                   <div>
-                    <label htmlFor="receipt-date" className={LABEL}>Sales Receipt Date</label>
+                    <label htmlFor="receipt-date" className={LABEL}>{title} Date</label>
                     <DateField id="receipt-date" value={date} onChange={setDate} />
                   </div>
                   {show("reference") ? (
@@ -613,7 +621,7 @@ export function SalesReceiptFormPage() {
                     <Select value={method} onChange={setMethod} options={methods.options} placeholder="Select method" allowCustomValue={false} onAddNew={() => setMethodModalOpen(true)} addNewLabel="+ Add new" />
                   </div>
                   <div>
-                    <span className={LABEL}>Deposit To</span>
+                    <span className={LABEL}>{refund ? "Refund From" : "Deposit To"}</span>
                     <Select value={depositId} onChange={setDepositId} options={depositOptions} placeholder="Select account" allowCustomValue={false} onAddNew={() => setAccountModalOpen(true)} addNewLabel="+ Add new" />
                   </div>
                 </div>
@@ -708,7 +716,7 @@ export function SalesReceiptFormPage() {
             <div className="w-[240px] max-w-full"><SuggestField id="receipt-location" label="Location" value={location} onChange={setLocation} suggestions={usedDetails.locations} /></div>
             <datalist id="receipt-classes">{usedDetails.classes.map((c) => <option key={c} value={c} />)}</datalist>
             {show("message") ? <div>
-              <label htmlFor="receipt-message" className={LABEL}>Message displayed on sales receipt</label>
+              <label htmlFor="receipt-message" className={LABEL}>Message displayed on {noun}</label>
               <textarea id="receipt-message" value={message} onChange={(event) => setMessage(event.target.value)} className={`${INPUT_BASE_CLASSES} h-[122px] resize-none rounded px-3 py-2 text-sm`} />
             </div> : null}
             {show("statement") ? <div>
@@ -754,13 +762,13 @@ export function SalesReceiptFormPage() {
               </div>
             ) : null}
             <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{money(totalCents / 100)}</dd></div>
-            <div className="flex justify-between"><dt>Amount received</dt><dd>{money(totalCents / 100)}</dd></div>
+            <div className="flex justify-between"><dt>{refund ? "Amount refunded" : "Amount received"}</dt><dd>{money(totalCents / 100)}</dd></div>
             <div className="flex justify-between border-t border-[var(--color-divider-tertiary)] pt-6 font-semibold"><dt>Balance due</dt><dd>{money(0)}</dd></div>
           </dl>
         </div>
 
         {show("attachments") ? <div className="mt-8 w-[660px] max-w-full">
-          <AttachmentsField attachments={attachments} formLabel="Sales Receipt" />
+          <AttachmentsField attachments={attachments} formLabel={title} />
         </div> : null}
         <p className="mt-6 text-center"><a href="https://www.intuit.com/privacy/" target="_blank" rel="noreferrer" className="text-[var(--color-link-action)] hover:underline">Privacy</a></p>
         {error ?? loadError ? <p className="mt-3 text-sm text-[var(--color-negative)]" role="alert">{error ?? loadError}</p> : null}
