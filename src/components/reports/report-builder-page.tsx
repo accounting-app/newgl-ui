@@ -11,6 +11,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Maximize2, MessageSquareText, MoreVertical, Printer, RefreshCw, Mail, StickyNote } from "lucide-react";
 import { useManagementReports } from "@/lib/reports/use-management-reports";
+import { PayeeReportCustomize } from "@/components/reports/payee-report-customize";
+import { DEFAULT_REPORT_SETTINGS, formatReportAmount, type ReportSettings } from "@/lib/reports/report-settings";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { useCustomers } from "@/lib/hooks/use-customers";
@@ -58,11 +60,6 @@ function rangeFor(preset: string, today = new Date()): { from: string; to: strin
   }
 }
 
-function money(value: number, symbol = false): string {
-  const text = Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${value < 0 ? "-" : ""}${symbol ? "$" : ""}${text}`;
-}
-
 function longDate(from: string, to: string): string {
   if (!from && !to) return "All Dates";
   const f = new Date(`${from}T00:00:00`);
@@ -105,11 +102,15 @@ export function ReportBuilderPage() {
   // Save As / Run Presets and the note, kept per company in this browser.
   const { activeCompany } = useCompany();
   const keyFor = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
-  const [saved, setSaved] = useCompanyData<SavedReport<{ preset: string; from: string; to: string; method: Method }>[]>(keyFor("saved-reports"), []);
+  const [saved, setSaved] = useCompanyData<SavedReport<{ preset: string; from: string; to: string; method: Method; settings?: ReportSettings }>[]>(keyFor("saved-reports"), []);
   const [notes, setNotes] = useCompanyData<Record<string, string>>(keyFor("report-notes"), {});
   const [noteOpen, setNoteOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [tick, setTick] = useState(0);
+  const [settings, setSettings] = useState<ReportSettings>(DEFAULT_REPORT_SETTINGS);
+  const [customizing, setCustomizing] = useState(false);
+  // Every amount on the page is written as Customize says; only totals carry the currency symbol.
+  const money = (value: number, total = false) => formatReportAmount(value, settings, total).text;
   const [, setManagementReports] = useManagementReports();
   const [generatedAt, setGeneratedAt] = useState(() => new Date());
 
@@ -252,6 +253,7 @@ export function ReportBuilderPage() {
   return (
     <div className="min-h-screen bg-[var(--color-container-background-primary)] pb-10 text-sm text-[var(--color-text-primary)] print:bg-white">
       <SendEmailDialog request={emailRequest} onClose={() => setEmailRequest(null)} />
+      {customizing ? <PayeeReportCustomize settings={settings} onChange={setSettings} onClose={() => setCustomizing(false)} /> : null}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-divider-tertiary)] px-6 pb-4 pt-4 print:hidden">
         <div>
           <div className="mb-3 flex items-center gap-4">
@@ -295,7 +297,7 @@ export function ReportBuilderPage() {
                   {reportsOfType(saved, "payee-profit-loss").length === 0 ? <p className="px-3 py-2 text-[var(--color-icon-secondary)]">No saved versions yet. Use Save As.</p> : null}
                   {reportsOfType(saved, "payee-profit-loss").map((r) => (
                     <div key={r.id} className="flex items-center justify-between px-3 py-1.5 hover:bg-[var(--color-container-background-secondary)]">
-                      <button type="button" role="menuitem" className={LINK} onClick={() => { setPreset(r.state.preset); setRange({ from: r.state.from, to: r.state.to }); setMethod(r.state.method); setMenu(null); }}>{r.name}</button>
+                      <button type="button" role="menuitem" className={LINK} onClick={() => { setPreset(r.state.preset); setRange({ from: r.state.from, to: r.state.to }); setMethod(r.state.method); setSettings(r.state.settings ?? DEFAULT_REPORT_SETTINGS); setMenu(null); }}>{r.name}</button>
                       <button type="button" aria-label={`Delete ${r.name}`} className="text-xs text-[var(--color-icon-secondary)] hover:underline" onClick={() => setSaved((c) => removeReport(c, r.id))}>Delete</button>
                     </div>
                   ))}
@@ -309,14 +311,14 @@ export function ReportBuilderPage() {
                 <button type="button" onClick={() => { setMenu(null); window.print(); }} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-container-background-secondary)]">Print</button>
               </div>
             )}
-            <button type="button" disabled title="Customizing reports isn't available yet" className="cursor-not-allowed rounded border border-[var(--color-text-primary)] px-4 py-2 opacity-60">Customize</button>
+            <button type="button" onClick={() => setCustomizing(true)} className="rounded border border-[var(--color-text-primary)] px-4 py-2 hover:bg-[var(--color-container-background-secondary)]">Customize</button>
             <div className="relative">
               <button type="button" onClick={() => setMenu(menu === "saveas" ? null : "saveas")} className="rounded bg-[#0b4a3a] px-5 py-2 font-semibold text-white">Save As</button>
               {menu === "saveas" && (
                 <div className="absolute right-0 top-12 z-10 w-64 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-3 shadow-lg">
                   <label htmlFor="save-report-name" className="mb-1 block text-xs text-[var(--color-icon-secondary)]">Name this version</label>
                   <input id="save-report-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} className="h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-2" />
-                  <button type="button" disabled={!saveName.trim()} onClick={() => { setSaved((c) => saveReport(c, { name: saveName, reportType: "payee-profit-loss", state: { preset, from, to, method } }, localId(), new Date().toISOString())); setSaveName(""); setMenu(null); toast({ variant: "success", title: "Saved", description: "Find it under Run Presets." }); }} className="mt-2 rounded bg-[#0b4a3a] px-4 py-1.5 font-semibold text-white disabled:opacity-60">Save</button>
+                  <button type="button" disabled={!saveName.trim()} onClick={() => { setSaved((c) => saveReport(c, { name: saveName, reportType: "payee-profit-loss", state: { preset, from, to, method, settings } }, localId(), new Date().toISOString())); setSaveName(""); setMenu(null); toast({ variant: "success", title: "Saved", description: "Find it under Run Presets." }); }} className="mt-2 rounded bg-[#0b4a3a] px-4 py-1.5 font-semibold text-white disabled:opacity-60">Save</button>
                 </div>
               )}
             </div>
@@ -345,9 +347,9 @@ export function ReportBuilderPage() {
         </div>
 
         <div className="mb-4 text-center">
-          <h1 className="text-2xl font-semibold">{companyName}</h1>
-          <p>{title}</p>
-          <p className="font-medium">{longDate(from, to)}</p>
+          {settings.visual.companyName ? <h1 className="text-2xl font-semibold">{companyName}</h1> : null}
+          {settings.visual.reportTitle ? <p>{title}</p> : null}
+          {settings.visual.reportPeriod ? <p className="font-medium">{longDate(from, to)}</p> : null}
         </div>
 
         <table className="w-full border-collapse">
