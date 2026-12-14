@@ -1,6 +1,10 @@
 "use client";
 
 import { localTodayIso } from "@/shared/utils/date";
+import { useCompany } from "@/lib/company/company-provider";
+import { companyScopedKey } from "@/lib/local-store/use-local-collection";
+import { ChooseFieldsPanel } from "@/components/accounting/choose-fields-panel";
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -38,6 +42,9 @@ const blankLine = (): Line => {
 const startingLines = () => Array.from({ length: 8 }, blankLine);
 
 const COPY_KEY = "newgl:journal-copy:v1";
+const OPTIONAL = [["description", "Description"], ["name", "Name"], ["className", "Class"], ["location", "Location"], ["tags", "Tags"]] as const;
+type Shown = Record<(typeof OPTIONAL)[number][0], boolean>;
+const ALL_SHOWN: Shown = { description: true, name: true, className: true, location: true, tags: true };
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const PLAIN_BUTTON = "rounded-md border border-[var(--color-button-border)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const RT_BUTTON = "rounded-md border border-[var(--color-negative)] px-3 py-1.5 text-sm text-[var(--color-negative)] hover:bg-[var(--color-action-passive-subtle-hover)]";
@@ -67,6 +74,12 @@ export function JournalFormPage() {
   // "Make recurring" turns this form into a template editor (QBO's "Recurring Journal Entry").
   const tpl = useRecurringTemplate();
   const [useTplId, setUseTplId] = useState<string | null>(null); // template this form was filled from
+
+  // "Choose what you use": which optional parts of the form show, kept for the company.
+  const { activeCompany } = useCompany();
+  const [shown, setShown] = useCompanyData<Shown>(activeCompany ? companyScopedKey(activeCompany.name, "journal-fields") : "newgl:phase1:pending:journal-fields", ALL_SHOWN);
+  const show = { ...ALL_SHOWN, ...shown };
+  const [chooseOpen, setChooseOpen] = useState(false);
 
   const txnId = params.get("txnId");
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -476,7 +489,7 @@ export function JournalFormPage() {
   );
 
   return (
-    <FullScreenFormShell title={<>{`Journal Entry #${number}`} {loaded?.reconcileStatus === "R" ? <span className="text-lg text-[var(--color-negative)]">(Reconciled)</span> : null}</>} onClose={closePage} toolbar={toolbar} onSettings={() => toast({ variant: "info", title: "Choose what you use isn't available yet" })} settingsLabel="Choose what you use" footer={footer} leadingTools={sortIcon}>
+    <FullScreenFormShell title={<>{`Journal Entry #${number}`} {loaded?.reconcileStatus === "R" ? <span className="text-lg text-[var(--color-negative)]">(Reconciled)</span> : null}</>} onClose={closePage} toolbar={toolbar} onSettings={() => setChooseOpen(true)} settingsLabel="Choose what you use" footer={footer} leadingTools={sortIcon}>
       <div className="px-6 pb-8 pt-5">
         {tpl.active ? (
           <div className="pb-6">
@@ -508,10 +521,10 @@ export function JournalFormPage() {
             <col className="w-[18%]" />
             <col className="w-[10%]" />
             <col className="w-[10%]" />
-            <col />
-            <col className="w-[12%]" />
-            <col className="w-[9%]" />
-            <col className="w-[13%]" />
+            {show.description ? <col /> : null}
+            {show.name ? <col className="w-[12%]" /> : null}
+            {show.className ? <col className="w-[9%]" /> : null}
+            {show.location ? <col className="w-[13%]" /> : null}
             <col className="w-10" />
             <col className="w-10" />
           </colgroup>
@@ -522,10 +535,10 @@ export function JournalFormPage() {
               <th className="px-2 py-3">Account</th>
               <th className={`${CELL} py-3 text-right`}>Debits</th>
               <th className={`${CELL} py-3 text-right`}>Credits</th>
-              <th className={`${CELL} py-3`}>Description</th>
-              <th className={`${CELL} py-3`}>Name</th>
-              <th className={`${CELL} py-3`}>Class</th>
-              <th className={`${CELL} py-3`}>Location</th>
+              {show.description ? <th className={`${CELL} py-3`}>Description</th> : null}
+              {show.name ? <th className={`${CELL} py-3`}>Name</th> : null}
+              {show.className ? <th className={`${CELL} py-3`}>Class</th> : null}
+              {show.location ? <th className={`${CELL} py-3`}>Location</th> : null}
               <th colSpan={2} />
             </tr>
           </thead>
@@ -544,10 +557,10 @@ export function JournalFormPage() {
                 <td className="px-2 py-2">{active ? <Select value={line.accountId} onChange={(v) => updateLine(line.id, { accountId: v })} options={accountOptions} placeholder="" allowCustomValue={false} /> : text("account", accounts.find((a) => a.id === line.accountId)?.name ?? "")}</td>
                 <td className={CELL}>{active ? <input type="number" min="0" step="0.01" value={line.debit} onChange={(event) => updateLine(line.id, { debit: event.target.value, credit: event.target.value ? "" : line.credit })} aria-label={`Line ${index + 1} debit`} className={`${CELL_INPUT} text-right`} /> : text("debit", amount(line.debit), "text-right")}</td>
                 <td className={CELL}>{active ? <input type="number" min="0" step="0.01" value={line.credit} onChange={(event) => updateLine(line.id, { credit: event.target.value, debit: event.target.value ? "" : line.debit })} aria-label={`Line ${index + 1} credit`} className={`${CELL_INPUT} text-right`} /> : text("credit", amount(line.credit), "text-right")}</td>
-                <td className={CELL}>{active ? <input value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} aria-label={`Line ${index + 1} description`} className={CELL_INPUT} /> : text("description", line.description)}</td>
-                <td className={CELL}>{active ? <Select value={line.name} onChange={(v) => updateLine(line.id, { name: v })} options={nameOptions} placeholder="" allowCustomValue={false} /> : text("name", line.name)}</td>
-                <td className={CELL}><input list="journal-classes" value={line.className} onChange={(event) => updateLine(line.id, { className: event.target.value })} aria-label={`Line ${index + 1} class`} className={CELL_INPUT} /></td>
-                <td className={CELL}><input list="journal-line-locations" value={line.location ?? ""} onChange={(event) => updateLine(line.id, { location: event.target.value })} aria-label={`Line ${index + 1} location`} className={`${CELL_INPUT} !px-2`} /></td>
+                {show.description ? <td className={CELL}>{active ? <input value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} aria-label={`Line ${index + 1} description`} className={CELL_INPUT} /> : text("description", line.description)}</td> : null}
+                {show.name ? <td className={CELL}>{active ? <Select value={line.name} onChange={(v) => updateLine(line.id, { name: v })} options={nameOptions} placeholder="" allowCustomValue={false} /> : text("name", line.name)}</td> : null}
+                {show.className ? <td className={CELL}><input list="journal-classes" value={line.className} onChange={(event) => updateLine(line.id, { className: event.target.value })} aria-label={`Line ${index + 1} class`} className={CELL_INPUT} /></td> : null}
+                {show.location ? <td className={CELL}><input list="journal-line-locations" value={line.location ?? ""} onChange={(event) => updateLine(line.id, { location: event.target.value })} aria-label={`Line ${index + 1} location`} className={`${CELL_INPUT} !px-2`} /></td> : null}
                 <td className="px-1 text-center"><button type="button" aria-label="Copy line" onClick={() => setLines((current) => { const i = current.findIndex((l) => l.id === line.id); return [...current.slice(0, i + 1), { ...line, id: blankLine().id }, ...current.slice(i + 1)]; })} className="text-[var(--color-text-global)]"><Copy className="h-5 w-5" aria-hidden="true" /></button></td>
                 <td className="px-1 text-center"><button type="button" aria-label="Delete line" onClick={() => setLines((current) => (current.length > 1 ? current.filter((l) => l.id !== line.id) : [blankLine()]))} className="text-[var(--color-text-global)] hover:text-[var(--color-negative)]"><Trash2 className="h-5 w-5" aria-hidden="true" /></button></td>
               </tr>
@@ -557,7 +570,7 @@ export function JournalFormPage() {
               <td colSpan={3} className="px-2 py-3 text-right">Total</td>
               <td className="px-2 py-3 text-right">{money(debitCents / 100)}</td>
               <td className="px-2 py-3 text-right">{money(creditCents / 100)}</td>
-              <td colSpan={6} />
+              <td colSpan={2 + [show.description, show.name, show.className, show.location].filter(Boolean).length} />
             </tr>
           </tbody>
         </table>
@@ -574,7 +587,7 @@ export function JournalFormPage() {
 
         <div className="mt-10 flex flex-wrap gap-8">
           <div className="w-[520px] max-w-full">
-            <div className="mb-4 flex flex-wrap gap-6"><div className="w-[320px] max-w-full"><TagsInput id="journal-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div><div className="w-[240px] max-w-full"><SuggestField id="journal-location" label="Location" value={location} onChange={setLocation} suggestions={used.locations} /></div></div>
+            <div className="mb-4 flex flex-wrap gap-6">{show.tags ? <div className="w-[320px] max-w-full"><TagsInput id="journal-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div> : null}<div className="w-[240px] max-w-full"><SuggestField id="journal-location" label="Location" value={location} onChange={setLocation} suggestions={used.locations} /></div></div>
             <datalist id="journal-classes">{used.classes.map((c) => <option key={c} value={c} />)}</datalist><datalist id="journal-line-locations">{used.locations.map((l) => <option key={l} value={l} />)}</datalist>
             <label className={LABEL} htmlFor="journal-memo">Memo</label>
             <textarea id="journal-memo" value={memo} onChange={(event) => setMemo(event.target.value)} className={`${INPUT_BASE_CLASSES} h-40 resize-y rounded px-3 py-2 text-sm`} />
@@ -603,6 +616,9 @@ export function JournalFormPage() {
           <Button variant="primary" disabled={!reverseDate || saving} onClick={() => { setReverseOpen(false); void save("stay", reverseDate); }}>Save and Reverse</Button>
         </div>
       </Modal>
+      {chooseOpen ? (
+        <ChooseFieldsPanel note="Changes you make here apply to all journal entry forms. Hiding a field keeps what is already in it." options={OPTIONAL} shown={show} onChange={(key, on) => setShown({ ...show, [key]: on })} onClose={() => setChooseOpen(false)} />
+      ) : null}
     </FullScreenFormShell>
   );
 }
