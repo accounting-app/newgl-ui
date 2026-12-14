@@ -59,3 +59,22 @@ export function draftTotals(drafts: DraftLine[], taxRate: string): { subtotal: n
   const tax = taxCents(taxable, Number(taxRate) || 0);
   return { subtotal: subtotal / 100, tax: tax / 100, total: (subtotal + tax) / 100 };
 }
+
+/** What "Copy to Invoice / Estimate" hands over from another form. */
+export type CopiedDocument = { memo: string; amount: number; lines: DocumentLine[] };
+
+export const COPY_TO_KEYS = { invoice: "newgl:invoice-copy:v1", estimate: "newgl:estimate-copy:v1" } as const;
+
+/** Takes the copied draft, if one is waiting (it is used once). */
+export function takeCopiedDocument(key: string): CopiedDocument | undefined {
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (!stored) return undefined;
+    window.localStorage.removeItem(key);
+    const draft = JSON.parse(stored) as { memo?: string; lines?: { description?: string; amount?: string | number }[] };
+    const lines = (draft.lines ?? []).map((l) => ({ description: l.description || undefined, amount: Number(l.amount) || 0 }));
+    return lines.length ? { memo: draft.memo ?? "", amount: 0, lines } : undefined;
+  } catch {
+    return undefined;
+  }
+}

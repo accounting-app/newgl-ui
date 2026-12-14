@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
 import { DocumentLinesEditor } from "@/components/sales/document-lines-editor";
-import { draftTotals, toDocumentLines, toDraftLines } from "@/lib/accounting/document-lines";
+import { draftTotals, toDocumentLines, toDraftLines, type CopiedDocument } from "@/lib/accounting/document-lines";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { CreateInvoiceInput, Invoice } from "@/lib/services/invoices-service";
@@ -26,6 +26,7 @@ export function InvoiceFormDrawer({
   productsServices,
   initialCustomerId,
   invoice,
+  copied,
   onAddCustomer,
   onSave,
   onClose
@@ -36,6 +37,8 @@ export function InvoiceFormDrawer({
   initialCustomerId?: string;
   /** The invoice being edited; left out to create one. */
   invoice?: Invoice;
+  /** Lines and memo copied from another form, to start a new one with. */
+  copied?: CopiedDocument;
   onAddCustomer: (name: string) => Promise<string>;
   onSave: (input: CreateInvoiceInput) => void;
   onClose: () => void;
@@ -47,9 +50,9 @@ export function InvoiceFormDrawer({
   const [invoiceNumber, setInvoiceNumber] = useState(invoice?.invoiceNumber ?? "");
   const [invoiceDate, setInvoiceDate] = useState(invoice?.invoiceDate ?? today());
   const [dueDate, setDueDate] = useState(invoice?.dueDate ?? today());
-  const [lines, setLines] = useState(() => toDraftLines(invoice));
+  const [lines, setLines] = useState(() => toDraftLines(invoice ?? copied));
   const [taxRate, setTaxRate] = useState(invoice?.taxRate ? String(invoice.taxRate) : "");
-  const [memo, setMemo] = useState(invoice?.memo ?? "");
+  const [memo, setMemo] = useState(invoice?.memo ?? copied?.memo ?? "");
 
   const customerOptions = customers.map((c) => ({ value: c.id, label: c.name }));
   const total = draftTotals(lines, taxRate).total;

@@ -2,7 +2,8 @@
 
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { COPY_TO_KEYS, takeCopiedDocument, type CopiedDocument } from "@/lib/accounting/document-lines";
 import { Handshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast/toast-context";
@@ -28,6 +29,17 @@ export function EstimatesPage() {
   const { toast } = useToast();
   const { customers, productsServices, estimates, addEstimate, addCustomer, updateEstimate, removeEstimate } = useSalesData();
   const [showDrawer, setShowDrawer] = useState(false);
+  const [copied, setCopied] = useState<CopiedDocument | undefined>(undefined);
+  // ?new=1&copy=1 opens a new estimate filled from the form that copied it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    if (params.get("copy") === "1") {
+      const draft = takeCopiedDocument(COPY_TO_KEYS.estimate);
+      if (draft) setCopied(draft);
+    }
+    setShowDrawer(true);
+  }, []);
   const [editing, setEditing] = useState<Estimate | null>(null);
 
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
@@ -127,7 +139,7 @@ export function EstimatesPage() {
         </div>
 
         {showDrawer ? (
-          <EstimateFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
+          <EstimateFormDrawer copied={copied} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
         ) : null}
       </>
     );
@@ -196,7 +208,7 @@ export function EstimatesPage() {
 
       {editing ? <EstimateFormDrawer estimate={editing} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleEdit} onClose={() => setEditing(null)} /> : null}
       {showDrawer ? (
-        <EstimateFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
+        <EstimateFormDrawer copied={copied} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
       ) : null}
     </>
   );

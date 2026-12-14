@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
 import { DocumentLinesEditor } from "@/components/sales/document-lines-editor";
-import { draftTotals, toDocumentLines, toDraftLines } from "@/lib/accounting/document-lines";
+import { draftTotals, toDocumentLines, toDraftLines, type CopiedDocument } from "@/lib/accounting/document-lines";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { CreateEstimateInput, Estimate } from "@/lib/services/estimates-service";
@@ -25,6 +25,7 @@ export function EstimateFormDrawer({
   customers,
   productsServices,
   estimate,
+  copied,
   onAddCustomer,
   onSave,
   onClose
@@ -33,6 +34,8 @@ export function EstimateFormDrawer({
   productsServices: ProductOrService[];
   /** The estimate being edited; left out to create one. */
   estimate?: Estimate;
+  /** Lines and memo copied from another form, to start a new one with. */
+  copied?: CopiedDocument;
   onAddCustomer: (name: string) => Promise<string>;
   onSave: (input: CreateEstimateInput) => void;
   onClose: () => void;
@@ -41,9 +44,9 @@ export function EstimateFormDrawer({
   const [estimateNumber, setEstimateNumber] = useState(estimate?.estimateNumber ?? "");
   const [estimateDate, setEstimateDate] = useState(estimate?.estimateDate ?? today());
   const [expirationDate, setExpirationDate] = useState(estimate?.expirationDate ?? "");
-  const [lines, setLines] = useState(() => toDraftLines(estimate));
+  const [lines, setLines] = useState(() => toDraftLines(estimate ?? copied));
   const [taxRate, setTaxRate] = useState(estimate?.taxRate ? String(estimate.taxRate) : "");
-  const [memo, setMemo] = useState(estimate?.memo ?? "");
+  const [memo, setMemo] = useState(estimate?.memo ?? copied?.memo ?? "");
 
   const customerOptions = customers.map((c) => ({ value: c.id, label: c.name }));
   const total = draftTotals(lines, taxRate).total;

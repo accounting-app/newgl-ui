@@ -1,5 +1,6 @@
 "use client";
 
+import { COPY_TO_KEYS } from "@/lib/accounting/document-lines";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
@@ -481,12 +482,54 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     setPanel(null);
     setCopyTarget("");
   }
+  // Invoice and Estimate: each line keeps its description (or its category's name) and amount; the customer and items are chosen there.
+  function copyToDocument(kind: "invoice" | "estimate") {
+    const filled = lines.filter((l) => Number(l.amount) > 0);
+    if (filled.length === 0) {
+      toast({ variant: "error", title: "Enter at least one line with an amount first" });
+      return;
+    }
+    const copied = filled.map((l) => ({ description: l.description || accounts.find((a) => a.id === l.categoryAccountId)?.name || "", amount: l.amount }));
+    try {
+      window.localStorage.setItem(COPY_TO_KEYS[kind], JSON.stringify({ memo, lines: copied }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open(kind === "invoice" ? "/all-apps/sales-get-paid/invoices?new=1&copy=1" : "/all-apps/customer-hub/estimates?new=1&copy=1", "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
+  // Credit memo, vendor credit and credit card credit: the payee, memo and lines go to a new one.
+  function copyToCredit(path: "creditmemo" | "vendorcredit" | "cccredit") {
+    const filled = lines.filter((l) => Number(l.amount) > 0);
+    if (filled.length === 0) {
+      toast({ variant: "error", title: "Enter at least one line with an amount first" });
+      return;
+    }
+    // A credit memo's lines are income accounts, so the expense categories are not carried over to it.
+    const copied = filled.map((l) => ({ accountId: path === "creditmemo" ? "" : l.categoryAccountId, description: l.description, amount: l.amount }));
+    try {
+      window.localStorage.setItem(`newgl:credit-copy:v1:${path}`, JSON.stringify({ payee, memo, lines: copied }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open(`/${path}?rt=close&copy=1`, "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
   // Expense and Check share this form: copying to either opens a new one pre-filled with this one.
   function copyTo() {
     if (!copyTarget) return;
     if (copyTarget === "Journal Entry") return copyToJournal();
     if (copyTarget === "Bill") return copyToBill();
     if (copyTarget === "Sales Receipt") return copyToSalesReceipt();
+    if (copyTarget === "Invoice") return copyToDocument("invoice");
+    if (copyTarget === "Estimate") return copyToDocument("estimate");
+    if (copyTarget === "Credit Memo") return copyToCredit("creditmemo");
+    if (copyTarget === "Vendor Credit") return copyToCredit("vendorcredit");
+    if (copyTarget === "Credit Card Credit") return copyToCredit("cccredit");
     if (copyTarget !== "Expense" && copyTarget !== "Check") {
       toast({ variant: "info", title: `Copying to ${copyTarget} isn't available yet` });
       return;

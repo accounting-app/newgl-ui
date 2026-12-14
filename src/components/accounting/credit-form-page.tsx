@@ -90,6 +90,33 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
     setLines(rows.map((p, i) => ({ id: i + 1, accountId: p.accountId, description: p.description ?? "", amount: p.amount.toFixed(2) })));
   });
 
+  // ?copy=1: start from what another form copied (used once). The payee is matched by name.
+  const [copiedPayee, setCopiedPayee] = useState("");
+  useEffect(() => {
+    if (params.get("copy") !== "1") return;
+    const key = `newgl:credit-copy:v1:${kind}`;
+    try {
+      const stored = window.localStorage.getItem(key);
+      if (!stored) return;
+      window.localStorage.removeItem(key);
+      const draft = JSON.parse(stored) as { payee?: string; memo?: string; lines?: { accountId?: string; description?: string; amount?: string }[] };
+      setMemo(draft.memo ?? "");
+      setCopiedPayee(draft.payee ?? "");
+      if (draft.lines?.length) setLines(draft.lines.map((l, i) => ({ id: i + 1, accountId: l.accountId ?? "", description: l.description ?? "", amount: l.amount ?? "" })));
+    } catch {
+      // nothing to copy
+    }
+  }, [kind, params]);
+  useEffect(() => {
+    if (!copiedPayee) return;
+    const pool = rules.contact === "customer" ? customers : vendors;
+    const match = pool.find((c) => c.name.toLowerCase() === copiedPayee.toLowerCase());
+    if (match) {
+      setPayee(match.name);
+      setCopiedPayee("");
+    }
+  }, [copiedPayee, customers, vendors, rules.contact]);
+
   const label = (a: Account) => ({ value: a.id, label: a.name, rightLabel: ACCOUNT_CATEGORY_LABELS[a.category] });
   const cardOptions = useMemo(() => accounts.filter((a) => a.category === "CREDIT_CARD").map(label), [accounts]);
   const bankOptions = useMemo(() => accounts.filter((a) => a.category === "BANK").map(label), [accounts]);

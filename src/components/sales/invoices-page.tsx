@@ -1,5 +1,6 @@
 "use client";
 
+import { COPY_TO_KEYS, takeCopiedDocument, type CopiedDocument } from "@/lib/accounting/document-lines";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -41,11 +42,16 @@ export function InvoicesPage() {
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
   const [linkInvoiceId, setLinkInvoiceId] = useState<string | null>(null);
   // "New transaction > Invoice" on a customer page lands here with ?new=1&customer=<id>.
+  const [copied, setCopied] = useState<CopiedDocument | undefined>(undefined);
   const [presetCustomerId, setPresetCustomerId] = useState<string | undefined>(undefined);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") !== "1") return;
     setPresetCustomerId(params.get("customer") ?? undefined);
+    if (params.get("copy") === "1") {
+      const draft = takeCopiedDocument(COPY_TO_KEYS.invoice);
+      if (draft) setCopied(draft);
+    }
     setShowInvoiceDrawer(true);
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
@@ -164,7 +170,7 @@ export function InvoicesPage() {
         </div>
 
         {showInvoiceDrawer ? (
-          <InvoiceFormDrawer initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
+          <InvoiceFormDrawer copied={copied} initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
         ) : null}
       </>
     );
@@ -262,7 +268,7 @@ export function InvoicesPage() {
       ) : null}
 
       {showInvoiceDrawer ? (
-        <InvoiceFormDrawer initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
+        <InvoiceFormDrawer copied={copied} initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
       ) : null}
 
       {editingInvoice ? (
