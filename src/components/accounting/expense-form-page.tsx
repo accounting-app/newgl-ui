@@ -34,6 +34,7 @@ import type { RecurringTemplate } from "@/lib/services/recurring-service";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { LocationJeDialog } from "@/components/accounting/location-je-dialog";
 import { DOCUMENT_KINDS, documentCopyKey } from "@/lib/documents/kinds";
 import type { DocumentKind } from "@/lib/services/documents-service";
 
@@ -122,6 +123,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const saveMenuRef = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<"copy" | "settings" | null>(null);
+  const [locationJeOpen, setLocationJeOpen] = useState(false);
   const [copyTarget, setCopyTarget] = useState("");
   const [copyCardOpen, setCopyCardOpen] = useState(true);
   const [columns, setColumns] = useState<Columns>({ description: true, amount: true, class: false });
@@ -898,7 +900,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                   <button type="button" className={RT_BUTTON} onClick={clearZeroLines}>Clear 0 Value Lines</button>
                   <button type="button" className={RT_BUTTON} onClick={exportCsv}>Export CSV</button>
                   <button type="button" className={RT_BUTTON} onClick={() => setPasteOpen(true)}>Paste From Excel</button>
-                  <button type="button" disabled title="Location journal entries aren't available yet" className={`${RT_BUTTON} cursor-not-allowed opacity-60`}>Location JE</button>
+                  <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the expense first"} className={`${RT_BUTTON} disabled:cursor-not-allowed disabled:opacity-60`} onClick={() => setLocationJeOpen(true)}>Location JE</button>
                 </div>
                 <p className="flex gap-16 pr-14 text-base font-semibold text-[var(--color-text-global)]">
                   <span>Total</span>
@@ -997,6 +999,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
           </aside>
         </div>
       ) : null}
+      {locationJeOpen && loaded ? <LocationJeDialog expense={loaded} accounts={accounts} locations={used.locations} onClose={() => setLocationJeOpen(false)} /> : null}
     </FullScreenFormShell>
   );
 }

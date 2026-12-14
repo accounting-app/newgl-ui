@@ -4,14 +4,15 @@ export type ClassOrLocation = { by: "class" | "location"; value: string };
 
 /**
  * The posted transactions of one class or one location (case does not matter), each cut down to the matching lines.
- * Class is kept on each line and location on the transaction, and neither is on the ledger posting itself.
+ * Class is kept on each line; location on the transaction, unless a line names its own (a journal entry can).
+ * Neither is on the ledger posting itself.
  */
 export function transactionsByClassOrLocation(transactions: Transaction[], by: "class" | "location", value: string): Transaction[] {
   const wanted = value.trim().toLowerCase();
   const matches = (found: string | undefined) => (found ?? "").trim().toLowerCase() === wanted;
   return transactions
-    .filter((txn) => txn.status === "POSTED" && (by === "class" || matches(txn.details?.location)))
-    .map((txn) => (by === "location" ? txn : { ...txn, postings: txn.postings.filter((line) => matches(line.details?.class)) }))
+    .filter((txn) => txn.status === "POSTED")
+    .map((txn) => ({ ...txn, postings: txn.postings.filter((line) => matches(by === "class" ? line.details?.class : line.details?.location ?? txn.details?.location)) }))
     .filter((txn) => txn.postings.length > 0);
 }
 
@@ -28,7 +29,10 @@ export function usedClassesAndLocations(transactions: Transaction[]): { classes:
   const locations = new Set<string>();
   for (const txn of transactions) {
     if (txn.details?.location) locations.add(txn.details.location);
-    for (const line of txn.postings) if (line.details?.class) classes.add(line.details.class);
+    for (const line of txn.postings) {
+      if (line.details?.class) classes.add(line.details.class);
+      if (line.details?.location) locations.add(line.details.location);
+    }
   }
   return { classes: [...classes].sort(), locations: [...locations].sort() };
 }

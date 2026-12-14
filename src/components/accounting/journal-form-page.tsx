@@ -28,12 +28,12 @@ import type { RecurringTemplate } from "@/lib/services/recurring-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-type Line = { id: string; accountId: string; debit: string; credit: string; description: string; name: string; className: string };
+type Line = { id: string; accountId: string; debit: string; credit: string; description: string; name: string; className: string; location: string };
 
 let lineCounter = 0;
 const blankLine = (): Line => {
   lineCounter += 1;
-  return { id: `journal-line-${lineCounter}`, accountId: "", debit: "", credit: "", description: "", name: "", className: "" };
+  return { id: `journal-line-${lineCounter}`, accountId: "", debit: "", credit: "", description: "", name: "", className: "", location: "" };
 };
 const startingLines = () => Array.from({ length: 8 }, blankLine);
 
@@ -163,7 +163,8 @@ export function JournalFormPage() {
       credit: p.type === "CREDIT" ? p.amount.toFixed(2) : "",
       description: p.description ?? "",
       name: p.details?.name ?? "",
-      className: p.details?.class ?? ""
+      className: p.details?.class ?? "",
+      location: p.details?.location ?? ""
     }));
     // An entry made from the register has a payee but no line names: show it on the register's line.
     if (txn.payee && next.every((l) => !l.name)) {
@@ -220,7 +221,7 @@ export function JournalFormPage() {
         type: cents(l.debit) > 0 ? ("DEBIT" as const) : ("CREDIT" as const),
         amount: (cents(l.debit) > 0 ? cents(l.debit) : cents(l.credit)) / 100,
         description: l.description.trim() || undefined,
-        details: formDetails({ name: l.name, class: l.className.trim() })
+        details: formDetails({ name: l.name, class: l.className.trim(), location: (l.location ?? "").trim() })
       }))
     };
   }
@@ -245,7 +246,7 @@ export function JournalFormPage() {
     const body = {
       ...head,
       payload: { memo: memo.trim() || undefined, payee: built.payee, accountLabel: built.label, sourceAccountId: built.sourceAccountId, postings: built.postings },
-      formState: { memo, lines: built.used.map(({ accountId, debit, credit, description, name, className }) => ({ accountId, debit, credit, description, name, className })) }
+      formState: { memo, lines: built.used.map(({ accountId, debit, credit, description, name, className, location }) => ({ accountId, debit, credit, description, name, className, location })) }
     };
     setSaving(true);
     setError(null);
@@ -504,12 +505,13 @@ export function JournalFormPage() {
           <colgroup>
             <col className="w-6" />
             <col className="w-10" />
-            <col className="w-[26%]" />
-            <col className="w-[11%]" />
-            <col className="w-[11%]" />
-            <col />
             <col className="w-[18%]" />
             <col className="w-[10%]" />
+            <col className="w-[10%]" />
+            <col />
+            <col className="w-[12%]" />
+            <col className="w-[9%]" />
+            <col className="w-[13%]" />
             <col className="w-10" />
             <col className="w-10" />
           </colgroup>
@@ -523,6 +525,7 @@ export function JournalFormPage() {
               <th className={`${CELL} py-3`}>Description</th>
               <th className={`${CELL} py-3`}>Name</th>
               <th className={`${CELL} py-3`}>Class</th>
+              <th className={`${CELL} py-3`}>Location</th>
               <th colSpan={2} />
             </tr>
           </thead>
@@ -544,6 +547,7 @@ export function JournalFormPage() {
                 <td className={CELL}>{active ? <input value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} aria-label={`Line ${index + 1} description`} className={CELL_INPUT} /> : text("description", line.description)}</td>
                 <td className={CELL}>{active ? <Select value={line.name} onChange={(v) => updateLine(line.id, { name: v })} options={nameOptions} placeholder="" allowCustomValue={false} /> : text("name", line.name)}</td>
                 <td className={CELL}><input list="journal-classes" value={line.className} onChange={(event) => updateLine(line.id, { className: event.target.value })} aria-label={`Line ${index + 1} class`} className={CELL_INPUT} /></td>
+                <td className={CELL}><input list="journal-line-locations" value={line.location ?? ""} onChange={(event) => updateLine(line.id, { location: event.target.value })} aria-label={`Line ${index + 1} location`} className={`${CELL_INPUT} !px-2`} /></td>
                 <td className="px-1 text-center"><button type="button" aria-label="Copy line" onClick={() => setLines((current) => { const i = current.findIndex((l) => l.id === line.id); return [...current.slice(0, i + 1), { ...line, id: blankLine().id }, ...current.slice(i + 1)]; })} className="text-[var(--color-text-global)]"><Copy className="h-5 w-5" aria-hidden="true" /></button></td>
                 <td className="px-1 text-center"><button type="button" aria-label="Delete line" onClick={() => setLines((current) => (current.length > 1 ? current.filter((l) => l.id !== line.id) : [blankLine()]))} className="text-[var(--color-text-global)] hover:text-[var(--color-negative)]"><Trash2 className="h-5 w-5" aria-hidden="true" /></button></td>
               </tr>
@@ -553,7 +557,7 @@ export function JournalFormPage() {
               <td colSpan={3} className="px-2 py-3 text-right">Total</td>
               <td className="px-2 py-3 text-right">{money(debitCents / 100)}</td>
               <td className="px-2 py-3 text-right">{money(creditCents / 100)}</td>
-              <td colSpan={5} />
+              <td colSpan={6} />
             </tr>
           </tbody>
         </table>
@@ -571,7 +575,7 @@ export function JournalFormPage() {
         <div className="mt-10 flex flex-wrap gap-8">
           <div className="w-[520px] max-w-full">
             <div className="mb-4 flex flex-wrap gap-6"><div className="w-[320px] max-w-full"><TagsInput id="journal-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div><div className="w-[240px] max-w-full"><SuggestField id="journal-location" label="Location" value={location} onChange={setLocation} suggestions={used.locations} /></div></div>
-            <datalist id="journal-classes">{used.classes.map((c) => <option key={c} value={c} />)}</datalist>
+            <datalist id="journal-classes">{used.classes.map((c) => <option key={c} value={c} />)}</datalist><datalist id="journal-line-locations">{used.locations.map((l) => <option key={l} value={l} />)}</datalist>
             <label className={LABEL} htmlFor="journal-memo">Memo</label>
             <textarea id="journal-memo" value={memo} onChange={(event) => setMemo(event.target.value)} className={`${INPUT_BASE_CLASSES} h-40 resize-y rounded px-3 py-2 text-sm`} />
             <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">

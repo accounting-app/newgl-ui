@@ -18,7 +18,10 @@ export function useUsedDetails() {
         for (const txn of txns) {
           parseTags(txn.details?.tags).forEach((t) => tags.add(t));
           if (txn.details?.location) locations.add(txn.details.location);
-          for (const p of txn.postings) if (p.details?.class) classes.add(p.details.class);
+          for (const p of txn.postings) {
+            if (p.details?.class) classes.add(p.details.class);
+            if (p.details?.location) locations.add(p.details.location);
+          }
         }
         setUsed({ tags: [...tags].sort(), classes: [...classes].sort(), locations: [...locations].sort() });
       })

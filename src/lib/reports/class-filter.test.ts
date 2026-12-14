@@ -16,3 +16,18 @@ describe("class and location filters", () => {
     expect(usedClassesAndLocations(all)).toEqual({ classes: ["Online", "Retail"], locations: ["North"] });
   });
 });
+
+describe("line locations", () => {
+  test("a line's own location wins over the transaction's", () => {
+    const entry = {
+      status: "POSTED",
+      details: { location: "North" },
+      postings: [
+        { accountId: "rent", type: "DEBIT", amount: 40, details: { location: "South" } },
+        { accountId: "rent", type: "CREDIT", amount: 40 }
+      ]
+    } as unknown as Parameters<typeof transactionsByClassOrLocation>[0][number];
+    expect(transactionsByClassOrLocation([entry], "location", "south")[0]!.postings.map((p) => p.type)).toEqual(["DEBIT"]);
+    expect(transactionsByClassOrLocation([entry], "location", "north")[0]!.postings.map((p) => p.type)).toEqual(["CREDIT"]);
+  });
+});
