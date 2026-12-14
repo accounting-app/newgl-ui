@@ -3,9 +3,10 @@
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Eye, EyeOff, HelpCircle, SlidersHorizontal, ThumbsDown, ThumbsUp, Upload } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, Maximize, SlidersHorizontal, ThumbsDown, ThumbsUp, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
@@ -15,14 +16,17 @@ import { useBillApprovals } from "@/lib/hooks/use-bill-approvals";
 import { pendingCount } from "@/lib/bills/approvals";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
+import type { SpendEntry } from "@/lib/expenses/spend";
+import { localTodayIso } from "@/shared/utils/date";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
 import { CREATE_ACTIONS, CreateActionPill, CreateActionsDrawer, DEFAULT_FAVORITE_ACTION_IDS } from "@/components/expenses-bills/create-actions-drawer";
 import { AddWidgetsDrawer } from "@/components/expenses-bills/add-widgets-drawer";
 import { WIDGET_ORDER, WidgetShell } from "@/components/expenses-bills/overview-widgets";
 import type { WidgetId } from "@/components/expenses-bills/overview-widgets";
+import { SpendInsightsWidget, SpendOverTimeWidget } from "@/components/expenses-bills/spend-widgets";
 
 function formatMoney(value: number): string {
-  return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function signedImpact(account: Account, type: "DEBIT" | "CREDIT", amount: number): number {
@@ -30,56 +34,32 @@ function signedImpact(account: Account, type: "DEBIT" | "CREDIT", amount: number
   return type === "CREDIT" ? amount : -amount;
 }
 
-const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 type WidgetPrefs = { order: WidgetId[]; hidden: WidgetId[] };
 const DEFAULT_WIDGET_PREFS: WidgetPrefs = { order: WIDGET_ORDER, hidden: [] };
 
-function FunnelStage({
-  label,
-  help,
-  value,
-  linkHref,
-  linkLabel,
-  disabledReason,
-  toggle,
-  last = false
-}: {
-  label: string;
-  help?: string;
-  value: string;
-  linkHref?: string;
-  linkLabel?: string;
-  disabledReason?: string;
-  /** A switch under the value, for steps the user turns on (approval). */
-  toggle?: { on: boolean; label: string; onChange: (on: boolean) => void };
-  last?: boolean;
-}) {
+const STAGE_CLASS = "h-full min-h-[200px] w-full rounded-lg border border-t-[8px] border-[var(--color-divider-tertiary)] border-t-[var(--color-container-background-accent)] p-5 text-left";
+
+/** One card of the bills funnel. It opens the matching bills, or the setting for an approval step. */
+function FunnelStage({ label, help, value, href, onClick, last = false }: { label: string; help?: string; value: string; href?: string; onClick?: () => void; last?: boolean }) {
+  const body = (
+    <>
+      <span className="block text-lg text-[var(--color-text-primary)]">{label}</span>
+      <span className="mt-2 block text-lg font-semibold text-[var(--color-text-global)]">{value}</span>
+    </>
+  );
+  const className = `${STAGE_CLASS} flex flex-col justify-start hover:bg-[var(--color-action-passive-subtle-hover)]`;
   return (
-    <div className="flex min-w-[120px] flex-1 items-center gap-2">
-      <div className={`min-w-0 flex-1 self-stretch rounded-lg border border-[var(--color-divider-tertiary)] p-3 ${disabledReason ? "bg-[var(--color-container-background-accent)]" : ""}`}>
-        <p className="flex items-center gap-1 text-sm text-[var(--color-text-global)]">
-          {label}
-          {help ? (
-            <span title={help}>
-              <HelpCircle className="h-3.5 w-3.5 text-[var(--color-icon-secondary)]" aria-hidden="true" />
-            </span>
-          ) : null}
-        </p>
-        <p className={`mt-1 text-lg font-semibold ${disabledReason ? "text-[var(--color-text-disabled)]" : "text-[var(--color-text-global)]"}`}>{value}</p>
-        {linkHref && linkLabel ? (
-          <Link href={linkHref} className="mt-1 inline-block text-sm text-[var(--color-link-action)] hover:underline">
-            {linkLabel}
-          </Link>
-        ) : null}
-        {toggle ? (
-          <label className="mt-1 flex cursor-pointer items-center gap-2 text-sm text-[var(--color-link-action)]">
-            <input type="checkbox" checked={toggle.on} onChange={(event) => toggle.onChange(event.target.checked)} aria-label={toggle.label} />
-            {toggle.on ? "On" : "Set up"}
-          </label>
-        ) : null}
-      </div>
-      {!last ? <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-icon-secondary)]" aria-hidden="true" /> : null}
+    <div className="flex min-w-[150px] flex-1 items-center gap-1">
+      {href ? (
+        <Link href={href} title={help} className={className}>
+          {body}
+        </Link>
+      ) : (
+        <button type="button" onClick={onClick} title={help} className={className}>
+          {body}
+        </button>
+      )}
+      {!last ? <ChevronRight className="h-5 w-5 shrink-0 text-[var(--color-text-primary)]" aria-hidden="true" /> : null}
     </div>
   );
 }
@@ -113,41 +93,24 @@ export function ExpensesBillsOverviewPage() {
   const unpaidTotal = useMemo(() => bills.filter((b) => b.status === "OPEN").reduce((s, b) => s + b.openBalance, 0), [bills]);
   const paidTotal = useMemo(() => bills.reduce((s, b) => s + b.paidAmount, 0), [bills]);
 
-  const monthlySpend = useMemo(() => {
-    const year = new Date().getFullYear();
-    const totals = new Array(12).fill(0);
-    transactions.forEach((txn) => {
-      if (!txn.transactionDate.startsWith(String(year))) return;
-      const month = Number(txn.transactionDate.slice(5, 7)) - 1;
-      const expense = txn.postings.reduce((sum, posting) => {
+  // One entry per posted transaction that touches an expense account: what the two spend widgets add up.
+  const spend = useMemo<SpendEntry[]>(() => {
+    const entries: SpendEntry[] = [];
+    for (const txn of transactions) {
+      let amount = 0;
+      let category = "";
+      for (const posting of txn.postings) {
         const account = accountById.get(posting.accountId);
-        if (!account || (account.category !== "EXPENSE" && account.category !== "OTHER_EXPENSE")) return sum;
-        return sum + signedImpact(account, posting.type, posting.amount);
-      }, 0);
-      if (expense > 0) totals[month] += expense;
-    });
-    return totals;
+        if (!account || (account.category !== "EXPENSE" && account.category !== "OTHER_EXPENSE")) continue;
+        amount += signedImpact(account, posting.type, posting.amount);
+        category ||= account.name;
+      }
+      if (category && amount !== 0) entries.push({ id: txn.id, date: txn.transactionDate, amount, payee: txn.payee ?? "", category });
+    }
+    return entries;
   }, [transactions, accountById]);
-  const maxMonthly = Math.max(...monthlySpend, 1);
-
-  const topCategories = useMemo(() => {
-    const year = new Date().getFullYear();
-    const totals = new Map<string, number>();
-    transactions.forEach((txn) => {
-      if (!txn.transactionDate.startsWith(String(year))) return;
-      txn.postings.forEach((posting) => {
-        const account = accountById.get(posting.accountId);
-        if (!account || (account.category !== "EXPENSE" && account.category !== "OTHER_EXPENSE")) return;
-        const impact = signedImpact(account, posting.type, posting.amount);
-        if (impact <= 0) return;
-        totals.set(account.name, (totals.get(account.name) ?? 0) + impact);
-      });
-    });
-    return Array.from(totals.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
-  }, [transactions, accountById]);
-  const maxCategory = Math.max(...topCategories.map(([, v]) => v), 1);
+  const today = localTodayIso();
+  const [approvalStep, setApprovalStep] = useState<"billApproval" | "paymentApproval" | null>(null);
 
   // -- Create actions favorites (persisted per company) --
   const favoritesKey = activeCompany ? companyScopedKey(activeCompany.name, "expenses-overview-favorites") : "newgl:phase1:pending:expenses-overview-favorites";
@@ -183,6 +146,22 @@ export function ExpensesBillsOverviewPage() {
     toast({ variant: "success", title: "Thanks for the feedback!" });
   }
 
+  function hideWidget(id: WidgetId) {
+    setWidgetPrefs((current) => ({ ...current, hidden: [...current.hidden, id] }));
+    toast({ variant: "success", title: "Widget hidden. Use Customize dashboard, then Add widgets, to bring it back." });
+  }
+
+  function toggleFullScreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => toast({ variant: "error", title: "Full screen is not available here" }));
+  }
+
+  const openBillIds = bills.filter((b) => b.status === "OPEN").map((b) => b.id);
+  const approvalValue = (step: "billApproval" | "paymentApproval", kind: "bill" | "payment") =>
+    approvals.settings[step] ? `${pendingCount(approvals.settings, approvals.state, openBillIds, kind)} waiting` : "--";
+  const approvalName = approvalStep === "paymentApproval" ? "Payment approval" : "Bill approval";
+  const approvalOn = approvalStep ? approvals.settings[approvalStep] : false;
+
   const visibleOrder = widgetPrefs.order.filter((id) => !widgetPrefs.hidden.includes(id));
 
   if (!activeCompany) {
@@ -193,7 +172,10 @@ export function ExpensesBillsOverviewPage() {
 
   return (
     <>
-      <h1 className={PAGE_TITLE_CLASS}>Expenses & Pay Bills overview</h1>
+      <div className="flex items-start justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Expenses & Pay Bills overview</h1>
+        <IconButton icon={Maximize} label="Full screen" size="sm" onClick={toggleFullScreen} />
+      </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <span className="mr-1 text-base font-semibold text-[var(--color-text-global)]">Create actions</span>
@@ -225,7 +207,7 @@ export function ExpensesBillsOverviewPage() {
         ) : (
           <div className="flex items-center gap-1">
             <IconButton icon={SlidersHorizontal} label="Customize dashboard" size="sm" onClick={() => setEditMode(true)} />
-            <IconButton icon={glanceHidden ? EyeOff : Eye} label={glanceHidden ? "Show this section" : "Hide this section"} size="sm" onClick={() => setGlanceHidden((v) => !v)} />
+            <IconButton icon={glanceHidden ? Eye : EyeOff} label={glanceHidden ? "Show this section" : "Hide this section"} size="sm" onClick={() => setGlanceHidden((v) => !v)} />
           </div>
         )}
       </div>
@@ -251,100 +233,71 @@ export function ExpensesBillsOverviewPage() {
               <WidgetShell key={id} id={id} editMode={editMode} onDragStart={(dragId) => (dragIdRef.current = dragId)} onDrop={handleWidgetDrop}>
                 {id === "bills-funnel" ? (
                   <>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Bills funnel</p>
-                    <h3 className="mb-4 text-lg font-semibold text-[var(--color-text-global)]">Upload bills, review them, and schedule online payments</h3>
+                    <p className="text-sm font-semibold uppercase text-[var(--color-text-global)]">Bills funnel</p>
+                    <h3 className="mb-6 mt-3 text-xl font-semibold text-[var(--color-text-global)]">Upload bills, review them, and schedule online payments</h3>
                     {!billsHydrated ? (
                       <div className="flex gap-2">
                         {[0, 1, 2, 3, 4, 5].map((i) => (
-                          <Skeleton key={i} className="h-24 flex-1 rounded-lg" />
+                          <Skeleton key={i} className="h-[200px] flex-1 rounded-lg" />
                         ))}
                       </div>
                     ) : (
-                      <div className="flex items-stretch gap-2 overflow-x-auto">
-                        <div className="flex min-w-[170px] flex-[1.3] items-center gap-2">
-                          <div className="min-w-0 flex-1 self-stretch rounded-lg border border-[var(--color-divider-tertiary)] p-4">
-                            <p className="font-semibold text-[var(--color-text-global)]">Auto-create bills</p>
-                            <p className="mt-1 text-sm text-[var(--color-text-primary)]">Create bills by uploading vendor invoices.</p>
-                            <Link href="/all-apps/expenses-bills/bills" className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--color-button-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]">
-                              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <div className="flex items-stretch gap-1 overflow-x-auto">
+                        <div className="flex min-w-[190px] flex-1 items-center gap-1">
+                          <div className={STAGE_CLASS}>
+                            <p className="text-lg font-semibold text-[var(--color-text-global)]">Auto-create bills</p>
+                            <p className="mt-2 text-base text-[var(--color-text-primary)]">Create bills by uploading vendor invoices.</p>
+                            <Link href="/all-apps/expenses-bills/bills?new=1" className="mt-5 inline-flex items-center gap-2 rounded border border-[var(--color-button-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]">
+                              <Upload className="h-4 w-4" aria-hidden="true" />
                               Upload
                             </Link>
                           </div>
-                          <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-icon-secondary)]" aria-hidden="true" />
+                          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--color-text-primary)]" aria-hidden="true" />
                         </div>
-                        <FunnelStage
-                          label="For review"
-                          help="Bills waiting for you to review before they're marked unpaid."
-                          value={formatMoney(forReviewTotal)}
-                          linkHref="/all-apps/expenses-bills/bills"
-                          linkLabel="Upload bills"
-                        />
-                        <FunnelStage label={approvals.settings.billApproval ? "Bill approval" : "Set up bill approval"} help="Bills must be approved on Pay bills before they can be paid." value={approvals.settings.billApproval ? `${pendingCount(approvals.settings, approvals.state, bills.filter((b) => b.status === "OPEN").map((b) => b.id), "bill")} waiting` : "--"} toggle={{ on: approvals.settings.billApproval, label: "Bill approval", onChange: (on) => approvals.setStep("billApproval", on) }} />
-                        <FunnelStage label="Unpaid" value={formatMoney(unpaidTotal)} />
-                        <FunnelStage label={approvals.settings.paymentApproval ? "Payment approval" : "Set up payment approval"} help="Bills need a second approval for payment, after bill approval." value={approvals.settings.paymentApproval ? `${pendingCount(approvals.settings, approvals.state, bills.filter((b) => b.status === "OPEN").map((b) => b.id), "payment")} waiting` : "--"} toggle={{ on: approvals.settings.paymentApproval, label: "Payment approval", onChange: (on) => approvals.setStep("paymentApproval", on) }} />
-                        <FunnelStage label="Paid" value={formatMoney(paidTotal)} last />
+                        <FunnelStage label="For review" help="Bills waiting for you to review before they're marked unpaid." value={formatMoney(forReviewTotal)} href="/all-apps/expenses-bills/bills?tab=for-review" />
+                        <FunnelStage label={approvals.settings.billApproval ? "Bill approval" : "Set up bill approval"} help="Bills must be approved on Pay bills before they can be paid." value={approvalValue("billApproval", "bill")} onClick={() => setApprovalStep("billApproval")} />
+                        <FunnelStage label="Unpaid" value={formatMoney(unpaidTotal)} href="/all-apps/expenses-bills/bills?tab=unpaid" />
+                        <FunnelStage label={approvals.settings.paymentApproval ? "Payment approval" : "Set up payment approval"} help="Bills need a second approval for payment, after bill approval." value={approvalValue("paymentApproval", "payment")} onClick={() => setApprovalStep("paymentApproval")} />
+                        <FunnelStage label="Paid" value={formatMoney(paidTotal)} href="/all-apps/expenses-bills/bills?tab=paid" last />
                       </div>
                     )}
                   </>
                 ) : null}
 
                 {id === "spend-over-time" ? (
-                  <>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Spend over time</p>
-                    <h3 className="mb-4 text-lg font-semibold text-[var(--color-text-global)]">Track and compare your total spend over time</h3>
-                    {txnsLoading ? (
-                      <Skeleton className="h-40 w-full rounded" />
-                    ) : (
-                      // Pixel heights, not percentages -- a percentage height only
-                      // resolves against an ancestor with an explicit height, and
-                      // these bars sit in an auto-height flex column.
-                      <div className="flex h-[144px] items-end gap-2">
-                        {monthlySpend.map((value, i) => (
-                          <div key={MONTH_LABELS[i]} className="flex flex-1 flex-col items-center gap-1">
-                            <div
-                              className="w-full rounded-t bg-[var(--color-positive)]"
-                              style={{ height: `${Math.max((value / maxMonthly) * 128, value > 0 ? 4 : 0)}px` }}
-                              title={formatMoney(value)}
-                            />
-                            <span className="text-[10px] text-[var(--color-icon-secondary)]">{MONTH_LABELS[i]}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <Link href="/all-apps/expenses-bills/bills" className="mt-3 block text-center text-sm text-[var(--color-link-action)] hover:underline">
-                      Upload bills
-                    </Link>
-                  </>
+                  <SpendOverTimeWidget entries={spend} loading={txnsLoading} today={today} onHide={() => hideWidget(id)} onCustomize={() => setEditMode(true)} />
                 ) : null}
 
                 {id === "spend-insights" ? (
-                  <>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Spend insights</p>
-                    <h3 className={topCategories.length > 0 ? "mb-4 text-lg font-semibold text-[var(--color-text-global)]" : "text-lg font-semibold text-[var(--color-text-global)]"}>
-                      {topCategories.length > 0 ? "Your top spending categories this year" : "Add transactions to see where you're spending the most"}
-                    </h3>
-                    {txnsLoading ? (
-                      <Skeleton className="h-32 w-full rounded" />
-                    ) : topCategories.length > 0 ? (
-                      <div className="flex flex-col gap-2.5">
-                        {topCategories.map(([name, value]) => (
-                          <div key={name} className="flex items-center gap-3">
-                            <span className="w-36 shrink-0 truncate text-sm text-[var(--color-text-primary)]">{name}</span>
-                            <div className="h-2 flex-1 rounded-full bg-[var(--color-container-background-accent)]">
-                              <div className="h-2 rounded-full bg-[var(--color-positive)]" style={{ width: `${Math.max((value / maxCategory) * 100, 4)}%` }} />
-                            </div>
-                            <span className="w-16 shrink-0 text-right text-sm text-[var(--color-text-global)]">{formatMoney(value)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </>
+                  <SpendInsightsWidget entries={spend} loading={txnsLoading} today={today} onHide={() => hideWidget(id)} onCustomize={() => setEditMode(true)} />
                 ) : null}
               </WidgetShell>
             ))
           )}
         </>
       )}
+
+      <Modal
+        open={approvalStep !== null}
+        onClose={() => setApprovalStep(null)}
+        size="sm"
+        title={approvalName}
+        description={approvalStep === "paymentApproval" ? "Bills need a second approval for payment, after bill approval." : "Bills must be approved on Pay bills before they can be paid."}
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setApprovalStep(null)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => {
+              if (approvalStep) approvals.setStep(approvalStep, !approvalOn);
+              setApprovalStep(null);
+            }}
+          >
+            {approvalOn ? "Turn off" : "Turn on"}
+          </Button>
+        </div>
+      </Modal>
 
       {showCreateDrawer ? (
         <CreateActionsDrawer

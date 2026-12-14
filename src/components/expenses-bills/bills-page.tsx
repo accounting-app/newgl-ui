@@ -251,7 +251,10 @@ export function BillsPage() {
       setShowNewBillModal(true);
     }
     if (params.get("pay") === "1") setShowPayBills(true);
-    if (params.has("new") || params.has("pay")) window.history.replaceState(null, "", window.location.pathname);
+    // The overview's funnel cards open their own tab.
+    const linkedTab = ({ "for-review": "DRAFT", unpaid: "OPEN", paid: "PAID" } as const)[params.get("tab") ?? ""];
+    if (linkedTab) setTab(linkedTab);
+    if (params.has("new") || params.has("pay") || params.has("tab")) window.history.replaceState(null, "", window.location.pathname);
   }, []);
   // The copied bill opens once the vendors are loaded, so its vendor can be picked by name.
   useEffect(() => {
