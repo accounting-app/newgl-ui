@@ -8,6 +8,11 @@ import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { InputField } from "@/components/ui/input-field";
+import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
+import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
+import { useCompany } from "@/lib/company/company-provider";
+import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
+import { advanceRecurring, createRecurring, listRecurring, updateRecurring } from "@/lib/services/recurring-service";
 import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
@@ -35,6 +40,7 @@ const KINDS = {
   paydown: { title: "Pay Down Credit Card", type: "TRANSFER", contact: "none", payeeLabel: "Payee", lineLabel: "", doneLabel: "Credit card payment saved" }
 } as const satisfies Record<CreditKind, unknown>;
 
+const LINK_BUTTON = "font-medium text-[var(--color-ui-primary)] hover:underline disabled:opacity-50";
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 // One form for the credits QBO has next to bills and invoices, and for paying down a card:
@@ -51,6 +57,10 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
   const { items: vendors } = useVendors();
   const { items: customers } = useCustomers();
   const txnId = params.get("txnId");
+  const { activeCompany } = useCompany();
+  const tpl = useRecurringTemplate();
+  const [useTplId, setUseTplId] = useState<string | null>(null); // template this form was filled from
+  const [emailRequest, setEmailRequest] = useState<SendEmailRequest | null>(null);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const { items: products } = useProductsServices();
@@ -89,6 +99,27 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
     if (kind === "cccredit") setAccountId(txn.postings.find((p) => p.type === "DEBIT")?.accountId ?? "");
     setLines(rows.map((p, i) => ({ id: i + 1, accountId: p.accountId, description: p.description ?? "", amount: p.amount.toFixed(2) })));
   });
+
+  // ?template=<id> fills the form from a saved template; &edit=1 changes the template, otherwise saving counts the occurrence as done.
+  const templateParam = params.get("template");
+  const editParam = params.get("edit") === "1";
+  useEffect(() => {
+    if (!templateParam) return;
+    listRecurring()
+      .then((all) => {
+        const t = all.find((x) => x.id === templateParam);
+        if (!t) return toast({ variant: "error", title: "That recurring template no longer exists" });
+        const f = (t.formState ?? {}) as { payee?: string; accountId?: string; memo?: string; lines?: Line[] };
+        setPayee(f.payee ?? t.payload.payee ?? "");
+        setAccountId(f.accountId ?? "");
+        setMemo(f.memo ?? "");
+        if (f.lines?.length) setLines(f.lines.map((l, i) => ({ ...l, id: i + 1 })));
+        if (editParam) tpl.load(t);
+        else setUseTplId(t.id);
+      })
+      .catch(() => toast({ variant: "error", title: "Could not load the recurring template" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateParam]);
 
   // ?copy=1: start from what another form copied (used once). The payee is matched by name.
   const [copiedPayee, setCopiedPayee] = useState("");
@@ -152,7 +183,11 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
     return (await services.accountService.createAccount({ code: nextAccountCode(accounts), name, category, currency: "USD" })).id;
   }
 
-  async function save(after: "close" | "new") {
+  /** The saved form as a page: what Print shows and Send emails. */
+  const pageHtml = (body: unknown) => transactionPrintHtml({ id: "", ...(body as object) } as Transaction, accounts, activeCompany?.label || activeCompany?.name || "");
+
+  /** `then`: leave, start a new one, print it, email it, or save the entry as a recurring template. */
+  async function save(after: "close" | "new" | "print" | "send" | "template") {
     setError(null);
     if (!date) return setError("Enter the date.");
     if (kind === "paydown" ? !accountId || !bankId : false) return setError("Choose the credit card and the bank account.");
@@ -162,6 +197,8 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
     if (total <= 0) return setError("Enter an amount.");
     const used = lines.filter((l) => cents(l.amount) > 0);
     if (kind !== "paydown" && used.some((l) => !l.accountId)) return setError("Choose an account on every line that has an amount.");
+    const head = after === "template" ? tpl.buildBody() : null;
+    if (head && "error" in head) return setError(head.error);
     setSaving(true);
     try {
       const control = kind === "creditmemo" ? await ensure("ACCOUNTS_RECEIVABLE") : kind === "vendorcredit" ? await ensure("ACCOUNTS_PAYABLE") : accountId;
@@ -182,10 +219,41 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
         details: formDetails({}),
         postings
       };
-      if (loaded) await services.transactionService.updateTransaction(loaded.id, body);
-      else await services.transactionService.postTransaction((await services.transactionService.createTransaction(body)).id);
+      // Print shows the form as it stands; nothing is saved.
+      if (after === "print") return printHtml(pageHtml(body));
+      if (head) {
+        const template = {
+          ...head,
+          payload: { referenceNumber: body.referenceNumber, memo: body.memo, payee: body.payee, accountLabel: body.accountLabel, sourceAccountId: body.sourceAccountId, postings: body.postings },
+          formState: { payee, accountId, memo, lines: used }
+        };
+        if (tpl.id) await updateRecurring(tpl.id, template);
+        else await createRecurring({ ...template, kind: rules.type as "CREDIT_MEMO" | "VENDOR_CREDIT" | "CREDIT_CARD_CREDIT" });
+        toast({ variant: "success", title: "Recurring template saved" });
+        return closePage();
+      }
+      const saved = loaded
+        ? await services.transactionService.updateTransaction(loaded.id, body)
+        : await services.transactionService.postTransaction((await services.transactionService.createTransaction(body)).id);
+      if (useTplId) {
+        await advanceRecurring(useTplId).catch(() => toast({ variant: "error", title: "Saved, but the recurring template's next date did not move" }));
+        setUseTplId(null);
+      }
       toast({ variant: "success", title: rules.doneLabel });
-      if (after === "close") closePage();
+      if (after === "send") {
+        const company = activeCompany?.label || activeCompany?.name || "";
+        const number = refNo.trim();
+        const contact = (rules.contact === "customer" ? customers : vendors).find((c) => c.name === payee);
+        setEmailRequest({
+          kind: "OTHER",
+          relatedId: saved.id,
+          to: contact?.email ?? "",
+          subject: `${rules.title}${number ? ` ${number}` : ""} from ${company}`,
+          message: `Hi ${payee},\n\nPlease find your ${rules.title.toLowerCase()}${number ? ` ${number}` : ""} below.\n\nThank you.`,
+          summary: `${rules.title}${number ? ` ${number}` : ""}, ${money(total / 100)}`,
+          html: pageHtml(body)
+        });
+      } else if (after === "close") closePage();
       else {
         setLines(blankLines());
         setAmount("");
@@ -199,8 +267,20 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
     }
   }
 
-  const footer = (
+  const footer = tpl.active ? (
     <div className="ml-auto flex items-center gap-4">
+      <button type="button" onClick={() => { tpl.cancel(); setError(null); }} className={OUTLINE_BUTTON}>Cancel make recurring</button>
+      <Button variant="primary" disabled={saving} onClick={() => void save("template")}>{saving ? "Saving..." : "Save template"}</Button>
+    </div>
+  ) : (
+    <div className="ml-auto flex items-center gap-4">
+      {kind === "paydown" ? null : (
+        <>
+          <button type="button" disabled={saving} onClick={() => void save("print")} className={LINK_BUTTON}>Print</button>
+          {loaded ? null : <button type="button" onClick={() => tpl.start(date)} className={LINK_BUTTON}>Make recurring</button>}
+          <button type="button" disabled={saving} onClick={() => void save("send")} className={LINK_BUTTON}>Save and send</button>
+        </>
+      )}
       <button type="button" onClick={closePage} className={OUTLINE_BUTTON}>Cancel</button>
       {loaded ? null : <button type="button" disabled={saving} onClick={() => void save("new")} className={OUTLINE_BUTTON}>Save and new</button>}
       <Button variant="primary" disabled={saving || Boolean(txnId && !loaded && !loadError)} onClick={() => void save("close")}>{saving ? "Saving..." : "Save and close"}</Button>
@@ -212,6 +292,14 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
       <div className="mx-auto max-w-[1100px] space-y-6 px-6 py-6">
         {loadError ? <p role="alert" className="text-sm text-[var(--color-negative)]">{loadError}</p> : null}
         {error ? <p role="alert" className="text-sm text-[var(--color-negative)]">{error}</p> : null}
+        <SendEmailDialog request={emailRequest} onClose={() => { setEmailRequest(null); closePage(); }} />
+        {tpl.active ? (
+          <div>
+            <p className="mb-3 text-sm font-semibold text-[var(--color-text-global)]">Recurring {rules.title}</p>
+            <RecurringNameRow tpl={tpl} />
+            <RecurringIntervalRow tpl={tpl} />
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-6">
           {kind === "paydown" ? null : (
             <div className="w-[320px]">
