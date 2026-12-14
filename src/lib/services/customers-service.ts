@@ -61,6 +61,8 @@ export type Customer = CustomerTextFields & {
   parentCustomerId?: string;
   billWithParent: boolean;
   emailMarketingConsent: boolean;
+  /** Sales tax is not charged to this customer. */
+  taxExempt?: boolean;
   terms?: CustomerTerms;
   deliveryOption?: CustomerDelivery;
   status: "ACTIVE" | "ARCHIVED";
@@ -81,6 +83,7 @@ export type CreateCustomerInput = { name: string } & CustomerTextFields & {
   isSubCustomer?: boolean;
   parentCustomerId?: string;
   billWithParent?: boolean;
+  taxExempt?: boolean;
   emailMarketingConsent?: boolean;
   terms?: CustomerTerms;
   deliveryOption?: CustomerDelivery;
@@ -90,11 +93,12 @@ export type CreateCustomerInput = { name: string } & CustomerTextFields & {
 };
 
 /** Sending null clears a field; leaving it out keeps it as it is. */
-export type UpdateCustomerInput = Nullable<Omit<CreateCustomerInput, "name" | "shippingSameAsBilling" | "isSubCustomer" | "billWithParent" | "emailMarketingConsent" | "customValues">> & {
+export type UpdateCustomerInput = Nullable<Omit<CreateCustomerInput, "name" | "shippingSameAsBilling" | "isSubCustomer" | "billWithParent" | "emailMarketingConsent" | "taxExempt" | "customValues">> & {
   name?: string;
   shippingSameAsBilling?: boolean;
   isSubCustomer?: boolean;
   billWithParent?: boolean;
+  taxExempt?: boolean;
   emailMarketingConsent?: boolean;
   /** A value set to an empty string is removed. */
   customValues?: Record<string, string>;

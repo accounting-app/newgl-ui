@@ -12,6 +12,7 @@ export type CustomerForm = TextForm & ContactExtraForm & {
   parentCustomerId: string;
   billWithParent: boolean;
   emailMarketingConsent: boolean;
+  taxExempt: boolean;
   shippingSameAsBilling: boolean;
   terms: CustomerTerms | "";
   deliveryOption: CustomerDelivery | "";
@@ -20,7 +21,7 @@ export type CustomerForm = TextForm & ContactExtraForm & {
 export function emptyCustomerForm(): CustomerForm {
   const text = Object.fromEntries(CUSTOMER_TEXT_KEYS.map((key) => [key, ""])) as TextForm;
   // QuickBooks starts invoices in English.
-  return { ...text, ...emptyContactExtraForm(), language: "English", name: "", isSubCustomer: false, parentCustomerId: "", billWithParent: false, emailMarketingConsent: false, shippingSameAsBilling: true, terms: "", deliveryOption: "" };
+  return { ...text, ...emptyContactExtraForm(), language: "English", name: "", isSubCustomer: false, parentCustomerId: "", billWithParent: false, emailMarketingConsent: false, taxExempt: false, shippingSameAsBilling: true, terms: "", deliveryOption: "" };
 }
 
 export function customerFormFromCustomer(customer: Customer): CustomerForm {
@@ -34,6 +35,7 @@ export function customerFormFromCustomer(customer: Customer): CustomerForm {
   form.parentCustomerId = customer.parentCustomerId ?? "";
   form.billWithParent = customer.billWithParent;
   form.emailMarketingConsent = customer.emailMarketingConsent;
+  form.taxExempt = Boolean(customer.taxExempt);
   form.shippingSameAsBilling = customer.shippingSameAsBilling;
   form.terms = customer.terms ?? "";
   form.deliveryOption = customer.deliveryOption ?? "";
@@ -55,6 +57,7 @@ export function customerInputFromForm(form: CustomerForm): CreateCustomerInput {
     input.billWithParent = form.billWithParent;
   }
   if (form.emailMarketingConsent) input.emailMarketingConsent = true;
+  if (form.taxExempt) input.taxExempt = true;
   if (form.terms) input.terms = form.terms;
   if (form.deliveryOption) input.deliveryOption = form.deliveryOption;
   return { ...input, ...contactExtraInput(form) };
@@ -75,6 +78,7 @@ export function customerPatchFromForm(customer: Customer, form: CustomerForm): U
     patch.billWithParent = form.isSubCustomer ? form.billWithParent : false;
   }
   if (form.emailMarketingConsent !== original.emailMarketingConsent) patch.emailMarketingConsent = form.emailMarketingConsent;
+  if (form.taxExempt !== original.taxExempt) patch.taxExempt = form.taxExempt;
   if (form.terms !== original.terms) patch.terms = form.terms === "" ? null : form.terms;
   if (form.deliveryOption !== original.deliveryOption) patch.deliveryOption = form.deliveryOption === "" ? null : form.deliveryOption;
   return { ...patch, ...contactExtraPatch(original, form) };

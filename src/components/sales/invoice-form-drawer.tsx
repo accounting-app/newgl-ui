@@ -55,7 +55,8 @@ export function InvoiceFormDrawer({
   const [memo, setMemo] = useState(invoice?.memo ?? copied?.memo ?? "");
 
   const customerOptions = customers.map((c) => ({ value: c.id, label: c.name }));
-  const total = draftTotals(lines, taxRate).total;
+  const exempt = Boolean(customers.find((c) => c.id === customerId)?.taxExempt);
+  const total = draftTotals(lines, exempt ? "" : taxRate).total;
 
   async function resolveCustomerId(): Promise<string | null> {
     if (customers.some((c) => c.id === customerId)) return customerId;
@@ -75,7 +76,7 @@ export function InvoiceFormDrawer({
       invoiceDate,
       dueDate,
       lines: saved,
-      taxRate: Number(taxRate) > 0 ? Number(taxRate) : 0,
+      taxRate: !exempt && Number(taxRate) > 0 ? Number(taxRate) : 0,
       memo: memo.trim() || undefined
     });
   }
@@ -117,7 +118,7 @@ export function InvoiceFormDrawer({
             </div>
           </div>
           <InputField label="Invoice # (optional)" placeholder="INV-1001" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
-          <DocumentLinesEditor lines={lines} onChange={setLines} taxRate={taxRate} onTaxRateChange={setTaxRate} productsServices={productsServices} />
+          <DocumentLinesEditor lines={lines} onChange={setLines} taxRate={taxRate} onTaxRateChange={setTaxRate} productsServices={productsServices} exempt={exempt} />
           <Textarea label="Memo (optional)" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} />
         </div>
 

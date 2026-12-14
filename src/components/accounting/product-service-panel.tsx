@@ -5,6 +5,7 @@ import { Box, Brush, Shirt, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
 import { INPUT_BASE_CLASSES } from "@/components/ui/input-field";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
 import type { SelectOption } from "@/components/ui/select";
 import type { CreateProductInput, ProductServiceType } from "@/lib/services/products-services-service";
@@ -36,6 +37,7 @@ export function ProductServicePanel({ open, incomeAccountOptions, onClose, onSav
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [incomeAccountId, setIncomeAccountId] = useState("");
+  const [taxable, setTaxable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +48,7 @@ export function ProductServicePanel({ open, incomeAccountOptions, onClose, onSav
     setDescription("");
     setPrice("");
     setIncomeAccountId("");
+    setTaxable(false);
     setError(null);
   }, [open]);
 
@@ -71,7 +74,8 @@ export function ProductServicePanel({ open, incomeAccountOptions, onClose, onSav
         type: chosen.type,
         description: description.trim() || undefined,
         salesPrice: parsedPrice,
-        incomeAccountId: incomeAccountId || undefined
+        incomeAccountId: incomeAccountId || undefined,
+        taxable
       });
       onClose();
     } catch (err) {
@@ -160,6 +164,7 @@ export function ProductServicePanel({ open, incomeAccountOptions, onClose, onSav
                   <Select value={incomeAccountId} onChange={setIncomeAccountId} options={incomeAccountOptions} placeholder="Select income account" allowCustomValue={false} />
                 </div>
               </div>
+              <Checkbox label="This item is taxable (sales tax applies)" checked={taxable} onChange={(event) => setTaxable(event.target.checked)} />
               {error ? <p className="text-sm text-[var(--color-negative)]" role="alert">{error}</p> : null}
             </div>
             <footer className="flex justify-end border-t border-[var(--color-divider-tertiary)] px-6 py-4">

@@ -131,7 +131,8 @@ function AddTripDrawer({ onSave, onClose, ratePerMile, vehicleName, favorites }:
         type: tripType,
         startAddress: startAddress.trim() || undefined,
         endAddress: endAddress.trim() || undefined,
-        purpose: purpose.trim() || undefined
+        purpose: purpose.trim() || undefined,
+        vehicle: vehicleName
       },
       roundTrip
     );
@@ -170,7 +171,7 @@ function AddTripDrawer({ onSave, onClose, ratePerMile, vehicleName, favorites }:
 
             <div>
               <p className="mb-1 text-xs text-[var(--color-icon-secondary)]">Vehicle</p>
-              {/* The primary vehicle (set under Manage vehicles); trips don't store a vehicle yet. */}
+              {/* The primary vehicle (set under Manage vehicles); it is saved on the trip. */}
               <p className="flex h-9 items-center rounded border border-[var(--color-input-disabled-border)] bg-[var(--color-input-disabled-background)] px-3 text-sm text-[var(--color-input-disabled-text)]">{vehicleName}</p>
             </div>
 
@@ -515,7 +516,7 @@ export function MileagePage() {
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">
                     {entry.type === "BUSINESS" ? formatMoney(entry.miles * entry.ratePerMile) : "$0.00"}
                   </td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{primaryVehicle(settings).name}</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{entry.vehicle ?? primaryVehicle(settings).name}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{entry.type === "BUSINESS" ? "Business" : "Personal"}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
                     <button type="button" onClick={() => remove(entry.id)} className="text-sm font-medium text-[var(--color-negative)] hover:underline">

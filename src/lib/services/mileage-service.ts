@@ -14,6 +14,7 @@ export type MileageEntry = {
   startAddress?: string;
   endAddress?: string;
   purpose?: string;
+  vehicle?: string;
   createdAt: string;
 };
 
@@ -25,6 +26,7 @@ export type CreateMileageEntryInput = {
   startAddress?: string;
   endAddress?: string;
   purpose?: string;
+  vehicle?: string;
 };
 
 export function listMileageEntries(): Promise<MileageEntry[]> {

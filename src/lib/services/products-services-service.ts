@@ -12,6 +12,8 @@ export type ProductOrService = {
   description?: string;
   salesPrice?: number;
   incomeAccountId?: string;
+  /** Sales tax applies to this item. */
+  taxable?: boolean;
   status: "ACTIVE" | "ARCHIVED";
   createdAt: string;
 };
@@ -22,6 +24,8 @@ export type CreateProductInput = {
   description?: string;
   salesPrice?: number;
   incomeAccountId?: string;
+  /** Sales tax applies to this item. */
+  taxable?: boolean;
 };
 
 export type UpdateProductInput = Partial<CreateProductInput> & { status?: "ACTIVE" | "ARCHIVED" };

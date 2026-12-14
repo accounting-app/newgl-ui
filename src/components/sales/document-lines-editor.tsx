@@ -18,24 +18,27 @@ export function DocumentLinesEditor({
   onChange,
   taxRate,
   onTaxRateChange,
-  productsServices
+  productsServices,
+  exempt = false
 }: {
   lines: DraftLine[];
   onChange: (lines: DraftLine[]) => void;
   taxRate: string;
   onTaxRateChange: (value: string) => void;
   productsServices: ProductOrService[];
+  /** The chosen customer pays no sales tax. */
+  exempt?: boolean;
 }) {
   const { activeCompany } = useCompany();
   const [savedRates] = usePersistedJSON<SalesTaxRate[]>(activeCompany ? companyScopedKey(activeCompany.name, "sales-tax-rates") : "newgl:phase1:pending:sales-tax-rates", []);
   const options = productsServices.map((p) => ({ value: p.id, label: p.name, rightLabel: p.type === "SERVICE" ? "Service" : "Product" }));
-  const totals = draftTotals(lines, taxRate);
+  const totals = draftTotals(lines, exempt ? "" : taxRate);
   const update = (id: number, patch: Partial<DraftLine>) => onChange(lines.map((line) => (line.id === id ? withQtyRate(line, patch) : line)));
 
   function pickItem(line: DraftLine, productServiceId: string) {
     const item = productsServices.find((p) => p.id === productServiceId);
     const price = item?.salesPrice != null ? String(item.salesPrice) : line.rate;
-    update(line.id, { productServiceId, description: line.description || (item?.description ?? ""), qty: line.qty || "1", rate: price });
+    update(line.id, { productServiceId, description: line.description || (item?.description ?? ""), qty: line.qty || "1", rate: price, taxable: Boolean(item?.taxable) });
   }
 
   return (
@@ -77,7 +80,8 @@ export function DocumentLinesEditor({
 
       <div className="flex flex-col items-end gap-2 border-t border-[var(--color-divider-tertiary)] pt-3 text-sm text-[var(--color-text-global)]">
         <p>Subtotal {money(totals.subtotal)}</p>
-        <div className="flex items-center gap-2">
+        {exempt ? <p className="text-[var(--color-text-primary)]">This customer is tax exempt.</p> : null}
+        <div className={exempt ? "hidden" : "flex items-center gap-2"}>
           {savedRates.map((rate) => (
             <button key={rate.id} type="button" onClick={() => onTaxRateChange(String(rate.percent))} className="text-[var(--color-link-action)] hover:underline">
               {rate.name} ({rate.percent}%)

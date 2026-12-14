@@ -49,7 +49,8 @@ export function EstimateFormDrawer({
   const [memo, setMemo] = useState(estimate?.memo ?? copied?.memo ?? "");
 
   const customerOptions = customers.map((c) => ({ value: c.id, label: c.name }));
-  const total = draftTotals(lines, taxRate).total;
+  const exempt = Boolean(customers.find((c) => c.id === customerId)?.taxExempt);
+  const total = draftTotals(lines, exempt ? "" : taxRate).total;
 
   async function resolveCustomerId(): Promise<string | null> {
     if (customers.some((c) => c.id === customerId)) return customerId;
@@ -69,7 +70,7 @@ export function EstimateFormDrawer({
       estimateDate,
       expirationDate: expirationDate || undefined,
       lines: saved,
-      taxRate: Number(taxRate) > 0 ? Number(taxRate) : 0,
+      taxRate: !exempt && Number(taxRate) > 0 ? Number(taxRate) : 0,
       memo: memo.trim() || undefined
     });
   }
@@ -111,7 +112,7 @@ export function EstimateFormDrawer({
             </div>
           </div>
           <InputField label="Estimate # (optional)" placeholder="EST-1001" value={estimateNumber} onChange={(e) => setEstimateNumber(e.target.value)} />
-          <DocumentLinesEditor lines={lines} onChange={setLines} taxRate={taxRate} onTaxRateChange={setTaxRate} productsServices={productsServices} />
+          <DocumentLinesEditor lines={lines} onChange={setLines} taxRate={taxRate} onTaxRateChange={setTaxRate} productsServices={productsServices} exempt={exempt} />
           <Textarea label="Memo (optional)" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} />
         </div>
 

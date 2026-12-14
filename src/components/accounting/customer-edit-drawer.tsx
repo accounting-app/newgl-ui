@@ -265,6 +265,9 @@ export function CustomerEditDrawer({
 
           <Section id="additional" refs={refs} icon={<FileText className="h-6 w-6" aria-hidden="true" />} title="Additional info">
             <p className="mb-2 text-base font-semibold text-[var(--color-text-global)]">Sales tax</p>
+            <div className="mb-3">
+              <Checkbox label="This customer is tax exempt" checked={form.taxExempt} onChange={flag("taxExempt")} />
+            </div>
             <div className="w-1/2">
               <InputField label="Exemption details" value={form.taxExemptionDetails} onChange={set("taxExemptionDetails")} />
             </div>
