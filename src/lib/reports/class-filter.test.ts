@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Transaction } from "@/modules/accounting/domain/models";
-import { postingsByClassOrLocation, usedClassesAndLocations } from "./class-filter";
+import { postingsByClassOrLocation, transactionsByClassOrLocation, usedClassesAndLocations } from "./class-filter";
 
 const txn = (id: string, location: string, lines: [string, string][]) =>
   ({ id, status: "POSTED", transactionDate: "2026-11-01", details: location ? { location } : {}, postings: lines.map(([accountId, cls]) => ({ accountId, type: "DEBIT", amount: 1, details: cls ? { class: cls } : {} })) }) as unknown as Transaction;
