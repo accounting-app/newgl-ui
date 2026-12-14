@@ -616,7 +616,8 @@ export function BankTransactionsPage() {
     if (id && (kind === "invoice" || kind === "bill")) {
       try {
         const paid = kind === "invoice" ? await payInvoice(id, { depositAccountId: selectedAccountId, paymentDate: txn.date }) : await payBill(id, { paymentAccountId: selectedAccountId, paymentDate: txn.date });
-        update(txn.id, { status: "POSTED", postedTransactionId: paid.paymentTransactionId, postedType: "Matched", matched: false });
+        const payee = kind === "invoice" ? customers.find((c) => c.id === openDocuments.invoices.find((i) => i.id === id)?.customerId)?.name : vendors.find((v) => v.id === openDocuments.bills.find((x) => x.id === id)?.vendorId)?.name;
+        update(txn.id, { status: "POSTED", postedTransactionId: paid.paymentTransactionId, postedType: "Matched", matched: false, ...(payee ? { payee } : {}) });
         toast({ variant: "success", title: "Payment recorded and matched" });
         setExpandedId(null);
         loadDocuments();
