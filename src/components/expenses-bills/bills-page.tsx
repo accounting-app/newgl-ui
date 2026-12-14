@@ -1,5 +1,6 @@
 "use client";
 
+import { listRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
 import { paymentReferences } from "@/lib/accounting/document-lines";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -214,6 +215,23 @@ export function BillsPage() {
   const [newBillVendorId, setNewBillVendorId] = useState("");
   // "Copy to Bill" from the expense form leaves its payee, memo and lines here (opened with ?copy=1).
   const [billDraft, setBillDraft] = useState<BillDraft | null>(null);
+  // Use / Edit on a recurring bill opens this page with ?template=<id>.
+  const [billTemplate, setBillTemplate] = useState<{ template: RecurringTemplate; edit: boolean } | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const templateId = params.get("template");
+    if (!templateId) return;
+    const edit = params.get("edit") === "1";
+    window.history.replaceState(null, "", window.location.pathname);
+    listRecurring()
+      .then((all) => {
+        const found = all.find((t) => t.id === templateId);
+        if (!found) return toast({ variant: "error", title: "That recurring bill no longer exists" });
+        setBillTemplate({ template: found, edit });
+        setShowNewBillModal(true);
+      })
+      .catch(() => toast({ variant: "error", title: "Could not load that recurring bill" }));
+  }, [toast]);
   const [copyPending, setCopyPending] = useState(false);
   // Links from the Expenses overview ("Create bill", "Pay bills") open the right window straight away.
   useEffect(() => {
@@ -857,6 +875,7 @@ export function BillsPage() {
         <TransactionFormModal
           initialPayeeId={newBillVendorId}
           initialDraft={billDraft ?? undefined}
+          template={billTemplate ?? undefined}
           type="BILL"
           accounts={accounts}
           vendors={vendors}
@@ -874,6 +893,7 @@ export function BillsPage() {
             return created.postedTransactionId;
           }}
           onClose={() => {
+            setBillTemplate(null);
             setShowNewBillModal(false);
             setNewBillVendorId("");
           }}

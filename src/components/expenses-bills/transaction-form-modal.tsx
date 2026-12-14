@@ -4,11 +4,11 @@ import { FeedbackButton } from "@/components/layout/support-buttons";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { AUTOFILL_MAX_BYTES, AUTOFILL_TYPES, buildAutofill } from "@/lib/ai/autofill";
 import { extractDocument } from "@/lib/services/ai-service";
-import { createRecurring } from "@/lib/services/recurring-service";
+import { createRecurring, updateRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
 import { findPayableAccount } from "@/lib/accounting/receivables";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
@@ -93,6 +93,7 @@ export function TransactionFormModal({
   nextCheckNumber,
   initialPayeeId = "",
   initialDraft,
+  template,
   onSaveBill,
   onClose
 }: {
@@ -104,6 +105,8 @@ export function TransactionFormModal({
   initialPayeeId?: string;
   /** Pre-fills the memo and lines, e.g. from "Copy to Bill". */
   initialDraft?: BillDraft;
+  /** A saved recurring bill: "Use" fills the form from it, "Edit" also changes the template itself. */
+  template?: { template: RecurringTemplate; edit: boolean };
   /** Only meaningful for type "BILL" -- Bills already has real local
    * persistence (unlike Expense/Check/Vendor Credit/Credit Card Credit,
    * which need a real ledger transaction posted, deferred for now), so
@@ -116,10 +119,17 @@ export function TransactionFormModal({
   const { toast } = useToast();
   const attachments = useFormAttachments();
   const tpl = useRecurringTemplate();
+  const saved = template?.template.formState as { vendorId?: string; memo?: string; lines?: LineItem[] } | undefined;
+  const loadTemplate = tpl.load;
+  useEffect(() => {
+    if (template?.edit) loadTemplate(template.template);
+    // Once, when the pop-up opens with its template.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [template]);
   const autofillInput = useRef<HTMLInputElement>(null);
   const [autofilling, setAutofilling] = useState(false);
   const [autofillNote, setAutofillNote] = useState("");
-  const [payeeId, setPayeeId] = useState(initialPayeeId);
+  const [payeeId, setPayeeId] = useState(saved?.vendorId ?? initialPayeeId);
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
   const [billDate, setBillDate] = useState(today());
@@ -130,8 +140,9 @@ export function TransactionFormModal({
   const [refNo, setRefNo] = useState("");
   const [checkNo, setCheckNo] = useState(String(nextCheckNumber));
   const [printLater, setPrintLater] = useState(false);
-  const [memo, setMemo] = useState(initialDraft?.memo ?? "");
+  const [memo, setMemo] = useState(saved?.memo ?? initialDraft?.memo ?? "");
   const [lines, setLines] = useState<LineItem[]>(() => {
+    if (saved?.lines?.length) return saved.lines.map((l) => ({ ...newLineItem(), categoryAccountId: l.categoryAccountId, description: l.description, amount: l.amount }));
     const copied = (initialDraft?.lines ?? []).filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ ...newLineItem(), categoryAccountId: l.categoryAccountId, description: l.description ?? "", amount: l.amount ?? "" }));
     return copied.length > 0 ? copied : [newLineItem(), newLineItem()];
   });
@@ -222,22 +233,23 @@ export function TransactionFormModal({
       let payableId = findPayableAccount(accounts as never)?.id;
       if (!payableId) payableId = (await services.accountService.createAccount({ code: String(2000 + accounts.length), name: "Accounts Payable", category: "ACCOUNTS_PAYABLE", currency: "USD" })).id;
       const dueDays = Math.max(0, Math.round((Date.parse(dueDate) - Date.parse(billDate)) / 86_400_000));
-      await createRecurring({
+      const body = {
         ...head,
-        kind: "BILL",
         payload: {
           memo: memo.trim() || undefined,
           payee: vendor.name,
           accountLabel: accounts.find((a) => a.id === category.categoryAccountId)?.name,
           postings: [
-            { accountId: category.categoryAccountId, type: "DEBIT", amount: total },
-            { accountId: payableId, type: "CREDIT", amount: total }
+            { accountId: category.categoryAccountId, type: "DEBIT" as const, amount: total },
+            { accountId: payableId, type: "CREDIT" as const, amount: total }
           ],
           bill: { vendorId: vendor.id, billNumber: billNo.trim() || undefined, dueDays }
         },
         formState: { vendorId: vendor.id, memo, lines }
-      });
-      toast({ variant: "success", title: "Recurring bill saved" });
+      };
+      if (tpl.id) await updateRecurring(tpl.id, body);
+      else await createRecurring({ ...body, kind: "BILL" });
+      toast({ variant: "success", title: tpl.id ? "Recurring bill updated" : "Recurring bill saved" });
       onClose();
     } catch (err) {
       toast({ variant: "error", title: "Could not save this template", description: err instanceof Error ? err.message : undefined });

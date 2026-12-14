@@ -12,7 +12,7 @@ import type { RecurringKind, RecurringMode, RecurringTemplate } from "@/lib/serv
 const KIND_LABEL: Record<RecurringKind, string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry", BILL: "Bill" };
 const MODE_LABEL: Record<RecurringMode, string> = { SCHEDULED: "Scheduled", REMINDER: "Reminder", UNSCHEDULED: "Unscheduled" };
 // The form each template kind is filled into (Sales Receipt has no "Make recurring").
-const FORM_ROUTE: Partial<Record<RecurringKind, string>> = { EXPENSE: "/expense", CHECK: "/check", DEPOSIT: "/deposit", JOURNAL_ENTRY: "/journal" };
+const FORM_ROUTE: Partial<Record<RecurringKind, string>> = { EXPENSE: "/expense", CHECK: "/check", DEPOSIT: "/deposit", JOURNAL_ENTRY: "/journal", BILL: "/all-apps/expenses-bills/bills" };
 
 const TH = "px-3 py-3 text-left text-xs font-semibold uppercase text-[var(--color-text-global)]";
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
