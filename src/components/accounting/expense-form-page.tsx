@@ -34,6 +34,8 @@ import type { RecurringTemplate } from "@/lib/services/recurring-service";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { DOCUMENT_KINDS, documentCopyKey } from "@/lib/documents/kinds";
+import type { DocumentKind } from "@/lib/services/documents-service";
 
 type Line = { id: string; categoryAccountId: string; description: string; amount: string; className: string };
 
@@ -519,6 +521,30 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     setPanel(null);
     setCopyTarget("");
   }
+  // Purchase orders, sales orders and delayed charges/credits: the lines go to a new one. A purchase order is
+  // for the same payee (as its vendor) and keeps the expense categories; the others are for a customer.
+  function copyToNonPosting(kind: DocumentKind) {
+    const filled = lines.filter((l) => Number(l.amount) > 0);
+    if (filled.length === 0) {
+      toast({ variant: "error", title: "Enter at least one line with an amount first" });
+      return;
+    }
+    const isPurchase = kind === "PURCHASE_ORDER";
+    const copied = filled.map((l) => ({
+      accountId: isPurchase ? l.categoryAccountId : undefined,
+      description: l.description || (isPurchase ? "" : accounts.find((a) => a.id === l.categoryAccountId)?.name ?? ""),
+      amount: l.amount
+    }));
+    try {
+      window.localStorage.setItem(documentCopyKey(kind), JSON.stringify({ contactName: isPurchase ? payee : undefined, memo, lines: copied }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open(`${DOCUMENT_KINDS[kind].path}?new=1&copy=1`, "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
   // Expense and Check share this form: copying to either opens a new one pre-filled with this one.
   function copyTo() {
     if (!copyTarget) return;
@@ -530,6 +556,10 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     if (copyTarget === "Credit Memo") return copyToCredit("creditmemo");
     if (copyTarget === "Vendor Credit") return copyToCredit("vendorcredit");
     if (copyTarget === "Credit Card Credit") return copyToCredit("cccredit");
+    if (copyTarget === "Purchase Order") return copyToNonPosting("PURCHASE_ORDER");
+    if (copyTarget === "Sales Order") return copyToNonPosting("SALES_ORDER");
+    if (copyTarget === "Delayed Charge") return copyToNonPosting("DELAYED_CHARGE");
+    if (copyTarget === "Delayed Credit") return copyToNonPosting("DELAYED_CREDIT");
     if (copyTarget !== "Expense" && copyTarget !== "Check") {
       toast({ variant: "info", title: `Copying to ${copyTarget} isn't available yet` });
       return;

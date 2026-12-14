@@ -20,7 +20,8 @@ export function DocumentLinesEditor({
   taxRate,
   onTaxRateChange,
   productsServices,
-  exempt = false
+  exempt = false,
+  noTax = false
 }: {
   lines: DraftLine[];
   onChange: (lines: DraftLine[]) => void;
@@ -29,11 +30,13 @@ export function DocumentLinesEditor({
   productsServices: ProductOrService[];
   /** The chosen customer pays no sales tax. */
   exempt?: boolean;
+  /** The document carries no sales tax at all. */
+  noTax?: boolean;
 }) {
   const { activeCompany } = useCompany();
   const [savedRates] = useCompanyData<SalesTaxRate[]>(activeCompany ? companyScopedKey(activeCompany.name, "sales-tax-rates") : "newgl:phase1:pending:sales-tax-rates", []);
   const options = productsServices.map((p) => ({ value: p.id, label: p.name, rightLabel: p.type === "SERVICE" ? "Service" : "Product" }));
-  const totals = draftTotals(lines, exempt ? "" : taxRate);
+  const totals = draftTotals(lines, exempt || noTax ? "" : taxRate);
   const update = (id: number, patch: Partial<DraftLine>) => onChange(lines.map((line) => (line.id === id ? withQtyRate(line, patch) : line)));
 
   function pickItem(line: DraftLine, productServiceId: string) {
@@ -67,7 +70,7 @@ export function DocumentLinesEditor({
             <div className="w-32">
               <NumberField label="Amount" aria-label={`Line ${index + 1} amount`} currency placeholder="0.00" value={line.amount} onChange={(event) => update(line.id, { amount: event.target.value })} />
             </div>
-            <label className="flex items-center gap-1.5 pb-2 text-sm text-[var(--color-text-primary)]">
+            <label className={noTax ? "hidden" : "flex items-center gap-1.5 pb-2 text-sm text-[var(--color-text-primary)]"}>
               <input type="checkbox" checked={line.taxable} onChange={(event) => update(line.id, { taxable: event.target.checked })} />
               Tax
             </label>
@@ -81,8 +84,8 @@ export function DocumentLinesEditor({
 
       <div className="flex flex-col items-end gap-2 border-t border-[var(--color-divider-tertiary)] pt-3 text-sm text-[var(--color-text-global)]">
         <p>Subtotal {money(totals.subtotal)}</p>
-        {exempt ? <p className="text-[var(--color-text-primary)]">This customer is tax exempt.</p> : null}
-        <div className={exempt ? "hidden" : "flex items-center gap-2"}>
+        {exempt && !noTax ? <p className="text-[var(--color-text-primary)]">This customer is tax exempt.</p> : null}
+        <div className={exempt || noTax ? "hidden" : "flex items-center gap-2"}>
           {savedRates.map((rate) => (
             <button key={rate.id} type="button" onClick={() => onTaxRateChange(String(rate.percent))} className="text-[var(--color-link-action)] hover:underline">
               {rate.name} ({rate.percent}%)

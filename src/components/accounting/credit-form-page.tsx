@@ -1,7 +1,7 @@
 "use client";
 
 import { localTodayIso } from "@/shared/utils/date";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
@@ -26,6 +26,7 @@ import { formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transact
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { updateDocument } from "@/lib/services/documents-service";
 
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const OUTLINE_BUTTON = "rounded-md border-2 border-[var(--color-ui-primary)] px-4 py-1.5 font-medium text-[var(--color-ui-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]";
@@ -123,6 +124,8 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
 
   // ?copy=1: start from what another form copied (used once). The payee is matched by name.
   const [copiedPayee, setCopiedPayee] = useState("");
+  // The delayed credit this memo is being made from; saving closes it.
+  const sourceDocument = useRef("");
   useEffect(() => {
     if (params.get("copy") !== "1") return;
     const key = `newgl:credit-copy:v1:${kind}`;
@@ -130,9 +133,10 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
       const stored = window.localStorage.getItem(key);
       if (!stored) return;
       window.localStorage.removeItem(key);
-      const draft = JSON.parse(stored) as { payee?: string; memo?: string; lines?: { accountId?: string; description?: string; amount?: string }[] };
+      const draft = JSON.parse(stored) as { payee?: string; memo?: string; documentId?: string; lines?: { accountId?: string; description?: string; amount?: string }[] };
       setMemo(draft.memo ?? "");
       setCopiedPayee(draft.payee ?? "");
+      sourceDocument.current = draft.documentId ?? "";
       if (draft.lines?.length) setLines(draft.lines.map((l, i) => ({ id: i + 1, accountId: l.accountId ?? "", description: l.description ?? "", amount: l.amount ?? "" })));
     } catch {
       // nothing to copy
@@ -238,6 +242,10 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
       if (useTplId) {
         await advanceRecurring(useTplId).catch(() => toast({ variant: "error", title: "Saved, but the recurring template's next date did not move" }));
         setUseTplId(null);
+      }
+      if (sourceDocument.current) {
+        await updateDocument(sourceDocument.current, { status: "CLOSED", convertedId: saved.id }).catch(() => toast({ variant: "error", title: "Saved, but the delayed credit is still open" }));
+        sourceDocument.current = "";
       }
       toast({ variant: "success", title: rules.doneLabel });
       if (after === "send") {

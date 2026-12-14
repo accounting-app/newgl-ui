@@ -75,7 +75,7 @@ const today = () => localTodayIso();
 // the user asked to defer, not something to guess at here.
 /** What "Copy to Bill" on the expense form hands over. */
 export const BILL_COPY_KEY = "newgl:bill-copy:v1";
-export type BillDraft = { payee?: string; memo?: string; lines?: { categoryAccountId: string; description: string; amount: string }[] };
+export type BillDraft = { payee?: string; memo?: string; documentId?: string; lines?: { categoryAccountId: string; description: string; amount: string }[] };
 
 export type BillSaveInput = {
   vendorId: string;

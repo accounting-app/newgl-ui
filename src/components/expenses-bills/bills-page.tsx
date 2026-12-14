@@ -26,6 +26,7 @@ import type { Bill, BillStatus } from "@/lib/services/bills-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { BILL_COPY_KEY, type BillDraft, TransactionFormModal } from "@/components/expenses-bills/transaction-form-modal";
+import { updateDocument } from "@/lib/services/documents-service";
 import { PayBillsModal } from "@/components/expenses-bills/pay-bills-modal";
 
 function formatMoney(value: number): string {
@@ -893,10 +894,16 @@ export function BillsPage() {
               categoryAccountId: input.categoryAccountId,
               memo: input.memo || undefined
             });
+            // A bill made from a purchase order closes it.
+            if (billDraft?.documentId) {
+              await updateDocument(billDraft.documentId, { status: "CLOSED", convertedId: created.id }).catch(() => toast({ variant: "error", title: "Bill saved, but the purchase order is still open" }));
+              setBillDraft(null);
+            }
             return created.postedTransactionId;
           }}
           onClose={() => {
             setBillTemplate(null);
+            setBillDraft(null);
             setShowNewBillModal(false);
             setNewBillVendorId("");
           }}
