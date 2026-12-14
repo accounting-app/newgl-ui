@@ -15,6 +15,8 @@ export type Bill = {
   billDate: string;
   dueDate: string;
   amount: number;
+  /** Sales tax included in the amount. */
+  taxAmount?: number;
   categoryAccountId: string;
   memo?: string;
   status: BillStatus;
@@ -33,6 +35,7 @@ export type CreateBillInput = {
   billDate: string;
   dueDate: string;
   amount: number;
+  taxAmount?: number;
   categoryAccountId: string;
   memo?: string;
 };

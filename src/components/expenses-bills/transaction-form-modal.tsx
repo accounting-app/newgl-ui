@@ -82,6 +82,8 @@ export type BillSaveInput = {
   billDate: string;
   dueDate: string;
   amount: number;
+  /** Included in the amount. */
+  taxAmount?: number;
   categoryAccountId: string;
   memo: string;
 };
@@ -158,7 +160,10 @@ export function TransactionFormModal({
     .map((a) => ({ value: a.id, label: a.name }));
   const selectedPaymentAccount = accounts.find((a) => a.id === paymentAccountId);
 
-  const total = lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
+  // Sales tax paid on a purchase is part of its cost, so it goes into the bill's category.
+  const [tax, setTax] = useState("");
+  const taxAmount = type === "BILL" ? Math.max(0, Math.round((Number(tax) || 0) * 100) / 100) : 0;
+  const total = Math.round((lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) + taxAmount) * 100) / 100;
 
   function updateLine(id: string, patch: Partial<LineItem>) {
     setLines((current) => current.map((l) => (l.id === id ? { ...l, ...patch } : l)));
@@ -182,6 +187,7 @@ export function TransactionFormModal({
     setTerms("");
     setBillNo("");
     setMemo("");
+    setTax("");
     setLines([newLineItem(), newLineItem()]);
   }
 
@@ -189,7 +195,7 @@ export function TransactionFormModal({
   function printBill() {
     const vendorName = vendors.find((v) => v.id === payeeId)?.name ?? "";
     const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
-    printHtml(billFormPrintHtml({ vendorName, billNo, billDate, dueDate, memo, total, lines: lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ category: accountName(l.categoryAccountId), description: l.description, amount: Number(l.amount) || 0 })) }));
+    printHtml(billFormPrintHtml({ vendorName, billNo, billDate, dueDate, memo, total, lines: [...lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ category: accountName(l.categoryAccountId), description: l.description, amount: Number(l.amount) || 0 })), ...(taxAmount > 0 ? [{ category: "Sales tax", description: "", amount: taxAmount }] : [])] }));
   }
 
   // Autofill from file: the AI reads the document; the form is filled for review, categories stay empty.
@@ -274,6 +280,7 @@ export function TransactionFormModal({
           billDate,
           dueDate,
           amount: total,
+          taxAmount,
           categoryAccountId: category.categoryAccountId,
           memo: memo.trim()
         });
@@ -568,7 +575,15 @@ export function TransactionFormModal({
                     Clear all lines
                   </Button>
                 </div>
-                <p className="text-sm font-semibold text-[var(--color-text-global)]">Total {formatMoney(total)}</p>
+                <div className="flex items-center gap-4">
+                  {type === "BILL" ? (
+                    <label className="flex items-center gap-2 text-sm">
+                      Sales tax
+                      <span className="w-32"><NumberField size="sm" currency placeholder="0.00" aria-label="Sales tax" value={tax} onChange={(e) => setTax(e.target.value)} /></span>
+                    </label>
+                  ) : null}
+                  <p className="text-sm font-semibold text-[var(--color-text-global)]">Total {formatMoney(total)}</p>
+                </div>
               </div>
 
               <div className="mt-6 grid grid-cols-2 gap-6">

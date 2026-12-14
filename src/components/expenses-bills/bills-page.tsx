@@ -887,6 +887,7 @@ export function BillsPage() {
               billDate: input.billDate,
               dueDate: input.dueDate,
               amount: input.amount,
+              taxAmount: input.taxAmount,
               categoryAccountId: input.categoryAccountId,
               memo: input.memo || undefined
             });
