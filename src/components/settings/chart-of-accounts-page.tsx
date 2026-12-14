@@ -751,7 +751,6 @@ function ChartOfAccountsMain() {
               <th className="truncate border-l border-[var(--color-table-divider)] text-right">QuickBooks balance</th>
               <th className="truncate border-l border-[var(--color-table-divider)] text-right">Bank balance</th>
               <th className="border-l border-[var(--color-table-divider)] text-right">
-                <span className="mr-2 inline-flex h-6 items-center rounded-[3px] bg-[var(--color-action-standard)] px-2 align-middle text-[13px] font-bold text-white">New</span>
                 Action
               </th>
             </tr>
