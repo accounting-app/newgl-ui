@@ -129,7 +129,7 @@ export function SalesOverviewPage() {
             <span className="mr-2 rounded bg-[var(--color-highlight-badge-background)] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-highlight-badge-text)]">Tip</span>
             <span className="text-sm font-medium text-[var(--color-text-global)]">Give customers flexibility to pay over time</span>
             <p className="mt-1 text-sm text-[var(--color-text-primary)]">Sending invoices customers can pay online tends to get paid faster than paper checks or manual reminders.</p>
-            <button type="button" disabled title="Not available yet" className="mt-1 cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)]">
+            <button type="button" onClick={() => router.push("/all-apps/sales-get-paid/payouts")} className="mt-1 text-sm font-medium text-[var(--color-link-action)] hover:underline">
               Learn more
             </button>
           </div>
