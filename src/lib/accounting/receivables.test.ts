@@ -38,8 +38,8 @@ describe("unappliedPayments", () => {
       { payments: [{ transactionId: "part", amount: 20 }] }
     ]);
     expect(unappliedPayments(transactions, accounts, applied, "John Doe")).toEqual([
-      { id: "open", date: "2026-11-27", original: 90, amount: 90 },
-      { id: "part", date: "2026-11-27", original: 90, amount: 40 }
+      { id: "open", date: "2026-11-27", original: 90, amount: 90, type: "RECEIVE_PAYMENT" },
+      { id: "part", date: "2026-11-27", original: 90, amount: 40, type: "RECEIVE_PAYMENT" }
     ]);
   });
 });
@@ -55,6 +55,6 @@ describe("unappliedPayments for a vendor", () => {
         { accountId: "bank", type: "CREDIT", amount: 400 }
       ]
     } as Transaction;
-    expect(unappliedPayments([billPayment, payment("received")], [...accounts, payable], new Map(), "John Doe", "vendor")).toEqual([{ id: "bp", date: "2026-11-27", original: 400, amount: 400 }]);
+    expect(unappliedPayments([billPayment, payment("received")], [...accounts, payable], new Map(), "John Doe", "vendor")).toEqual([{ id: "bp", date: "2026-11-27", original: 400, amount: 400, type: "BILL_PAYMENT" }]);
   });
 });

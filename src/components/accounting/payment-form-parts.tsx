@@ -326,7 +326,9 @@ export function OpenDocumentsTable({
   );
 }
 
-/** Unapplied payments that can be put toward the invoices or bills above. */
+/** Unapplied payments and credits that can be put toward the invoices or bills above. */
+const CREDIT_KINDS: Record<string, { label: string; path: string }> = { CREDIT_MEMO: { label: "Credit memo", path: "/creditmemo" }, VENDOR_CREDIT: { label: "Vendor credit", path: "/vendorcredit" } };
+
 export function CreditsTable({
   rows,
   used,
@@ -334,7 +336,7 @@ export function CreditsTable({
   onToggle,
   onAmount
 }: {
-  rows: { id: string; date: string; original: number; amount: number }[];
+  rows: { id: string; date: string; original: number; amount: number; type?: string }[];
   used: Record<string, string>;
   href: (id: string) => string;
   onToggle: (id: string) => void;
@@ -358,7 +360,7 @@ export function CreditsTable({
               <input type="checkbox" aria-label={`Use credit from ${usDate(row.date)}`} checked={row.id in used} onChange={() => onToggle(row.id)} className={CHECKBOX} />
             </td>
             <td className={TD}>
-              <a href={href(row.id)} className="text-[var(--color-link-action)] hover:underline">Unapplied payment</a> <span className="text-xs">({usDate(row.date)})</span>
+              <a href={CREDIT_KINDS[row.type ?? ""] ? `${CREDIT_KINDS[row.type ?? ""]!.path}?txnId=${row.id}` : href(row.id)} className="text-[var(--color-link-action)] hover:underline">{CREDIT_KINDS[row.type ?? ""]?.label ?? "Unapplied payment"}</a> <span className="text-xs">({usDate(row.date)})</span>
             </td>
             <td className={`${TD} text-right`}>{money(row.original)}</td>
             <td className={`${TD} text-right`}>{money(row.amount)}</td>
