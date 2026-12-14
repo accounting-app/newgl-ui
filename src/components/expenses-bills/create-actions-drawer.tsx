@@ -24,7 +24,7 @@ export const CREATE_ACTIONS: CreateAction[] = [
   { id: "pay-bills", label: "Pay bills", href: "/all-apps/expenses-bills/bills?pay=1", group: "top" },
   { id: "record-expense", label: "Record expense", href: "/expense", group: "top" },
   { id: "add-vendor", label: "Add vendor", href: "/all-apps/expenses-bills/vendors?new=1", group: "vendors" },
-  { id: "print-checks", label: "Print checks", disabledReason: "Not available yet", group: "vendors" },
+  { id: "print-checks", label: "Print checks", href: "/all-apps/expenses-bills/print-checks", group: "vendors" },
   { id: "create-vendor-credit", label: "Create vendor credit", href: "/vendorcredit", group: "vendors" }
 ];
 

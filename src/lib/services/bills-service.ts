@@ -51,6 +51,10 @@ export type PayBillInput = {
   paymentDate?: string;
   /** Left out, the whole open balance is paid. */
   amount?: number;
+  /** The check number. */
+  referenceNumber?: string;
+  /** The check waits on the Print checks page. */
+  printLater?: boolean;
 };
 
 export function listBills(): Promise<Bill[]> {
