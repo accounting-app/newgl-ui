@@ -63,7 +63,7 @@ function AccountQuickReport() {
         <div className="flex flex-wrap items-center gap-2">
           <SavedReportControls reportType={`account-quick:${accountId}`} state={{ fromDate, toDate }} onRun={(saved) => { setFromDate(saved.fromDate); setToDate(saved.toDate); }} />
           <Button variant="secondary" size="sm" disabled={lines.length === 0} onClick={() => downloadCsv(listData(), "account-quickreport")}>Export</Button>
-          <Button variant="secondary" size="sm" disabled={lines.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))}>Print</Button>
+          <Button variant="secondary" size="sm" disabled={lines.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.label || activeCompany.name))}>Print</Button>
         </div>
       </div>
       <div className="mx-auto max-w-[900px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-5">
