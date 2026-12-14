@@ -5,7 +5,8 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
-import { MAX_CHECK_OFFSET_MM, readCheckSettings, sanitizeCheckSettings, saveCheckSettings } from "@/lib/print/check-settings";
+import { MAX_CHECK_OFFSET_MM, sanitizeCheckSettings, type CheckPrintSettings } from "@/lib/print/check-settings";
+import { useCheckSettings } from "@/lib/print/use-check-settings";
 import { InputField } from "@/components/ui/input-field";
 import type { Transaction } from "@/modules/accounting/domain/models";
 import { localTodayIso } from "@/shared/utils/date";
@@ -13,17 +14,21 @@ import { localTodayIso } from "@/shared/utils/date";
 const STEPS = ["Print sample", "Set up PDF reader", "Adjust alignment"];
 
 // The 3-step "Print checks setup" wizard: pick the check type and print a sample, set the print dialog
-// so nothing is scaled, then nudge the text until it lines up. The result is saved per company in this
-// browser and used every time a check is printed.
+// so nothing is scaled, then nudge the text until it lines up. The result is saved per company on the
+// server and used every time a check is printed.
 export function PrintChecksSetupModal({ companyName, onClose }: { companyName: string; onClose: () => void }) {
   const { toast } = useToast();
   const [stepIndex, setStep] = useState(0);
-  const [settings, setSettings] = useState(() => readCheckSettings(companyName));
-  const [offsetX, setOffsetX] = useState(() => String(readCheckSettings(companyName).offsetXmm));
-  const [offsetY, setOffsetY] = useState(() => String(readCheckSettings(companyName).offsetYmm));
-  const checkType = settings.checkType;
-  const setCheckType = (checkType: "voucher" | "standard") => setSettings((current) => ({ ...current, checkType }));
-  const current = sanitizeCheckSettings({ ...settings, offsetXmm: offsetX, offsetYmm: offsetY });
+  const [saved, saveSettings, hydrated] = useCheckSettings(companyName);
+  // Only what was changed here; the rest shows what is saved, which may arrive after the window opens.
+  const [changed, setChanged] = useState<{ checkType?: CheckPrintSettings["checkType"]; x?: string; y?: string }>({});
+  const checkType = changed.checkType ?? saved.checkType;
+  const offsetX = changed.x ?? String(saved.offsetXmm);
+  const offsetY = changed.y ?? String(saved.offsetYmm);
+  const setCheckType = (checkType: "voucher" | "standard") => setChanged((c) => ({ ...c, checkType }));
+  const setOffsetX = (x: string) => setChanged((c) => ({ ...c, x }));
+  const setOffsetY = (y: string) => setChanged((c) => ({ ...c, y }));
+  const current = sanitizeCheckSettings({ checkType, offsetXmm: offsetX, offsetYmm: offsetY });
 
   // Made-up data, marked as a sample, to check how text lines up on paper.
   function printSample() {
@@ -42,7 +47,7 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
   }
 
   function finish() {
-    saveCheckSettings(companyName, current);
+    saveSettings(current);
     toast({ variant: "success", title: "Check printing set up", description: "Your check type and alignment are saved for this company." });
     onClose();
   }
@@ -169,7 +174,7 @@ export function PrintChecksSetupModal({ companyName, onClose }: { companyName: s
           ) : (
             <>
               <span className="text-sm text-[var(--color-text-primary)]">Are the fields lined up properly?</span>
-              <Button onClick={finish}>Yes, I&apos;m finished with setup</Button>
+              <Button onClick={finish} disabled={!hydrated}>Yes, I&apos;m finished with setup</Button>
             </>
           )}
         </div>
