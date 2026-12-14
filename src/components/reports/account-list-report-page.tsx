@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
 import { REPORT_NAV_ITEMS } from "@/constants/reports";
-import { accountListRows } from "@/lib/accounting/account-list";
+import { accountListRows, viewAccountList, DEFAULT_ACCOUNT_LIST_VIEW, type AccountListView } from "@/lib/accounting/account-list";
 import { useCompany } from "@/lib/company/company-provider";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { printHtml } from "@/lib/print/transaction-print";
@@ -15,6 +15,7 @@ import type { Account } from "@/modules/accounting/domain/models";
 
 const money = (value: number | null) => (value === null ? "" : value.toLocaleString("en-US", { style: "currency", currency: "USD" }));
 const COLUMNS = ["Account name", "Type", "Detail type", "Description", "Total balance"];
+const SELECT = "h-9 min-w-[11rem] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-2 text-sm text-[var(--color-text-primary)]";
 
 export function AccountListReportPage() {
   const services = useMemo(() => getServiceContainer(), []);
@@ -28,7 +29,10 @@ export function AccountListReportPage() {
     services.accountService.listAccounts().then(setAccounts).catch(() => setFailed(true));
   }, [services]);
 
-  const rows = useMemo(() => accountListRows(accounts ?? []), [accounts]);
+  const [view, setView] = useState<AccountListView>(DEFAULT_ACCOUNT_LIST_VIEW);
+  const allRows = useMemo(() => accountListRows(accounts ?? []), [accounts]);
+  const rows = useMemo(() => viewAccountList(allRows, view), [allRows, view]);
+  const categories = useMemo(() => [...new Set(allRows.map((row) => row.account.category))], [allRows]);
   const listData = (): ListData => ({
     title: "Account List",
     columns: COLUMNS,
@@ -61,7 +65,24 @@ export function AccountListReportPage() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-start justify-end gap-2">
-        <SavedReportControls reportType="account-list" />
+        <div className="mr-auto flex flex-wrap items-end gap-3 print:hidden">
+          <label className="flex flex-col gap-1 text-xs text-[var(--color-icon-secondary)]">
+            Account type
+            <select value={view.category} onChange={(event) => setView((current) => ({ ...current, category: event.target.value }))} className={SELECT}>
+              <option value="">All types</option>
+              {categories.map((category) => <option key={category} value={category}>{ACCOUNT_CATEGORY_LABELS[category]}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-[var(--color-icon-secondary)]">
+            Sort by
+            <select value={view.sort} onChange={(event) => setView((current) => ({ ...current, sort: event.target.value as AccountListView["sort"] }))} className={SELECT}>
+              <option value="chart">Default</option>
+              <option value="name">Name</option>
+              <option value="balance">Balance</option>
+            </select>
+          </label>
+        </div>
+        <SavedReportControls reportType="account-list" state={view} onRun={(saved) => setView({ ...DEFAULT_ACCOUNT_LIST_VIEW, ...saved })} />
         <Button variant="secondary" size="sm" disabled={rows.length === 0} onClick={() => downloadCsv(listData(), "account-list")}>Export</Button>
         <Button variant="secondary" size="sm" disabled={rows.length === 0 || !companyName} onClick={() => printHtml(listPrintHtml(listData(), companyName))}>Print</Button>
       </div>

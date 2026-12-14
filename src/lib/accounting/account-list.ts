@@ -20,3 +20,16 @@ export function accountListRows(accounts: Account[]): AccountListRow[] {
     }))
   );
 }
+
+/** The Account List's own choices, which Save As keeps. A blank type shows every type. */
+export type AccountListView = { category: string; sort: "chart" | "name" | "balance" };
+
+export const DEFAULT_ACCOUNT_LIST_VIEW: AccountListView = { category: "", sort: "chart" };
+
+export function viewAccountList<T extends { account: { name: string; category: string }; balance: number | null }>(rows: T[], view: AccountListView): T[] {
+  const shown = view.category ? rows.filter((row) => row.account.category === view.category) : [...rows];
+  if (view.sort === "name") return shown.sort((a, b) => a.account.name.localeCompare(b.account.name));
+  // Largest first; accounts with no balance column go last.
+  if (view.sort === "balance") return shown.sort((a, b) => (b.balance ?? -Infinity) - (a.balance ?? -Infinity));
+  return shown;
+}

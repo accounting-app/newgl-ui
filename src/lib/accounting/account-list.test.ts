@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { accountListRows } from "@/lib/accounting/account-list";
+import { accountListRows, viewAccountList } from "@/lib/accounting/account-list";
 import type { Account } from "@/modules/accounting/domain/models";
 
 const account = (name: string, category: Account["category"], extra: Partial<Account> = {}) =>
@@ -20,5 +20,18 @@ describe("accountListRows", () => {
   test("shows a balance for balance sheet accounts only", () => {
     const rows = accountListRows([account("Bank", "BANK"), account("Sales", "INCOME")]);
     expect(rows.map((row) => row.balance)).toEqual([10, null]);
+  });
+});
+
+describe("viewAccountList", () => {
+  const rows = [
+    { account: { name: "Zeta", category: "BANK" }, balance: 5 },
+    { account: { name: "Alpha", category: "INCOME" }, balance: null },
+    { account: { name: "Mid", category: "BANK" }, balance: 50 }
+  ];
+  test("filters by type and sorts, without changing the input", () => {
+    expect(viewAccountList(rows, { category: "BANK", sort: "name" }).map((r) => r.account.name)).toEqual(["Mid", "Zeta"]);
+    expect(viewAccountList(rows, { category: "", sort: "balance" }).map((r) => r.account.name)).toEqual(["Mid", "Zeta", "Alpha"]);
+    expect(rows[0].account.name).toBe("Zeta");
   });
 });
