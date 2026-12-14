@@ -25,6 +25,8 @@ import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
 import { cents, usePaymentAllocation } from "@/lib/hooks/use-payment-allocation";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
 import { useVendors } from "@/lib/hooks/use-vendors";
+import { waitingFor } from "@/lib/bills/approvals";
+import { useBillApprovals } from "@/lib/hooks/use-bill-approvals";
 import { applyBillPayment, listBills } from "@/lib/services/bills-service";
 import type { Bill } from "@/lib/services/bills-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
@@ -55,6 +57,7 @@ export function BillPaymentFormPage() {
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
+  const approvals = useBillApprovals();
   const [billsLoaded, setBillsLoaded] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [payee, setPayee] = useState("");
@@ -292,6 +295,8 @@ export function BillPaymentFormPage() {
     if (moneyCents <= 0 && creditUsedCents <= 0) return setError("Enter the amount, or use a credit.");
     const wrong = problem();
     if (wrong) return setError(wrong);
+    // Checked before posting, so a refused bill never leaves a payment behind with nothing applied.
+    if (moneyCents > 0 && paying.some((p) => waitingFor(approvals.settings, approvals.state, p.bill.id))) return setError("Some of these bills still need approval. Approve them on Pay bills first.");
     const following = /^\d+$/.test(refNo.trim()) && moneyCents > 0 ? String(Number(refNo) + 1).padStart(refNo.trim().length, "0") : refNo;
     setSaving(true);
     setError(null);

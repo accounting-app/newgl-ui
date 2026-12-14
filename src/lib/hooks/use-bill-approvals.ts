@@ -1,19 +1,31 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
-import { NO_APPROVAL, approve, type ApprovalSettings, type ApprovalState } from "@/lib/bills/approvals";
+import { NO_APPROVAL, type ApprovalSettings } from "@/lib/bills/approvals";
+import { approveBill, getBillApprovals, saveApprovalSettings, type BillApprovals } from "@/lib/services/bill-approvals-service";
 
-/** Bill and payment approval, kept per company in this browser: which steps are on, and what has been approved. */
+const NONE: BillApprovals = { ...NO_APPROVAL, canApprove: false, approved: {} };
+
+/** Bill and payment approval for the active company: which steps are on, and what has been approved. */
 export function useBillApprovals() {
   const { activeCompany } = useCompany();
-  const key = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
-  const [settings, setSettings] = usePersistedJSON<ApprovalSettings>(key("bill-approval-settings"), NO_APPROVAL);
-  const [state, setState] = usePersistedJSON<ApprovalState>(key("bill-approvals"), {});
+  const { toast } = useToast();
+  const [data, setData] = useState<BillApprovals>(NONE);
+
+  useEffect(() => {
+    setData(NONE);
+    void getBillApprovals().then(setData).catch(() => undefined);
+  }, [activeCompany?.name]);
+
+  const apply = (change: Promise<BillApprovals>) =>
+    void change.then(setData).catch((err) => toast({ variant: "error", title: "Could not save the approval", description: err instanceof Error ? err.message : undefined }));
+
   return {
-    settings,
-    state,
-    setStep: (step: keyof ApprovalSettings, on: boolean) => setSettings((current) => ({ ...current, [step]: on })),
-    approve: (billId: string, step: "bill" | "payment") => setState((current) => approve(current, billId, step))
+    settings: { billApproval: data.billApproval, paymentApproval: data.paymentApproval },
+    state: data.approved,
+    setStep: (step: keyof ApprovalSettings, on: boolean) => apply(saveApprovalSettings({ [step]: on })),
+    approve: (billId: string, step: "bill" | "payment") => apply(approveBill(billId, step))
   };
 }
