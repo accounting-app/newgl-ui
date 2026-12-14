@@ -274,11 +274,7 @@ export function TransactionFormModal({
       }
       return;
     }
-    toast({
-      variant: "info",
-      title: "Not saved",
-      description: `${TITLES[type]} isn't available yet, so nothing was recorded.`
-    });
+    // The other types (vendor credit, credit card credit) open their own full forms and never reach this pop-up.
     if (andClose) onClose();
   }
 

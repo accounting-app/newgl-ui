@@ -1,6 +1,6 @@
 "use client";
 
-import { COPY_TO_KEYS, takeCopiedDocument, type CopiedDocument } from "@/lib/accounting/document-lines";
+import { COPY_TO_KEYS, paymentReferences, takeCopiedDocument, type CopiedDocument } from "@/lib/accounting/document-lines";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -289,12 +289,21 @@ export function InvoicesPage() {
 }
 
 function InvoiceStatusText({ invoice }: { invoice: Invoice }) {
-  if (invoice.status === "PAID") return <>Paid</>;
+  if (invoice.status === "PAID") {
+    const reference = paymentReferences(invoice.payments);
+    return (
+      <>
+        Paid
+        {reference ? <span className="block text-xs">Payment ref {reference}</span> : null}
+      </>
+    );
+  }
   const { label, overdue } = dueStatus(invoice.dueDate, localTodayIso());
   return (
     <span className={overdue ? "text-[var(--color-negative)]" : ""}>
       {label}
       {invoice.paidAmount > 0 ? <span className="block text-xs">Partially paid</span> : null}
+      {paymentReferences(invoice.payments) ? <span className="block text-xs">Payment ref {paymentReferences(invoice.payments)}</span> : null}
     </span>
   );
 }

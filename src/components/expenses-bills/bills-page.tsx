@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentReferences } from "@/lib/accounting/document-lines";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { dueStatus } from "@/lib/accounting/due-status";
@@ -667,6 +668,7 @@ export function BillsPage() {
                       }`}
                     >
                       {columnValue(id, bill)}
+                      {id === "billNo" && paymentReferences(bill.payments) ? <span className="block text-xs">Payment ref {paymentReferences(bill.payments)}</span> : null}
                     </td>
                   ))}
                   {tab === "OPEN" ? (

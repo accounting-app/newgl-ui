@@ -78,3 +78,8 @@ export function takeCopiedDocument(key: string): CopiedDocument | undefined {
     return undefined;
   }
 }
+
+/** The payment reference numbers kept on an invoice or bill, once each. */
+export function paymentReferences(payments: { reference?: string }[] | undefined): string {
+  return [...new Set((payments ?? []).map((p) => p.reference).filter(Boolean))].join(", ");
+}
