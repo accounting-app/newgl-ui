@@ -2,6 +2,7 @@
 
 import { clearContactBalance } from "@/lib/vendors/inactive-adjustment";
 import { FeedbackButton } from "@/components/layout/support-buttons";
+import { CustomerRecordList, CustomerRecordModal, type RecordKind, useCustomerRecords } from "@/components/accounting/customer-records";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -79,7 +80,6 @@ type SortKey = "name" | "balance";
 const SORT_LABELS: Record<SortKey, string> = { name: "Name", balance: "Open balance" };
 const TABS = ["Transaction List", "Activity Feed", "Statements", "Recurring Transactions", "Customer Details", "Late Fees", "Notes", "Tasks"] as const;
 type Tab = (typeof TABS)[number];
-const SOON = "Not available yet";
 const DELIVERY_LABEL: Record<string, string> = { PRINT_LATER: "Print later", SEND_LATER: "Send later", NONE: "Don't send" };
 
 // QBO's customer detail screen (/customerdetail?nameId=...): the customer directory on the left; on the
@@ -139,6 +139,8 @@ export function CustomerDetailPage() {
     return () => window.removeEventListener(RECURRING_CHANGED_EVENT, load);
   }, []);
   const [taskOpen, setTaskOpen] = useState(false);
+  const [records, setRecords] = useCustomerRecords();
+  const [recordKind, setRecordKind] = useState<RecordKind | null>(null);
   // Recently viewed customers, newest first, kept in this browser.
   const [recentIds, setRecentIds] = useState<string[]>([]);
 
@@ -610,19 +612,24 @@ export function CustomerDetailPage() {
                     {([
                       { icon: FilePlus2, title: "Create a note", body: "Capture important details. Add your first note to keep customer info handy.", action: "Add note", onClick: () => setTab("Notes") },
                       { icon: ClipboardList, title: "Assign a task", body: "Stay organized. Create a task to track your work and never miss a step.", action: "Add task", onClick: () => { setTab("Tasks"); setTaskOpen(true); } },
-                      { icon: MessageSquareHeart, title: "Add feedback survey", body: "Manage customer relationships in one place–respond to feedback or add new referral customers.", action: "Add feedback survey", onClick: undefined },
-                      { icon: FileText, title: "Create a contract", body: "Speed up your sales. Add invoices, estimates, or contracts to keep deals moving.", action: "Add contract", onClick: undefined }
+                      { icon: MessageSquareHeart, title: "Add feedback survey", body: "Manage customer relationships in one place–respond to feedback or add new referral customers.", action: "Add feedback survey", onClick: () => setRecordKind("feedback") },
+                      { icon: FileText, title: "Create a contract", body: "Speed up your sales. Add invoices, estimates, or contracts to keep deals moving.", action: "Add contract", onClick: () => setRecordKind("contract") }
                     ] as const).map((card) => (
                       <div key={card.title} className="flex min-h-[200px] flex-col rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-5">
                         <card.icon className="h-6 w-6 text-[var(--color-text-global)]" aria-hidden="true" />
                         <p className="mt-4 text-xl text-[var(--color-text-global)]">{card.title}</p>
                         <p className="mt-1 text-base">{card.body}</p>
                         <div className="mt-auto flex justify-end border-t border-[var(--color-divider-tertiary)] pt-3">
-                          <button type="button" disabled={!card.onClick} title={card.onClick ? undefined : SOON} onClick={card.onClick} className="rounded-md border border-[var(--color-qbo-green-border)] px-4 py-1.5 text-base text-[var(--color-qbo-green-text)] disabled:cursor-not-allowed disabled:opacity-50">{card.action}</button>
+                          <button type="button" onClick={card.onClick} className="rounded-md border border-[var(--color-qbo-green-border)] px-4 py-1.5 text-base text-[var(--color-qbo-green-text)]">{card.action}</button>
                         </div>
                       </div>
                     ))}
                   </div>
+                  <CustomerRecordList
+                    records={records.filter((r) => r.customerId === customer.id)}
+                    onStatus={(id, status) => setRecords((current) => current.map((r) => (r.id === id ? { ...r, status } : r)))}
+                    onRemove={(id) => setRecords((current) => current.filter((r) => r.id !== id))}
+                  />
                 </div>
               ) : tab === "Statements" ? (
                 customer ? <CustomerStatementsPanel customerId={customer.id} customerName={customer.name} customerEmail={customer.email} invoices={invoices.filter((i) => i.customerId === customer.id)} txns={txns} createOpen={statementOpen} onCreateOpen={() => setStatementOpen(true)} onCreateClose={() => setStatementOpen(false)} /> : null
@@ -753,6 +760,7 @@ export function CustomerDetailPage() {
           }}
         />
       ) : null}
+      {recordKind && customer ? <CustomerRecordModal kind={recordKind} customerId={customer.id} onClose={() => setRecordKind(null)} onSave={(record) => { setRecords((current) => [...current, record]); setRecordKind(null); }} /> : null}
       {taskOpen ? (
         <TaskModal
           assignedTo={noteAuthor}
