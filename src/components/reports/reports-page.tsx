@@ -37,6 +37,7 @@ import {
   signedImpact
 } from "@/lib/accounting/profit-loss";
 import { filterPostingsByPayee, payeeByTransaction } from "@/lib/reports/payee-filter";
+import { postingsByClassOrLocation, usedClassesAndLocations } from "@/lib/reports/class-filter";
 import { DEFAULT_REPORT_SETTINGS, formatReportAmount, preparedText, type ReportSettings } from "@/lib/reports/report-settings";
 import { rowsToCsv, rowsToTsv, tableToRows } from "@/lib/reports/table-export";
 import { getTransactionsForAccount } from "@/lib/accounting/drill-down";
@@ -761,10 +762,13 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   );
 
   const plPostings = useMemo(() => {
-    const basis = accountingMethod === "cash" ? buildCashBasisPostings(postings, invoices, bills) : postings;
     const { filterBy, filterValue } = settings.data;
-    return filterBy && filterValue ? filterPostingsByPayee(basis, payees, filterValue) : basis;
-  }, [accountingMethod, postings, invoices, bills, payees, settings.data]);
+    const tagged = (filterBy === "class" || filterBy === "location") && filterValue ? postingsByClassOrLocation(transactions, filterBy, filterValue) : null;
+    const source = tagged ?? postings;
+    const basis = accountingMethod === "cash" ? buildCashBasisPostings(source, invoices, bills) : source;
+    return !tagged && filterBy && filterValue ? filterPostingsByPayee(basis, payees, filterValue) : basis;
+  }, [accountingMethod, postings, transactions, invoices, bills, payees, settings.data]);
+  const used = useMemo(() => usedClassesAndLocations(transactions), [transactions]);
 
   const rowMode = settings.data.showRows;
   const profitAndLossData = useMemo(
@@ -1415,6 +1419,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           settings={settings}
           customerNames={customers.items.map((c) => c.name).sort((a, b) => a.localeCompare(b))}
           vendorNames={vendors.items.map((v) => v.name).sort((a, b) => a.localeCompare(b))}
+          classNames={used.classes}
+          locationNames={used.locations}
           hasTitles={isPl}
           hasFilters={isPl}
           onApply={(next) => { setSettings(next); setCustomizing(false); }}

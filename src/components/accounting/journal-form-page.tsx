@@ -6,8 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ClipboardPaste, Copy, GripVertical, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
-import { TagsInput, useUsedDetails } from "@/components/accounting/tags-field";
-import { parseTags, tagsToMemo, withTags } from "@/lib/accounting/tags";
+import { SuggestField, TagsInput, useUsedDetails } from "@/components/accounting/tags-field";
+import { parseTags, tagsToMemo, withDetail, withTags } from "@/lib/accounting/tags";
 import { MoreMenu, useTransactionPrint } from "@/components/accounting/transaction-actions";
 import { FullScreenFormShell, RT_TOOLBAR_LINK, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
 import { Button } from "@/components/ui/button";
@@ -28,12 +28,12 @@ import type { RecurringTemplate } from "@/lib/services/recurring-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-type Line = { id: string; accountId: string; debit: string; credit: string; description: string; name: string };
+type Line = { id: string; accountId: string; debit: string; credit: string; description: string; name: string; className: string };
 
 let lineCounter = 0;
 const blankLine = (): Line => {
   lineCounter += 1;
-  return { id: `journal-line-${lineCounter}`, accountId: "", debit: "", credit: "", description: "", name: "" };
+  return { id: `journal-line-${lineCounter}`, accountId: "", debit: "", credit: "", description: "", name: "", className: "" };
 };
 const startingLines = () => Array.from({ length: 8 }, blankLine);
 
@@ -75,6 +75,7 @@ export function JournalFormPage() {
   const [lines, setLines] = useState<Line[]>(startingLines);
   const [memo, setMemo] = useState("");
   const [tags, setTags] = useState("");
+  const [location, setLocation] = useState("");
   const used = useUsedDetails();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,13 +155,15 @@ export function JournalFormPage() {
     setNumber(txn.referenceNumber ?? "");
     setMemo(txn.memo ?? "");
     setTags(txn.details?.tags ?? "");
+    setLocation(txn.details?.location ?? "");
     const next = txn.postings.map((p) => ({
       ...blankLine(),
       accountId: p.accountId,
       debit: p.type === "DEBIT" ? p.amount.toFixed(2) : "",
       credit: p.type === "CREDIT" ? p.amount.toFixed(2) : "",
       description: p.description ?? "",
-      name: p.details?.name ?? ""
+      name: p.details?.name ?? "",
+      className: p.details?.class ?? ""
     }));
     // An entry made from the register has a payee but no line names: show it on the register's line.
     if (txn.payee && next.every((l) => !l.name)) {
@@ -187,6 +190,7 @@ export function JournalFormPage() {
     setLines(startingLines());
     setMemo("");
     setTags("");
+    setLocation("");
     attachments.reset();
     setError(null);
     if (nextNumber) setNumber(nextNumber);
@@ -216,7 +220,7 @@ export function JournalFormPage() {
         type: cents(l.debit) > 0 ? ("DEBIT" as const) : ("CREDIT" as const),
         amount: (cents(l.debit) > 0 ? cents(l.debit) : cents(l.credit)) / 100,
         description: l.description.trim() || undefined,
-        details: formDetails({ name: l.name })
+        details: formDetails({ name: l.name, class: l.className.trim() })
       }))
     };
   }
@@ -241,7 +245,7 @@ export function JournalFormPage() {
     const body = {
       ...head,
       payload: { memo: memo.trim() || undefined, payee: built.payee, accountLabel: built.label, sourceAccountId: built.sourceAccountId, postings: built.postings },
-      formState: { memo, lines: built.used.map(({ accountId, debit, credit, description, name }) => ({ accountId, debit, credit, description, name })) }
+      formState: { memo, lines: built.used.map(({ accountId, debit, credit, description, name, className }) => ({ accountId, debit, credit, description, name, className })) }
     };
     setSaving(true);
     setError(null);
@@ -278,7 +282,7 @@ export function JournalFormPage() {
     if (!built.ok) return setError(built.error);
     if (txnId && !loaded) return setError(loadError ?? "This transaction is still loading.");
     const { postings, label, payee, sourceAccountId } = built;
-    const body = { transactionDate: date, referenceNumber: number.trim() || undefined, memo: memo.trim() || undefined, payee, accountLabel: label, sourceAccountId, postings, details: withTags(loaded?.details, tags) };
+    const body = { transactionDate: date, referenceNumber: number.trim() || undefined, memo: memo.trim() || undefined, payee, accountLabel: label, sourceAccountId, postings, details: withDetail(withTags(loaded?.details, tags), "location", location) };
     setSaving(true);
     setError(null);
     try {
@@ -505,6 +509,7 @@ export function JournalFormPage() {
             <col className="w-[11%]" />
             <col />
             <col className="w-[18%]" />
+            <col className="w-[10%]" />
             <col className="w-10" />
             <col className="w-10" />
           </colgroup>
@@ -517,6 +522,7 @@ export function JournalFormPage() {
               <th className={`${CELL} py-3 text-right`}>Credits</th>
               <th className={`${CELL} py-3`}>Description</th>
               <th className={`${CELL} py-3`}>Name</th>
+              <th className={`${CELL} py-3`}>Class</th>
               <th colSpan={2} />
             </tr>
           </thead>
@@ -537,6 +543,7 @@ export function JournalFormPage() {
                 <td className={CELL}>{active ? <input type="number" min="0" step="0.01" value={line.credit} onChange={(event) => updateLine(line.id, { credit: event.target.value, debit: event.target.value ? "" : line.debit })} aria-label={`Line ${index + 1} credit`} className={`${CELL_INPUT} text-right`} /> : text("credit", amount(line.credit), "text-right")}</td>
                 <td className={CELL}>{active ? <input value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} aria-label={`Line ${index + 1} description`} className={CELL_INPUT} /> : text("description", line.description)}</td>
                 <td className={CELL}>{active ? <Select value={line.name} onChange={(v) => updateLine(line.id, { name: v })} options={nameOptions} placeholder="" allowCustomValue={false} /> : text("name", line.name)}</td>
+                <td className={CELL}><input list="journal-classes" value={line.className} onChange={(event) => updateLine(line.id, { className: event.target.value })} aria-label={`Line ${index + 1} class`} className={CELL_INPUT} /></td>
                 <td className="px-1 text-center"><button type="button" aria-label="Copy line" onClick={() => setLines((current) => { const i = current.findIndex((l) => l.id === line.id); return [...current.slice(0, i + 1), { ...line, id: blankLine().id }, ...current.slice(i + 1)]; })} className="text-[var(--color-text-global)]"><Copy className="h-5 w-5" aria-hidden="true" /></button></td>
                 <td className="px-1 text-center"><button type="button" aria-label="Delete line" onClick={() => setLines((current) => (current.length > 1 ? current.filter((l) => l.id !== line.id) : [blankLine()]))} className="text-[var(--color-text-global)] hover:text-[var(--color-negative)]"><Trash2 className="h-5 w-5" aria-hidden="true" /></button></td>
               </tr>
@@ -546,7 +553,7 @@ export function JournalFormPage() {
               <td colSpan={3} className="px-2 py-3 text-right">Total</td>
               <td className="px-2 py-3 text-right">{money(debitCents / 100)}</td>
               <td className="px-2 py-3 text-right">{money(creditCents / 100)}</td>
-              <td colSpan={4} />
+              <td colSpan={5} />
             </tr>
           </tbody>
         </table>
@@ -563,7 +570,8 @@ export function JournalFormPage() {
 
         <div className="mt-10 flex flex-wrap gap-8">
           <div className="w-[520px] max-w-full">
-            <div className="mb-4 w-[320px] max-w-full"><TagsInput id="journal-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div>
+            <div className="mb-4 flex flex-wrap gap-6"><div className="w-[320px] max-w-full"><TagsInput id="journal-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div><div className="w-[240px] max-w-full"><SuggestField id="journal-location" label="Location" value={location} onChange={setLocation} suggestions={used.locations} /></div></div>
+            <datalist id="journal-classes">{used.classes.map((c) => <option key={c} value={c} />)}</datalist>
             <label className={LABEL} htmlFor="journal-memo">Memo</label>
             <textarea id="journal-memo" value={memo} onChange={(event) => setMemo(event.target.value)} className={`${INPUT_BASE_CLASSES} h-40 resize-y rounded px-3 py-2 text-sm`} />
             <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">

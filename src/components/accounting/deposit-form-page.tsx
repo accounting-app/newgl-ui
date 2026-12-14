@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button";
 import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
 import { Modal } from "@/components/ui/modal";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
-import { TagsInput, useUsedDetails } from "@/components/accounting/tags-field";
-import { parseTags, tagsToMemo, withTags } from "@/lib/accounting/tags";
+import { SuggestField, TagsInput, useUsedDetails } from "@/components/accounting/tags-field";
+import { parseTags, tagsToMemo, withDetail, withTags } from "@/lib/accounting/tags";
 import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { Select } from "@/components/ui/select";
@@ -29,12 +29,12 @@ import type { RecurringTemplate } from "@/lib/services/recurring-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-type Line = { id: string; receivedFrom: string; accountId: string; description: string; method: string; refNo: string; amount: string };
+type Line = { id: string; receivedFrom: string; accountId: string; description: string; method: string; refNo: string; amount: string; className: string };
 
 let lineCounter = 0;
 const blankLine = (): Line => {
   lineCounter += 1;
-  return { id: `deposit-line-${lineCounter}`, receivedFrom: "", accountId: "", description: "", method: "", refNo: "", amount: "" };
+  return { id: `deposit-line-${lineCounter}`, receivedFrom: "", accountId: "", description: "", method: "", refNo: "", amount: "", className: "" };
 };
 const startingLines = () => [blankLine(), blankLine()];
 
@@ -79,6 +79,7 @@ export function DepositFormPage() {
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [memo, setMemo] = useState("");
   const [tags, setTags] = useState("");
+  const [location, setLocation] = useState("");
   const used = useUsedDetails();
   const [cashBackId, setCashBackId] = useState("");
   const [cashBackMemo, setCashBackMemo] = useState("");
@@ -127,6 +128,7 @@ export function DepositFormPage() {
     setDate(txn.transactionDate);
     setMemo(txn.memo ?? "");
     setTags(txn.details?.tags ?? "");
+    setLocation(txn.details?.location ?? "");
     setCashBackId(cashBack[0]?.accountId ?? "");
     setCashBackAmount(cashBack[0] ? cashBack[0].amount.toFixed(2) : "");
     setCashBackMemo(cashBack[0]?.description ?? "");
@@ -136,6 +138,7 @@ export function DepositFormPage() {
       accountId: p.accountId,
       description: p.description ?? "",
       method: p.details?.method ?? "",
+      className: p.details?.class ?? "",
       refNo: p.details?.refNo ?? (index === 0 ? txn.referenceNumber ?? "" : ""),
       amount: p.amount.toFixed(2)
     }));
@@ -180,6 +183,7 @@ export function DepositFormPage() {
     setLines(startingLines());
     setMemo("");
     setTags("");
+    setLocation("");
     setCashBackId("");
     setCashBackMemo("");
     setCashBackAmount("");
@@ -214,7 +218,7 @@ export function DepositFormPage() {
           type: "CREDIT" as const,
           amount: cents(l.amount) / 100,
           description: l.description.trim() || undefined,
-          details: formDetails({ name: l.receivedFrom, method: l.method, refNo: l.refNo })
+          details: formDetails({ name: l.receivedFrom, method: l.method, refNo: l.refNo, class: l.className.trim() })
         }))
       ]
     };
@@ -244,7 +248,7 @@ export function DepositFormPage() {
     const body = {
       ...head,
       payload: { referenceNumber: built.referenceNumber, memo: memo.trim() || undefined, payee: built.payee, accountLabel: built.accountLabel, sourceAccountId: built.account.id, postings: built.postings },
-      formState: { depositId: built.account.id, memo, cashBackId, cashBackMemo, cashBackAmount, lines: built.used.map(({ receivedFrom, accountId, description, method, refNo, amount }) => ({ receivedFrom, accountId, description, method, refNo, amount })) }
+      formState: { depositId: built.account.id, memo, cashBackId, cashBackMemo, cashBackAmount, lines: built.used.map(({ receivedFrom, accountId, description, method, refNo, amount, className }) => ({ receivedFrom, accountId, description, method, refNo, amount, className })) }
     };
     setSaving(true);
     setError(null);
@@ -276,7 +280,7 @@ export function DepositFormPage() {
         payee: built.payee,
         accountLabel: built.accountLabel,
         sourceAccountId: built.account.id,
-        details: withTags(loaded?.details, tags),
+        details: withDetail(withTags(loaded?.details, tags), "location", location),
         postings: built.postings
       };
       if (loaded) {
@@ -434,6 +438,7 @@ export function DepositFormPage() {
                 <col className="w-[15%]" />
                 <col className="w-[11%]" />
                 <col className="w-[12%]" />
+                <col className="w-[10%]" />
                 <col className="w-12" />
               </colgroup>
               <thead>
@@ -446,6 +451,7 @@ export function DepositFormPage() {
                   <th className={`${CELL} py-3`}>Payment method</th>
                   <th className={`${CELL} py-3`}>Ref no.</th>
                   <th className={`${CELL} py-3 text-right`}>Amount</th>
+                  <th className={`${CELL} py-3`}>Class</th>
                   <th />
                 </tr>
               </thead>
@@ -460,6 +466,7 @@ export function DepositFormPage() {
                     <td className={CELL}>{activeLineId === line.id ? <Select value={line.method} onChange={(v) => updateLine(line.id, { method: v })} options={methodOptions} placeholder="" allowCustomValue={false} onAddNew={() => setMethodModalFor(line.id)} addNewLabel="+ Add new" /> : <button type="button" aria-label={`Line ${index + 1} payment method`} onClick={() => setActiveLineId(line.id)} className="block min-h-9 w-full truncate px-3 text-left">{line.method}</button>}</td>
                     <td className={CELL}>{activeLineId === line.id ? <input value={line.refNo} onChange={(event) => updateLine(line.id, { refNo: event.target.value })} aria-label={`Line ${index + 1} ref no.`} className={CELL_INPUT} /> : <button type="button" aria-label={`Line ${index + 1} ref no.`} onClick={() => setActiveLineId(line.id)} className="block min-h-9 w-full truncate px-3 text-left">{line.refNo}</button>}</td>
                     <td className={CELL}>{activeLineId === line.id ? <input type="number" min="0" step="0.01" value={line.amount} onChange={(event) => updateLine(line.id, { amount: event.target.value })} aria-label={`Line ${index + 1} amount`} className={`${CELL_INPUT} text-right`} /> : <button type="button" aria-label={`Line ${index + 1} amount`} onClick={() => setActiveLineId(line.id)} className="block min-h-9 w-full truncate px-3 text-right">{line.amount === "" ? "" : money(cents(line.amount) / 100)}</button>}</td>
+                    <td className={CELL}><input list="deposit-classes" value={line.className} onChange={(event) => updateLine(line.id, { className: event.target.value })} aria-label={`Line ${index + 1} class`} className={CELL_INPUT} /></td>
                     <td className="px-1 text-center">
                       <button type="button" aria-label="Delete line" onClick={() => setLines((current) => (current.length > 1 ? current.filter((l) => l.id !== line.id) : [blankLine()]))} className="text-[var(--color-text-global)] hover:text-[var(--color-negative)]"><Trash2 className="h-5 w-5" aria-hidden="true" /></button>
                     </td>
@@ -483,6 +490,8 @@ export function DepositFormPage() {
         <div className="mt-8 flex flex-wrap items-start justify-between gap-8">
           <div className="w-[520px] max-w-full space-y-8">
             <div className="w-[320px] max-w-full"><TagsInput id="deposit-tags" value={tags} onChange={setTags} suggestions={used.tags} /></div>
+            <div className="w-[240px] max-w-full"><SuggestField id="deposit-location" label="Location" value={location} onChange={setLocation} suggestions={used.locations} /></div>
+            <datalist id="deposit-classes">{used.classes.map((c) => <option key={c} value={c} />)}</datalist>
             <div>
               <label className={LABEL} htmlFor="deposit-memo">Memo</label>
               <textarea id="deposit-memo" value={memo} onChange={(event) => setMemo(event.target.value)} className={`${INPUT_BASE_CLASSES} h-40 resize-y rounded px-3 py-2 text-sm`} />

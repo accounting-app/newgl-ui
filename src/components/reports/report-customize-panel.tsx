@@ -22,6 +22,8 @@ type Props = {
   settings: ReportSettings;
   customerNames: string[];
   vendorNames: string[];
+  classNames?: string[];
+  locationNames?: string[];
   /** Profit and Loss only: section titles can be renamed. */
   hasTitles: boolean;
   /** Profit and Loss only: the customer / vendor filter. */
@@ -93,14 +95,16 @@ const ALIGNS: { value: Align; label: string }[] = [
   { value: "right", label: "Right" }
 ];
 
-export function ReportCustomizePanel({ settings, customerNames, vendorNames, hasTitles, hasFilters, onApply, onClose }: Props) {
+export function ReportCustomizePanel({ settings, customerNames, vendorNames, classNames = [], locationNames = [], hasTitles, hasFilters, onApply, onClose }: Props) {
   const [draft, setDraft] = useState(settings);
   const [tab, setTab] = useState<"data" | "visual">("data");
   const changed = JSON.stringify(draft) !== JSON.stringify(settings);
   const setData = (patch: Partial<ReportSettings["data"]>) => setDraft((d) => ({ ...d, data: { ...d.data, ...patch } }));
   const setVisual = (patch: Partial<ReportSettings["visual"]>) => setDraft((d) => ({ ...d, visual: { ...d.visual, ...patch } }));
   const { data, visual } = draft;
-  const names = data.filterBy === "vendor" ? vendorNames : customerNames;
+  const choices = { "": [], customer: customerNames, vendor: vendorNames, class: classNames, location: locationNames };
+  const names = choices[data.filterBy];
+  const filterLabel = { "": "", customer: "Customer", vendor: "Vendor", class: "Class", location: "Location" }[data.filterBy];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 print:hidden" onClick={onClose}>
@@ -126,12 +130,14 @@ export function ReportCustomizePanel({ settings, customerNames, vendorNames, has
                       <option value="">Select one</option>
                       <option value="customer">Customer</option>
                       <option value="vendor">Vendor</option>
+                      <option value="class">Class</option>
+                      <option value="location">Location</option>
                     </select>
                     <button type="button" aria-label="Remove filter" onClick={() => setData({ filterBy: "", filterValue: "" })} className="rounded p-1.5 text-[var(--color-icon-secondary)] hover:bg-[var(--color-container-background-secondary)]"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 </label>
                 {data.filterBy ? (
-                  <label className="flex flex-col gap-1.5">{data.filterBy === "vendor" ? "Vendor" : "Customer"}
+                  <label className="flex flex-col gap-1.5">{filterLabel}
                     <select value={data.filterValue} onChange={(e) => setData({ filterValue: e.target.value })} className={FIELD}>
                       <option value="">Select one</option>
                       {names.map((name) => <option key={name} value={name}>{name}</option>)}

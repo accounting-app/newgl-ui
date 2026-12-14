@@ -2,6 +2,7 @@
 
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { advanceRecurring, createRecurring, listRecurring, updateRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
+import { SuggestField, useUsedDetails } from "@/components/accounting/tags-field";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
@@ -32,12 +33,12 @@ import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-type Line = { id: string; productId: string; description: string; qty: string; rate: string; amount: string; locked: boolean; accountId?: string };
+type Line = { id: string; productId: string; description: string; qty: string; rate: string; amount: string; locked: boolean; accountId?: string; className: string };
 
 let lineCounter = 0;
 const blankLine = (): Line => {
   lineCounter += 1;
-  return { id: `receipt-line-${lineCounter}`, productId: "", description: "", qty: "", rate: "", amount: "", locked: false };
+  return { id: `receipt-line-${lineCounter}`, productId: "", description: "", qty: "", rate: "", amount: "", className: "", locked: false };
 };
 const startingLines = () => [blankLine(), blankLine()];
 
@@ -99,6 +100,8 @@ export function SalesReceiptFormPage() {
   const [method, setMethod] = useState("");
   const [depositId, setDepositId] = useState(params.get("rtAccountId") ?? "");
   const [billing, setBilling] = useState("");
+  const [location, setLocation] = useState("");
+  const usedDetails = useUsedDetails();
   const [lines, setLines] = useState<Line[]>(startingLines);
   const [message, setMessage] = useState("");
   const [statement, setStatement] = useState("");
@@ -222,6 +225,7 @@ export function SalesReceiptFormPage() {
     setCc(d.cc ?? "");
     setBcc(d.bcc ?? "");
     setBilling(d.billing ?? "");
+    setLocation(d.location ?? "");
     setSendLater(d.sendLater === "1");
     setNumber(d.number ?? txn.referenceNumber ?? "");
     setRefNo(d.refNo ?? "");
@@ -239,7 +243,8 @@ export function SalesReceiptFormPage() {
         description: p.description ?? "",
         qty: keepRate ? p.details?.qty ?? "" : "",
         rate: keepRate ? p.details?.rate ?? "" : "",
-        amount: p.amount.toFixed(2)
+        amount: p.amount.toFixed(2),
+        className: p.details?.class ?? ""
       };
     });
     while (next.length < 2) next.push(blankLine());
@@ -295,6 +300,7 @@ export function SalesReceiptFormPage() {
     setRefNo("");
     setMethod("");
     setBilling("");
+    setLocation("");
     setLines(startingLines());
     setMessage("");
     setStatement("");
@@ -357,7 +363,7 @@ export function SalesReceiptFormPage() {
       if (txnId && !loaded) throw new Error(loadError ?? "This transaction is still loading.");
       const body = {
         paymentMethod: method || undefined,
-        details: formDetails({ email, cc, bcc, billing, message, number, refNo, sendLater: sendLater ? "1" : "", ...(owed > 0 && tax ? { taxName: tax.name, taxRate: String(tax.percent), taxAmount: (owed / 100).toFixed(2) } : {}) }),
+        details: formDetails({ email, cc, bcc, billing, message, number, refNo, location: location.trim(), sendLater: sendLater ? "1" : "", ...(owed > 0 && tax ? { taxName: tax.name, taxRate: String(tax.percent), taxAmount: (owed / 100).toFixed(2) } : {}) }),
         transactionDate: date,
         referenceNumber: refNo.trim() || number,
         memo: statement.trim() || undefined,
@@ -371,7 +377,7 @@ export function SalesReceiptFormPage() {
             type: "CREDIT" as const,
             amount: lineAmount(line) / 100,
             description: line.description.trim() || undefined,
-            details: formDetails({ productId: line.productId, qty: line.qty, rate: line.rate })
+            details: formDetails({ productId: line.productId, qty: line.qty, rate: line.rate, class: line.className.trim() })
           })),
           ...(owed > 0 ? [{ accountId: taxAccountId, type: "CREDIT" as const, amount: owed / 100, description: `${tax?.name} (${tax?.percent}%)`, details: { salesTax: "1" } }] : [])
         ]
@@ -635,6 +641,7 @@ export function SalesReceiptFormPage() {
             <col className="w-[10%]" />
             <col className="w-[12%]" />
             <col className="w-[14%]" />
+            <col className="w-[10%]" />
             <col className="w-12" />
           </colgroup>
           <thead>
@@ -646,6 +653,7 @@ export function SalesReceiptFormPage() {
               <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3 text-right">Qty</th>
               <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3 text-right">Rate</th>
               <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3 text-right">Amount</th>
+              <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3">Class</th>
               <th />
             </tr>
           </thead>
@@ -678,6 +686,7 @@ export function SalesReceiptFormPage() {
                 <td className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-2">
                   {activeLineId === line.id ? <input type="number" min="0" step="0.01" value={line.amount} readOnly={line.locked} onChange={(event) => updateLine(line.id, { amount: event.target.value })} aria-label={`Line ${index + 1} amount`} className={`${CELL_INPUT} text-right`} /> : <button type="button" aria-label={`Line ${index + 1} amount`} onClick={() => setActiveLineId(line.id)} className="block min-h-9 w-full truncate px-3 text-right">{line.amount === "" ? "" : money(cents(line.amount) / 100)}</button>}
                 </td>
+                <td className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-2"><input list="receipt-classes" value={line.className} onChange={(event) => updateLine(line.id, { className: event.target.value })} aria-label={`Line ${index + 1} class`} className={`${CELL_INPUT} w-full`} /></td>
                 <td className="px-1 text-center">
                   <button type="button" aria-label="Delete line" onClick={() => setLines((current) => (current.length > 1 ? current.filter((l) => l.id !== line.id) : [blankLine()]))} className="text-[var(--color-text-global)] hover:text-[var(--color-negative)]">
                     <Trash2 className="h-5 w-5" aria-hidden="true" />
@@ -695,6 +704,8 @@ export function SalesReceiptFormPage() {
 
         <div className="mt-8 flex flex-wrap items-start justify-between gap-8">
           <div className="w-[460px] max-w-full space-y-6">
+            <div className="w-[240px] max-w-full"><SuggestField id="receipt-location" label="Location" value={location} onChange={setLocation} suggestions={usedDetails.locations} /></div>
+            <datalist id="receipt-classes">{usedDetails.classes.map((c) => <option key={c} value={c} />)}</datalist>
             {show("message") ? <div>
               <label htmlFor="receipt-message" className={LABEL}>Message displayed on sales receipt</label>
               <textarea id="receipt-message" value={message} onChange={(event) => setMessage(event.target.value)} className={`${INPUT_BASE_CLASSES} h-[122px] resize-none rounded px-3 py-2 text-sm`} />
