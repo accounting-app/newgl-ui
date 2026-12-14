@@ -100,7 +100,7 @@ export function SalesOverviewPage() {
     { label: "Get paid online", onClick: () => router.push("/all-apps/sales-get-paid/payouts") },
     { label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
     { label: "Create payment link", onClick: () => setShowPaymentLink(true) },
-    { label: "Create recurring payment", disabledReason: "Recurring payment links aren't built yet" },
+    { label: "Create recurring payment", onClick: () => router.push("/salesreceipt?recurring=1") },
     { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") }
   ];
 

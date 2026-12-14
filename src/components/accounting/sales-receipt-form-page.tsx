@@ -1,5 +1,7 @@
 "use client";
 
+import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
+import { advanceRecurring, createRecurring, listRecurring, updateRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
 import { CANNOT_SHOW, formDetails, useSavedTransaction } from "@/lib/hooks/use-saved-transaction";
@@ -77,6 +79,9 @@ export function SalesReceiptFormPage() {
   const attachments = useFormAttachments();
 
   const txnId = params.get("txnId");
+  // "Make recurring" turns this form into a template editor, as on the Deposit form.
+  const tpl = useRecurringTemplate();
+  const [useTplId, setUseTplId] = useState<string | null>(null); // template this form was filled from
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [customer, setCustomer] = useState("");
   const [email, setEmail] = useState("");
@@ -160,6 +165,47 @@ export function SalesReceiptFormPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The customer page's "Recurring payment" opens the form ready to schedule for that customer.
+  useEffect(() => {
+    if (params.get("recurring") !== "1") return;
+    setCustomer(params.get("customer") ?? "");
+    tpl.start(localTodayIso());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ?template=<id> fills the form from a saved template; &edit=1 changes the template, otherwise saving counts the occurrence as done.
+  const templateParam = params.get("template");
+  const editParam = params.get("edit") === "1";
+  function applyTemplate(t: RecurringTemplate) {
+    const f = (t.formState ?? {}) as { customer?: string; email?: string; depositId?: string; method?: string; message?: string; statement?: string; billing?: string; lines?: Partial<Line>[]; tax?: { name: string; percent: number } | null };
+    setCustomer(f.customer ?? t.payload.payee ?? "");
+    setEmail(f.email ?? "");
+    if (f.depositId) setDepositId(f.depositId);
+    setMethod(f.method ?? "");
+    setMessage(f.message ?? "");
+    setStatement(f.statement ?? "");
+    setBilling(f.billing ?? "");
+    setTax(f.tax ?? null);
+    if (f.lines?.length) {
+      const next = f.lines.map((l) => ({ ...blankLine(), ...l, id: blankLine().id }));
+      while (next.length < 2) next.push(blankLine());
+      setLines(next);
+    }
+    if (editParam) tpl.load(t);
+    else setUseTplId(t.id);
+  }
+  useEffect(() => {
+    if (!templateParam) return;
+    listRecurring()
+      .then((all) => {
+        const t = all.find((x) => x.id === templateParam);
+        if (!t) return toast({ variant: "error", title: "That recurring template no longer exists" });
+        applyTemplate(t);
+      })
+      .catch(() => toast({ variant: "error", title: "Could not load the recurring template" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateParam]);
 
   // ?txnId= opens a saved sales receipt to edit it (the register's "Edit").
   const { loaded, setLoaded, loadError } = useSavedTransaction(txnId, "SALES_RECEIPT", "a sales receipt", (txn) => {
@@ -279,7 +325,8 @@ export function SalesReceiptFormPage() {
     if (record?.email) setEmail(record.email);
   }
 
-  async function save(after: "stay" | "close" | "new") {
+  /** `asTemplate` saves the same entry as a recurring template instead of recording it. */
+  async function save(after: "stay" | "close" | "new", asTemplate = false) {
     setMenuOpen(false);
     if (!depositAccount) return setError("Choose the account to deposit to.");
     if (!date) return setError("Enter the sales receipt date.");
@@ -294,6 +341,8 @@ export function SalesReceiptFormPage() {
     }));
     if (postedLines.some((l) => !l.accountId)) return setError("Add an income account to the chart of accounts first.");
     const creditAccounts = [...new Set(postedLines.map((l) => l.accountId))];
+    const head = asTemplate ? tpl.buildBody() : null;
+    if (head && "error" in head) return setError(head.error);
     setSaving(true);
     setError(null);
     try {
@@ -327,6 +376,18 @@ export function SalesReceiptFormPage() {
           ...(owed > 0 ? [{ accountId: taxAccountId, type: "CREDIT" as const, amount: owed / 100, description: `${tax?.name} (${tax?.percent}%)`, details: { salesTax: "1" } }] : [])
         ]
       };
+      if (head) {
+        const template = {
+          ...head,
+          payload: { referenceNumber: body.referenceNumber, memo: body.memo, payee: body.payee, accountLabel: body.accountLabel, sourceAccountId: body.sourceAccountId, paymentMethod: body.paymentMethod, postings: body.postings },
+          formState: { customer, email, depositId: depositAccount.id, method, message, statement, billing, tax, lines: used }
+        };
+        if (tpl.id) await updateRecurring(tpl.id, template);
+        else await createRecurring({ ...template, kind: "SALES_RECEIPT" });
+        toast({ variant: "success", title: "Recurring template saved" });
+        closePage();
+        return;
+      }
       if (loaded) {
         setLoaded(await services.transactionService.updateTransaction(loaded.id, body));
         await attachments.linkTo(loaded.id).catch(() => toast({ variant: "error", title: "Saved, but the attachments could not be linked" }));
@@ -339,6 +400,10 @@ export function SalesReceiptFormPage() {
       }
       const created = await services.transactionService.createTransaction({ ...body, type: "SALES_RECEIPT" });
       await services.transactionService.postTransaction(created.id);
+      if (useTplId) {
+        await advanceRecurring(useTplId).catch(() => toast({ variant: "error", title: "Recorded, but the recurring template's next date did not move" }));
+        setUseTplId(null);
+      }
       await attachments.linkTo(created.id).catch(() => toast({ variant: "error", title: "Saved, but the attachments could not be linked" }));
       const following = /^\d+$/.test(number.trim()) ? String(Number(number) + 1) : number;
       numberTyped.current = false;
@@ -402,7 +467,13 @@ export function SalesReceiptFormPage() {
   );
 
   const divider = <span className="h-8 w-px bg-[var(--color-divider-tertiary)]" aria-hidden="true" />;
-  const footer = (
+  const footer = tpl.active ? (
+    <>
+      <button type="button" onClick={closePage} className={FOOTER_LINK}>Cancel</button>
+      <button type="button" onClick={() => { tpl.cancel(); setError(null); }} className="text-base text-[var(--color-text-global)] hover:underline">Cancel make recurring</button>
+      <Button className="!rounded-md" disabled={saving} onClick={() => void save("close", true)}>{saving ? "Saving..." : "Save template"}</Button>
+    </>
+  ) : (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-6 text-base">
       <button type="button" onClick={closePage} className={FOOTER_LINK}>Cancel</button>
       {txnId ? null : <button type="button" onClick={() => resetForm()} className={FOOTER_LINK}>Clear</button>}
@@ -423,6 +494,7 @@ export function SalesReceiptFormPage() {
         ) : null}
       </div>
       {divider}
+      {txnId ? null : <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>}
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
       <button type="button" disabled={saving || Boolean(txnId && !loaded)} onClick={() => void save("stay")} className={`${OUTLINE_BUTTON} disabled:opacity-50`}>Record</button>
       <div ref={menuRef} className="relative inline-flex">
@@ -442,6 +514,14 @@ export function SalesReceiptFormPage() {
   return (
     <FullScreenFormShell title={<><span className="font-semibold">{`Sales Receipt # ${number}`}</span> {loaded?.reconcileStatus === "R" ? <span className="text-lg text-[var(--color-negative)]">(Reconciled)</span> : null}</>} onClose={closePage} toolbar={toolbar} footer={footer}>
       <div className="px-6 pb-8 pt-5">
+        {tpl.active ? (
+          <div className="pb-6">
+            <p className="mb-3 text-sm font-semibold text-[var(--color-text-global)]">Recurring Sales Receipt</p>
+            <RecurringNameRow tpl={tpl} />
+            <RecurringIntervalRow tpl={tpl} />
+            <p className="mt-2 text-xs text-[var(--color-icon-secondary)]">Each occurrence records a sales receipt. No card or bank account is charged.</p>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-start gap-6">
           <div className="w-[340px]">
             <span className={LABEL}>Customer</span>

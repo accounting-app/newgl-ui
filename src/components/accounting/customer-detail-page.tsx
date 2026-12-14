@@ -393,7 +393,7 @@ export function CustomerDetailPage() {
             items={[
               { label: "Invoice", onSelect: () => router.push(`/all-apps/sales-get-paid/invoices?new=1&customer=${encodeURIComponent(nameId)}`) },
               { label: "Payment", onSelect: () => router.push("/recvpayment") },
-              { label: "Recurring payment", disabled: true, onSelect: () => undefined },
+              { label: "Recurring payment", onSelect: () => router.push(`/salesreceipt?recurring=1&customer=${encodeURIComponent(customer?.name ?? "")}`) },
               { label: "Estimate", onSelect: () => router.push("/all-apps/customer-hub/estimates") },
               { label: "Payment Link", disabled: true, onSelect: () => undefined },
               { label: "Sales Receipt", onSelect: () => router.push("/salesreceipt") },
