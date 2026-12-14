@@ -17,6 +17,7 @@ import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { getTransactionsForAccount } from "@/lib/accounting/drill-down";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, LedgerPosting } from "@/modules/accounting/domain/models";
+import { ClassLocationSelect, useClassLocationFilter } from "@/components/reports/class-location-filter";
 
 type ReportPeriodPreset =
   | "all_dates"
@@ -188,6 +189,7 @@ function PLDetailPageInner() {
   const [accountFilter, setAccountFilter] = useState(() => searchParams.get("account") ?? "");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [postings, setPostings] = useState<LedgerPosting[]>([]);
+  const classFilter = useClassLocationFilter();
 
   useEffect(() => {
     if (reportPeriod === "custom") return;
@@ -245,13 +247,13 @@ function PLDetailPageInner() {
 
   const postingsInRange = useMemo(
     () =>
-      postings.filter(
+      classFilter.postings(postings).filter(
         (p) =>
           p.status === "POSTED" &&
           (!fromDate || p.postingDate >= fromDate) &&
           (!toDate || p.postingDate <= toDate)
       ),
-    [postings, fromDate, toDate]
+    [postings, classFilter.postings, fromDate, toDate]
   );
 
   const filterOptions = useMemo(
@@ -356,13 +358,14 @@ function PLDetailPageInner() {
               optionSize="sm"
             />
           </div>
+          <ClassLocationSelect filter={classFilter} />
         </div>
       </header>
 
       <section className="page-content">
         <section className="report-print-card mx-auto mt-8 w-full max-w-[840px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-start justify-end gap-2">
-            <SavedReportControls reportType="pl-detail" state={{ reportPeriod, fromDate, toDate, accountFilter }} onRun={(saved) => { setReportPeriod(saved.reportPeriod); setFromDate(saved.fromDate); setToDate(saved.toDate); setAccountFilter(saved.accountFilter); }} />
+            <SavedReportControls reportType="pl-detail" state={{ reportPeriod, fromDate, toDate, accountFilter, classLocation: classFilter.selected }} onRun={(saved) => { setReportPeriod(saved.reportPeriod); setFromDate(saved.fromDate); setToDate(saved.toDate); setAccountFilter(saved.accountFilter); classFilter.setSelected(saved.classLocation ?? ""); }} />
             <Button variant="secondary" size="sm" className="no-print" onClick={() => window.print()}>
               Print
             </Button>
@@ -373,6 +376,7 @@ function PLDetailPageInner() {
               P&amp;L Detail{accountFilter ? ` — ${accountFilter}` : ""}
             </p>
             <p className="text-xs text-[var(--color-icon-secondary)]">{formatAsRange(fromDate, toDate)}</p>
+            {classFilter.label ? <p className="text-xs text-[var(--color-icon-secondary)]">{classFilter.label}</p> : null}
           </div>
 
           {sections.length === 0 ? (

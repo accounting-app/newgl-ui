@@ -771,6 +771,15 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   }, [accountingMethod, postings, transactions, invoices, bills, payees, settings.data]);
   const used = useMemo(() => usedClassesAndLocations(transactions), [transactions]);
 
+  // The Balance Sheet takes the same filter, on the accrual lines. A filtered one leaves out the accounts' opening
+  // balances, which belong to no class, location or contact.
+  const [bsAccounts, bsPostings] = useMemo(() => {
+    const { filterBy, filterValue } = settings.data;
+    if (!filterBy || !filterValue) return [accounts, postings] as const;
+    const filtered = filterBy === "class" || filterBy === "location" ? postingsByClassOrLocation(transactions, filterBy, filterValue) : filterPostingsByPayee(postings, payees, filterValue);
+    return [accounts.map((a) => ({ ...a, openingBalance: 0 })), filtered] as const;
+  }, [accounts, postings, transactions, payees, settings.data]);
+
   const rowMode = settings.data.showRows;
   const profitAndLossData = useMemo(
     () => computeProfitAndLoss(plPostings, accountById, fromDate, toDate, rowMode),
@@ -778,8 +787,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   );
 
   const balanceSheetData = useMemo(
-    () => computeBalanceSheet(accounts, accountById, postings, fromDate, toDate),
-    [accounts, accountById, postings, fromDate, toDate]
+    () => computeBalanceSheet(bsAccounts, accountById, bsPostings, fromDate, toDate),
+    [bsAccounts, accountById, bsPostings, fromDate, toDate]
   );
 
   // Columnar mode wins over compare mode when both are selected, matching
@@ -806,9 +815,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     () =>
       columnarPeriods.map((period) => ({
         ...period,
-        data: computeBalanceSheet(accounts, accountById, postings, fromDate, period.to)
+        data: computeBalanceSheet(bsAccounts, accountById, bsPostings, fromDate, period.to)
       })),
-    [columnarPeriods, accounts, accountById, postings, fromDate]
+    [columnarPeriods, bsAccounts, accountById, bsPostings, fromDate]
   );
 
   const plCompareData = useMemo(
@@ -819,9 +828,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const bsCompareData = useMemo(
     () =>
       compareRange
-        ? computeBalanceSheet(accounts, accountById, postings, compareRange.from, compareRange.to)
+        ? computeBalanceSheet(bsAccounts, accountById, bsPostings, compareRange.from, compareRange.to)
         : null,
-    [compareRange, accounts, accountById, postings]
+    [compareRange, bsAccounts, accountById, bsPostings]
   );
 
   // Multi-column view models, shared shape for compare and columnar so the
@@ -1021,8 +1030,15 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   );
 
   const prepared = generatedAt ? preparedText(generatedAt, { date: visual.datePrepared, time: visual.timePrepared }) : "";
+  const { filterBy: filteredBy, filterValue: filteredTo } = settings.data;
   const footer = (
     <>
+    {filteredBy && filteredTo ? (
+      <p className="mt-4 text-xs text-[var(--color-icon-secondary)]">
+        Filtered by {filteredBy}: {filteredTo}.
+        {!isPl && filteredBy === "class" ? " Class is recorded on lines only, so a Balance Sheet by class need not balance." : ""}
+      </p>
+    ) : null}
     {reportNotes[reportType] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{reportNotes[reportType]}</p> : null}
     {noteOpen ? (
       <div className="mt-6 print:hidden">
@@ -1423,7 +1439,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           classNames={used.classes}
           locationNames={used.locations}
           hasTitles={isPl}
-          hasFilters={isPl}
+          hasFilters
           onApply={(next) => { setSettings(next); setCustomizing(false); }}
           onClose={() => setCustomizing(false)}
         />

@@ -1,19 +1,25 @@
 import type { LedgerPosting, Transaction } from "@/modules/accounting/domain/models";
 
+export type ClassOrLocation = { by: "class" | "location"; value: string };
+
 /**
- * The postings of one class or one location (case does not matter). Class is kept on each line and location on the
- * transaction, and neither is on the ledger posting itself, so these are built from the posted transactions.
+ * The posted transactions of one class or one location (case does not matter), each cut down to the matching lines.
+ * Class is kept on each line and location on the transaction, and neither is on the ledger posting itself.
  */
-export function postingsByClassOrLocation(transactions: Transaction[], by: "class" | "location", value: string): LedgerPosting[] {
+export function transactionsByClassOrLocation(transactions: Transaction[], by: "class" | "location", value: string): Transaction[] {
   const wanted = value.trim().toLowerCase();
   const matches = (found: string | undefined) => (found ?? "").trim().toLowerCase() === wanted;
   return transactions
     .filter((txn) => txn.status === "POSTED" && (by === "class" || matches(txn.details?.location)))
-    .flatMap((txn) =>
-      txn.postings
-        .filter((line) => by === "location" || matches(line.details?.class))
-        .map((line, index) => ({ id: `${txn.id}:${index}`, transactionId: txn.id, accountId: line.accountId, entryType: line.type, amount: line.amount, postingDate: txn.transactionDate, status: "POSTED" }) as LedgerPosting)
-    );
+    .map((txn) => (by === "location" ? txn : { ...txn, postings: txn.postings.filter((line) => matches(line.details?.class)) }))
+    .filter((txn) => txn.postings.length > 0);
+}
+
+/** The same lines as ledger postings, for the reports that add those up. */
+export function postingsByClassOrLocation(transactions: Transaction[], by: "class" | "location", value: string): LedgerPosting[] {
+  return transactionsByClassOrLocation(transactions, by, value).flatMap((txn) =>
+    txn.postings.map((line, index) => ({ id: `${txn.id}:${index}`, transactionId: txn.id, accountId: line.accountId, entryType: line.type, amount: line.amount, postingDate: txn.transactionDate, status: "POSTED" }) as LedgerPosting)
+  );
 }
 
 /** The classes and locations used on any transaction, for the filter's choices. */

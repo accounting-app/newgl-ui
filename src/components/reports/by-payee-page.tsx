@@ -12,6 +12,7 @@ import { REPORT_NAV_ITEMS } from "@/constants/reports";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { ClassLocationSelect, useClassLocationFilter } from "@/components/reports/class-location-filter";
 
 type ReportPeriodPreset =
   | "all_dates"
@@ -170,6 +171,7 @@ function ByPayeePageInner() {
   );
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const classFilter = useClassLocationFilter();
 
   useEffect(() => {
     if (reportPeriod === "custom") return;
@@ -229,10 +231,10 @@ function ByPayeePageInner() {
 
   const periodTransactions = useMemo(
     () =>
-      transactions.filter(
+      classFilter.transactions(transactions).filter(
         (t) => (!fromDate || t.transactionDate >= fromDate) && (!toDate || t.transactionDate <= toDate)
       ),
-    [transactions, fromDate, toDate]
+    [transactions, classFilter.transactions, fromDate, toDate]
   );
 
   const { incomeRows, expenseRows, totalIncome, totalExpense } = useMemo(() => {
@@ -332,6 +334,7 @@ function ByPayeePageInner() {
             <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">To</p>
             <InputField type="date" value={toDate} onChange={(e) => handleToChange(e.target.value)} />
           </div>
+          <ClassLocationSelect filter={classFilter} />
         </div>
       </header>
 
@@ -346,6 +349,7 @@ function ByPayeePageInner() {
             <h2 className="text-[28px] font-medium text-[var(--color-text-global)] mb-2">{companyName}</h2>
             <p className="text-[16px] text-[var(--color-text-primary)] mb-2">Income &amp; Expenses by Payee</p>
             <p className="text-xs text-[var(--color-icon-secondary)]">{formatAsRange(fromDate, toDate)}</p>
+            {classFilter.label ? <p className="text-xs text-[var(--color-icon-secondary)]">{classFilter.label}</p> : null}
           </div>
 
           {incomeRows.length === 0 && expenseRows.length === 0 ? (
