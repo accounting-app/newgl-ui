@@ -111,6 +111,16 @@ export function BatchEditRow({
                 aria-label="New memo"
                 className={`w-full ${fields.memo ? LIVE_INPUT : ""}`}
               />
+              {fields.className || fields.location ? (
+                <div className="mt-1 flex gap-1">
+                  {fields.className ? (
+                    <InputField type="text" value={values.className} onChange={(event) => onChange({ className: event.target.value })} placeholder="Class (blank clears)" aria-label="New class" className={`w-full ${LIVE_INPUT}`} />
+                  ) : null}
+                  {fields.location ? (
+                    <InputField type="text" value={values.location} onChange={(event) => onChange({ location: event.target.value })} placeholder="Location (blank clears)" aria-label="New location" className={`w-full ${LIVE_INPUT}`} />
+                  ) : null}
+                </div>
+              ) : null}
             </td>
             <td className="form-control">
               <InputField type="text" disabled value="" placeholder="--" aria-label="Payment (not editable in a batch)" className="w-full text-right" />

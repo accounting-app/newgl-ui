@@ -129,6 +129,15 @@ describe("buildBatchUpdates", () => {
   });
 });
 
+describe("class and location", () => {
+  test("are sent only when ticked, and blank clears", () => {
+    const ticked = buildBatchUpdates([entry({})], { ...EMPTY_BATCH_FIELDS, className: true, location: true }, { ...EMPTY_BATCH_VALUES, className: " Retail " });
+    expect([ticked[0].className, ticked[0].location]).toEqual(["Retail", ""]);
+    const untouched = buildBatchUpdates([entry({})], { ...EMPTY_BATCH_FIELDS, memo: true }, EMPTY_BATCH_VALUES);
+    expect("className" in untouched[0] || "location" in untouched[0]).toBe(false);
+  });
+});
+
 describe("summarizeBatchSelection", () => {
   test("totals payments and deposits", () => {
     const summary = summarizeBatchSelection([entry({ deposit: 10.1 }), entry({ deposit: undefined, payment: 5.2 })]);

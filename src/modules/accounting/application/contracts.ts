@@ -84,6 +84,8 @@ export type BatchRegisterEntryUpdate = Pick<RegisterEntry, "date" | "refNumber" 
   entryId: string;
   reconcileStatus?: ReconcileStatus;
   counterpartyAccountId?: string;
+  className?: string;
+  location?: string;
 };
 
 export interface BankRuleService {
