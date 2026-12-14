@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { Suspense, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -26,7 +27,7 @@ import { ReportCardToolbar, type Density } from "@/components/reports/report-car
 import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import {
@@ -653,8 +654,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const { toast } = useToast();
   // Save As / Run Presets and notes, kept per company in this browser.
   const reportKey = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
-  const [savedReports, setSavedReports] = usePersistedJSON<SavedReport<SavedReportState>[]>(reportKey("saved-reports"), []);
-  const [reportNotes, setReportNotes] = usePersistedJSON<Record<string, string>>(reportKey("report-notes"), {});
+  const [savedReports, setSavedReports] = useCompanyData<SavedReport<SavedReportState>[]>(reportKey("saved-reports"), []);
+  const [reportNotes, setReportNotes] = useCompanyData<Record<string, string>>(reportKey("report-notes"), {});
   const [noteOpen, setNoteOpen] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
   const [emailRequest, setEmailRequest] = useState<SendEmailRequest | null>(null);

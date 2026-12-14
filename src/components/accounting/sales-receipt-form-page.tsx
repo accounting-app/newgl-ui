@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { advanceRecurring, createRecurring, listRecurring, updateRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
 import { SuggestField, useUsedDetails } from "@/components/accounting/tags-field";
@@ -110,8 +111,8 @@ export function SalesReceiptFormPage() {
   const fieldsKey = activeCompany ? companyScopedKey(activeCompany.name, "sales-receipt-hidden-fields") : "newgl:phase1:pending:sales-receipt-hidden-fields";
   const [hiddenFields, setHiddenFields] = usePersistedJSON<string[]>(fieldsKey, []);
   const show = (id: string) => !hiddenFields.includes(id);
-  // Sales tax: rates are kept per company in the browser; the chosen one is saved on the receipt itself.
-  const [taxRates, setTaxRates] = usePersistedJSON<SalesTaxRate[]>(activeCompany ? companyScopedKey(activeCompany.name, "sales-tax-rates") : "newgl:phase1:pending:sales-tax-rates", []);
+  // Sales tax: rates are kept per company on the server; the chosen one is saved on the receipt itself.
+  const [taxRates, setTaxRates] = useCompanyData<SalesTaxRate[]>(activeCompany ? companyScopedKey(activeCompany.name, "sales-tax-rates") : "newgl:phase1:pending:sales-tax-rates", []);
   const [tax, setTax] = useState<{ name: string; percent: number } | null>(null);
   const [taxOpen, setTaxOpen] = useState(false);
   const [newRateName, setNewRateName] = useState("");

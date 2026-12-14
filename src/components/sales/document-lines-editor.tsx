@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { Trash2 } from "lucide-react";
 import { InputField } from "@/components/ui/input-field";
 import { NumberField } from "@/components/ui/number-field";
@@ -7,7 +8,7 @@ import { Select } from "@/components/ui/select";
 import { blankLine, draftTotals, withQtyRate, type DraftLine } from "@/lib/accounting/document-lines";
 import type { SalesTaxRate } from "@/lib/accounting/sales-tax";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey } from "@/lib/local-store/use-local-collection";
 import type { ProductOrService } from "@/lib/services/products-services-service";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -30,7 +31,7 @@ export function DocumentLinesEditor({
   exempt?: boolean;
 }) {
   const { activeCompany } = useCompany();
-  const [savedRates] = usePersistedJSON<SalesTaxRate[]>(activeCompany ? companyScopedKey(activeCompany.name, "sales-tax-rates") : "newgl:phase1:pending:sales-tax-rates", []);
+  const [savedRates] = useCompanyData<SalesTaxRate[]>(activeCompany ? companyScopedKey(activeCompany.name, "sales-tax-rates") : "newgl:phase1:pending:sales-tax-rates", []);
   const options = productsServices.map((p) => ({ value: p.id, label: p.name, rightLabel: p.type === "SERVICE" ? "Service" : "Product" }));
   const totals = draftTotals(lines, exempt ? "" : taxRate);
   const update = (id: number, patch: Partial<DraftLine>) => onChange(lines.map((line) => (line.id === id ? withQtyRate(line, patch) : line)));

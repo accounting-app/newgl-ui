@@ -1,11 +1,12 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
 import { Textarea } from "@/components/ui/textarea";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey } from "@/lib/local-store/use-local-collection";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
 
 /**
@@ -15,8 +16,8 @@ import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib
 export function SavedReportControls<S>({ reportType, state, onRun }: { reportType: string; state?: S; onRun?: (state: S) => void }) {
   const { activeCompany } = useCompany();
   const key = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
-  const [saved, setSaved] = usePersistedJSON<SavedReport<S>[]>(key("saved-reports"), []);
-  const [notes, setNotes] = usePersistedJSON<Record<string, string>>(key("report-notes"), {});
+  const [saved, setSaved] = useCompanyData<SavedReport<S>[]>(key("saved-reports"), []);
+  const [notes, setNotes] = useCompanyData<Record<string, string>>(key("report-notes"), {});
   const [open, setOpen] = useState<"save" | "presets" | null>(null);
   const [name, setName] = useState("");
   const [showNote, setShowNote] = useState(false);

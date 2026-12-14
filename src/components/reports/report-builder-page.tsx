@@ -1,10 +1,11 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useCompanyName } from "@/lib/company/use-company-name";
 import { useEffect, useMemo, useState } from "react";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -103,8 +104,8 @@ export function ReportBuilderPage() {
   // Save As / Run Presets and the note, kept per company in this browser.
   const { activeCompany } = useCompany();
   const keyFor = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
-  const [saved, setSaved] = usePersistedJSON<SavedReport<{ preset: string; from: string; to: string; method: Method }>[]>(keyFor("saved-reports"), []);
-  const [notes, setNotes] = usePersistedJSON<Record<string, string>>(keyFor("report-notes"), {});
+  const [saved, setSaved] = useCompanyData<SavedReport<{ preset: string; from: string; to: string; method: Method }>[]>(keyFor("saved-reports"), []);
+  const [notes, setNotes] = useCompanyData<Record<string, string>>(keyFor("report-notes"), {});
   const [noteOpen, setNoteOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [tick, setTick] = useState(0);

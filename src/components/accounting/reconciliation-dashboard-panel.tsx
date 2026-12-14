@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyCollection } from "@/lib/local-store/use-company-data";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown } from "lucide-react";
@@ -8,7 +9,7 @@ import { FullScreenFormShell } from "@/components/accounting/full-screen-form-sh
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, useLocalCollection } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey } from "@/lib/local-store/use-local-collection";
 import type { PendingBankTxn } from "@/lib/local-store/accounting-types";
 import { finishReconciliation, getReconciliationSetup, listReconciliations, ReconciliationOutOfBalanceError } from "@/lib/services/reconciliation-service";
 import type { Reconciliation } from "@/lib/services/reconciliation-service";
@@ -100,7 +101,7 @@ export function ReconciliationDashboardPanel({ open, onClose }: { open: boolean;
   const { toast } = useToast();
   const { activeCompany } = useCompany();
   const pendingKey = activeCompany ? companyScopedKey(activeCompany.name, "pending-bank-txns") : "newgl:phase1:pending:pending-bank-txns";
-  const { items: pendingTxns } = useLocalCollection<PendingBankTxn>(pendingKey);
+  const { items: pendingTxns } = useCompanyCollection<PendingBankTxn>(pendingKey);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [reconciliations, setReconciliations] = useState<Reconciliation[]>([]);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyCollection, useCompanyData } from "@/lib/local-store/use-company-data";
 import { LinkBankDialog } from "@/components/accounting/link-bank-dialog";
 import { acknowledgeBankFeedLines, getBankFeedLines, getBankFeedStatus, syncBankFeeds } from "@/lib/services/bank-feeds-service";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
@@ -33,7 +34,7 @@ import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, localId, usePersistedJSON, useLocalCollection } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import type { PendingBankTxn, PendingTxnStatus } from "@/lib/local-store/accounting-types";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
@@ -129,8 +130,8 @@ export function BankTransactionsPage() {
   const services = useMemo(() => getServiceContainer(), []);
   const [accounts, setAccounts] = useState<Account[]>([]);
   // Settings (rows per page) and the account order set in "Reorder accounts", kept per company in this browser.
-  // Comments and messages on bank lines, kept per company in this browser, by bank line id.
-  const [lineComments, setLineComments] = usePersistedJSON<Record<string, LineComment[]>>(
+  // Comments and messages on bank lines, kept per company on the server, by bank line id.
+  const [lineComments, setLineComments] = useCompanyData<Record<string, LineComment[]>>(
     activeCompany ? companyScopedKey(activeCompany.name, "bank-line-comments") : "newgl:phase1:pending:bank-line-comments",
     {}
   );
@@ -245,7 +246,7 @@ export function BankTransactionsPage() {
   }, [selectedAccountId]);
 
   const txnsKey = activeCompany ? companyScopedKey(activeCompany.name, "pending-bank-txns") : null;
-  const { items: allTxns, hydrated, add, update, remove } = useLocalCollection<PendingBankTxn>(
+  const { items: allTxns, hydrated, add, update, remove } = useCompanyCollection<PendingBankTxn>(
     txnsKey ?? "newgl:phase1:pending:pending-bank-txns"
   );
   const [showLinkBank, setShowLinkBank] = useState(false);
