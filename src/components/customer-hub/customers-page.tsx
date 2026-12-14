@@ -1,5 +1,7 @@
 "use client";
 
+import { clearContactBalance } from "@/lib/vendors/inactive-adjustment";
+import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
 import { localTodayIso } from "@/shared/utils/date";
@@ -193,15 +195,25 @@ export function CustomersPage() {
       rows: outputCustomers.map((c) => [c.name, ...columns.map((id) => value(id, c)), formatMoney(openBalanceByCustomer.get(c.id) ?? 0)])
     };
   }
+  // A customer with a balance gets an adjusting entry that also closes their open invoices.
+  async function clearBalance(customer: { id: string; name: string }): Promise<string | null> {
+    const owed = openBalanceByCustomer.get(customer.id) ?? 0;
+    if (owed === 0) return null;
+    const services = getServiceContainer();
+    const open = invoices.filter((i) => i.customerId === customer.id && i.status === "OPEN");
+    return clearContactBalance(services, await services.accountService.listAccounts(), "customer", customer.name, owed, localTodayIso(), open);
+  }
   async function setSelectedActive(active: boolean) {
     const targets = selectedCustomers.filter((c) => (c.status === "ACTIVE") !== active);
     if (targets.length === 0) {
       toast({ variant: "info", title: active ? "Those customers are already active" : "Those customers are already inactive" });
       return;
     }
+    if (!active && !(await confirmMakeInactive(targets.filter((c) => (openBalanceByCustomer.get(c.id) ?? 0) !== 0).map((c) => c.name), "customer"))) return;
     let done = 0;
     for (const c of targets) {
       try {
+        if (!active && (await clearBalance(c))) continue;
         await updateCustomer(c.id, { status: active ? "ACTIVE" : "ARCHIVED" });
         done += 1;
       } catch {
@@ -231,6 +243,8 @@ export function CustomersPage() {
   async function makeInactive(customer: (typeof customers)[number]) {
     if (!(await confirmMakeInactive((openBalanceByCustomer.get(customer.id) ?? 0) !== 0 ? [customer.name] : [], "customer"))) return;
     try {
+      const problem = await clearBalance(customer);
+      if (problem) return toast({ variant: "error", title: "Could not make inactive", description: problem });
       await updateCustomer(customer.id, { status: "ARCHIVED" });
       toast({ variant: "success", title: "Customer made inactive" });
     } catch (err) {

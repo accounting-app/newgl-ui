@@ -278,7 +278,7 @@ export function VendorDetailPage() {
     try {
       // Clear the open balance with an adjusting journal entry first, so a failure leaves the vendor as it was.
       if (openBalance !== 0) {
-        const problem = await clearVendorBalance(services, accounts, vendor.name, openBalance, localTodayIso());
+        const problem = await clearVendorBalance(services, accounts, vendor.name, openBalance, localTodayIso(), openBills.filter((b) => b.vendorId === vendor.id));
         if (problem) return toast({ variant: "error", title: "Could not make inactive", description: problem });
       }
       await vendors.update(vendor.id, { status: "ARCHIVED" });

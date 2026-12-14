@@ -1,5 +1,6 @@
 "use client";
 
+import { clearContactBalance } from "@/lib/vendors/inactive-adjustment";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -313,6 +314,12 @@ export function CustomerDetailPage() {
     if (!customer) return;
     if (!(await confirmMakeInactive(openBalance !== 0 ? [customer.name] : [], "customer"))) return;
     try {
+      // Clear the open balance with an adjusting journal entry first, so a failure leaves the customer as it was.
+      if (openBalance !== 0) {
+        const open = invoices.filter((i) => i.customerId === customer.id && i.status === "OPEN");
+        const problem = await clearContactBalance(services, await services.accountService.listAccounts(), "customer", customer.name, openBalance, localTodayIso(), open);
+        if (problem) return toast({ variant: "error", title: "Could not make inactive", description: problem });
+      }
       await customers.update(customer.id, { status: "ARCHIVED" });
       toast({ variant: "success", title: "Customer made inactive" });
       router.push("/all-apps/customer-hub/customers");
