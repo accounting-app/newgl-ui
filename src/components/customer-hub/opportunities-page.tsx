@@ -1,13 +1,16 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { COPY_TO_KEYS } from "@/lib/accounting/document-lines";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { localTodayIso } from "@/shared/utils/date";
-import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { OPPORTUNITY_STAGES, pipelineSummary, type Opportunity, type OpportunityStage } from "@/lib/sales/opportunities";
 import { useCustomers } from "@/lib/hooks/use-customers";
 
@@ -17,12 +20,13 @@ const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 export const opportunitiesKey = (companyName: string | undefined) => (companyName ? companyScopedKey(companyName, "opportunities") : "newgl:phase1:pending:opportunities");
 
 // A simple sales pipeline: what might still become a sale, how far along it is, and what it is worth.
-// Kept per company in this browser; it does not touch the books until an estimate or invoice is made.
+// Kept per company on the server; it does not touch the books until an estimate or invoice is made.
 export function OpportunitiesPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
+  const router = useRouter();
   const { items: customers } = useCustomers();
-  const [list, setList] = usePersistedJSON<Opportunity[]>(opportunitiesKey(activeCompany?.name), []);
+  const [list, setList] = useCompanyData<Opportunity[]>(opportunitiesKey(activeCompany?.name), []);
   const [name, setName] = useState("");
   const [customer, setCustomer] = useState("");
   const [value, setValue] = useState("");
@@ -38,6 +42,16 @@ export function OpportunitiesPage() {
     setCustomer("");
     setValue("");
     setClose("");
+  }
+  // Opens a new estimate or invoice filled in from the opportunity; nothing is saved until that form is.
+  function makeDocument(o: Opportunity, kind: "estimate" | "invoice") {
+    const match = customers.find((c) => c.name.toLowerCase() === o.customer.toLowerCase());
+    try {
+      window.localStorage.setItem(COPY_TO_KEYS[kind], JSON.stringify({ customer: match?.id ?? o.customer, memo: o.name, lines: [{ description: o.name, amount: o.value }] }));
+    } catch {
+      return toast({ variant: "error", title: "Could not copy this opportunity" });
+    }
+    router.push(kind === "invoice" ? "/all-apps/sales-get-paid/invoices?new=1&copy=1" : "/all-apps/customer-hub/estimates?new=1&copy=1");
   }
   const setStage = (id: string, stage: OpportunityStage) => setList((current) => current.map((o) => (o.id === id ? { ...o, stage } : o)));
 
@@ -74,7 +88,17 @@ export function OpportunitiesPage() {
                   {OPPORTUNITY_STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                 </select>
               </td>
-              <td className="text-right"><button type="button" aria-label={`Delete ${o.name}`} onClick={() => setList((current) => current.filter((x) => x.id !== o.id))} className="text-[var(--color-link-action)] hover:underline">Delete</button></td>
+              <td className="text-right">
+                <div className="flex justify-end gap-3">
+                  {o.stage === "LOST" ? null : (
+                    <>
+                      <button type="button" onClick={() => makeDocument(o, "estimate")} className="text-[var(--color-link-action)] hover:underline">Create estimate</button>
+                      <button type="button" onClick={() => makeDocument(o, "invoice")} className="text-[var(--color-link-action)] hover:underline">Create invoice</button>
+                    </>
+                  )}
+                  <button type="button" aria-label={`Delete ${o.name}`} onClick={() => setList((current) => current.filter((x) => x.id !== o.id))} className="text-[var(--color-link-action)] hover:underline">Delete</button>
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>

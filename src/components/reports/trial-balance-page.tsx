@@ -1,5 +1,6 @@
 "use client";
 
+import { SavedReportControls } from "@/components/reports/saved-report-controls";
 import { useCompanyName } from "@/lib/company/use-company-name";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { ReportAccountRows } from "@/components/reports/report-account-rows";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { ACCOUNT_ROOT_GROUPS, DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, LedgerPosting } from "@/modules/accounting/domain/models";
+import { ClassLocationSelect, useClassLocationFilter } from "@/components/reports/class-location-filter";
 
 const TB_COLUMNS: ReportValueColumn[] = [
   { key: "debit", format: "money" },
@@ -120,6 +122,7 @@ function TrialBalancePageInner() {
   const [asOfDate, setAsOfDate] = useState(() => searchParams.get("asOf") || isoDate(new Date()));
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [postings, setPostings] = useState<LedgerPosting[]>([]);
+  const classFilter = useClassLocationFilter();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     assets: true,
     liabilities: true,
@@ -152,7 +155,7 @@ function TrialBalancePageInner() {
   }, [asOfDate, router]);
 
   const sections = useMemo(() => {
-    const balances = accountBalancesAsOf(accounts, postings, asOfDate || isoDate(new Date()));
+    const balances = accountBalancesAsOf(accounts, classFilter.postings(postings), asOfDate || isoDate(new Date()));
 
     return ACCOUNT_ROOT_GROUPS.map(({ key, label, categories }) => {
       const { debitRows, creditRows } = debitCreditRows(accounts, balances, categories);
@@ -161,7 +164,7 @@ function TrialBalancePageInner() {
       const totalCredit = creditRows.reduce((s, r) => s + r.amount, 0);
       return { key, label, rows, totalDebit, totalCredit };
     });
-  }, [accounts, postings, asOfDate]);
+  }, [accounts, postings, classFilter.postings, asOfDate]);
 
   const totalDebit = sections.reduce((s, section) => s + section.totalDebit, 0);
   const totalCredit = sections.reduce((s, section) => s + section.totalCredit, 0);
@@ -212,12 +215,14 @@ function TrialBalancePageInner() {
             <p className="mb-1 text-[11px] text-[var(--color-icon-secondary)]">As of</p>
             <InputField type="date" value={asOfDate} onChange={(e) => setAsOfDate(e.target.value)} />
           </div>
+          <ClassLocationSelect filter={classFilter} />
         </div>
       </header>
 
       <section className="page-content">
         <section className="report-print-card mx-auto mt-8 w-full max-w-[840px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-5 shadow-sm">
-          <div className="mb-4 flex justify-end">
+          <div className="mb-4 flex flex-wrap items-start justify-end gap-2">
+            <SavedReportControls reportType="trial-balance" state={{ asOfDate, classLocation: classFilter.selected }} onRun={(saved) => { setAsOfDate(saved.asOfDate); classFilter.setSelected(saved.classLocation ?? ""); }} />
             <Button variant="secondary" size="sm" className="no-print" onClick={() => window.print()}>
               Print
             </Button>
@@ -226,9 +231,10 @@ function TrialBalancePageInner() {
             <h2 className="text-[28px] font-medium text-[var(--color-text-global)] mb-2">{companyName}</h2>
             <p className="text-[16px] text-[var(--color-text-primary)] mb-2">Trial Balance</p>
             <p className="text-xs text-[var(--color-icon-secondary)]">As of {asOfDate || isoDate(new Date())}</p>
+            {classFilter.label ? <p className="text-xs text-[var(--color-icon-secondary)]">{classFilter.label}</p> : null}
           </div>
 
-          {outOfBalance ? (
+          {outOfBalance && !classFilter.label ? (
             <p className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-[var(--color-negative)]">
               Debits ({formatMoney(totalDebit)}) and credits ({formatMoney(totalCredit)}) don&apos;t match — check for
               unposted or unbalanced entries.

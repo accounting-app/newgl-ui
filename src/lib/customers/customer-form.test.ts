@@ -12,6 +12,7 @@ const base: Customer = {
   isSubCustomer: false,
   billWithParent: false,
   emailMarketingConsent: false,
+  taxExempt: false,
   status: "ACTIVE",
   createdAt: "2026-01-01"
 };

@@ -24,7 +24,7 @@ function formatMoney(value: number): string {
 export function ProductsServicesPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
-  const { productsServices, addProductOrService, removeProduct } = useSalesData();
+  const { productsServices, addProductOrService, updateProductOrService, removeProduct } = useSalesData();
 
   const [showForm, setShowForm] = useState(false);
   const [showImport, setShowImport] = useState(false);
@@ -56,6 +56,14 @@ export function ProductsServicesPage() {
       resetForm();
     } catch (err) {
       toast({ variant: "error", title: "Could not create this item", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  async function handleTaxable(id: string, taxable: boolean) {
+    try {
+      await updateProductOrService(id, { taxable });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not update this item", description: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -157,13 +165,14 @@ export function ProductsServicesPage() {
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Type</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Description</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Sales price</th>
+              <th className="border-l-custom px-2 pb-[5px] pt-2 text-center align-middle">Taxable</th>
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
             </tr>
           </thead>
           <tbody className="content-table">
             {productsServices.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-3 py-10 text-center text-sm text-[var(--color-text-disabled)]">
+                <td colSpan={6} className="px-3 py-10 text-center text-sm text-[var(--color-text-disabled)]">
                   No items yet.
                 </td>
               </tr>
@@ -174,6 +183,9 @@ export function ProductsServicesPage() {
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{item.type === "SERVICE" ? "Service" : "Product"}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{item.description || "--"}</td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{item.salesPrice != null ? formatMoney(item.salesPrice) : "--"}</td>
+                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 text-center align-top">
+                    <input type="checkbox" aria-label={`${item.name} is taxable`} checked={Boolean(item.taxable)} onChange={(event) => void handleTaxable(item.id, event.target.checked)} />
+                  </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
                     <button type="button" onClick={() => handleDelete(item.id)} className="text-sm font-medium text-[var(--color-negative)] hover:underline">
                       Delete

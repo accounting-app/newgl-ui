@@ -1,5 +1,7 @@
 "use client";
 
+import { listRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
+import { paymentReferences } from "@/lib/accounting/document-lines";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { dueStatus } from "@/lib/accounting/due-status";
@@ -24,6 +26,7 @@ import type { Bill, BillStatus } from "@/lib/services/bills-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { BILL_COPY_KEY, type BillDraft, TransactionFormModal } from "@/components/expenses-bills/transaction-form-modal";
+import { updateDocument } from "@/lib/services/documents-service";
 import { PayBillsModal } from "@/components/expenses-bills/pay-bills-modal";
 
 function formatMoney(value: number): string {
@@ -213,6 +216,23 @@ export function BillsPage() {
   const [newBillVendorId, setNewBillVendorId] = useState("");
   // "Copy to Bill" from the expense form leaves its payee, memo and lines here (opened with ?copy=1).
   const [billDraft, setBillDraft] = useState<BillDraft | null>(null);
+  // Use / Edit on a recurring bill opens this page with ?template=<id>.
+  const [billTemplate, setBillTemplate] = useState<{ template: RecurringTemplate; edit: boolean } | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const templateId = params.get("template");
+    if (!templateId) return;
+    const edit = params.get("edit") === "1";
+    window.history.replaceState(null, "", window.location.pathname);
+    listRecurring()
+      .then((all) => {
+        const found = all.find((t) => t.id === templateId);
+        if (!found) return toast({ variant: "error", title: "That recurring bill no longer exists" });
+        setBillTemplate({ template: found, edit });
+        setShowNewBillModal(true);
+      })
+      .catch(() => toast({ variant: "error", title: "Could not load that recurring bill" }));
+  }, [toast]);
   const [copyPending, setCopyPending] = useState(false);
   // Links from the Expenses overview ("Create bill", "Pay bills") open the right window straight away.
   useEffect(() => {
@@ -667,6 +687,7 @@ export function BillsPage() {
                       }`}
                     >
                       {columnValue(id, bill)}
+                      {id === "billNo" && paymentReferences(bill.payments) ? <span className="block text-xs">Payment ref {paymentReferences(bill.payments)}</span> : null}
                     </td>
                   ))}
                   {tab === "OPEN" ? (
@@ -855,6 +876,7 @@ export function BillsPage() {
         <TransactionFormModal
           initialPayeeId={newBillVendorId}
           initialDraft={billDraft ?? undefined}
+          template={billTemplate ?? undefined}
           type="BILL"
           accounts={accounts}
           vendors={vendors}
@@ -866,12 +888,22 @@ export function BillsPage() {
               billDate: input.billDate,
               dueDate: input.dueDate,
               amount: input.amount,
+              taxAmount: input.taxAmount,
+              className: input.className,
+              location: input.location,
               categoryAccountId: input.categoryAccountId,
               memo: input.memo || undefined
             });
+            // A bill made from a purchase order closes it.
+            if (billDraft?.documentId) {
+              await updateDocument(billDraft.documentId, { status: "CLOSED", convertedId: created.id }).catch(() => toast({ variant: "error", title: "Bill saved, but the purchase order is still open" }));
+              setBillDraft(null);
+            }
             return created.postedTransactionId;
           }}
           onClose={() => {
+            setBillTemplate(null);
+            setBillDraft(null);
             setShowNewBillModal(false);
             setNewBillVendorId("");
           }}

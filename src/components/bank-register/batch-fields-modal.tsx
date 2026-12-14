@@ -15,21 +15,18 @@ type BatchFieldsModalProps = {
 type FieldRowProps = {
   label: string;
   checked: boolean;
-  disabled?: boolean;
-  hint?: string;
   onToggle: (checked: boolean) => void;
   /** Sub-options, shown beside the field as in RightTool. */
   children?: React.ReactNode;
 };
 
-function FieldRow({ label, checked, disabled, hint, onToggle, children }: FieldRowProps) {
+function FieldRow({ label, checked, onToggle, children }: FieldRowProps) {
   return (
     <li className="flex min-h-[48px] flex-wrap items-center gap-x-6 gap-y-1 py-1.5">
-      <label className={`flex min-w-[140px] items-center gap-3 text-base font-semibold ${disabled ? "cursor-not-allowed text-[var(--color-text-disabled)]" : "cursor-pointer text-[var(--color-text-global)]"}`}>
-        <input type="checkbox" className="qbo-checkbox disabled:cursor-not-allowed disabled:opacity-50" checked={checked} disabled={disabled} onChange={(event) => onToggle(event.target.checked)} />
+      <label className="flex min-w-[140px] cursor-pointer items-center gap-3 text-base font-semibold text-[var(--color-text-global)]">
+        <input type="checkbox" className="qbo-checkbox" checked={checked} onChange={(event) => onToggle(event.target.checked)} />
         <span>{label}</span>
       </label>
-      {hint ? <span className="text-xs text-[var(--color-text-disabled)]">{hint}</span> : null}
       {children ? <div className="space-y-1.5 text-[13px] font-semibold text-[var(--color-text-primary)]">{children}</div> : null}
     </li>
   );
@@ -47,8 +44,7 @@ function SubOption({ label, checked, onToggle }: { label: string; checked: boole
 // "Edit" in the Batch menu: pick which fields the batch will overwrite. Ticks
 // apply at once -- the matching fields in the pink row behind light up -- so
 // "Close" is all there is to do. The values themselves are typed in that row.
-// Class and Location are listed (they exist in RightTool) but disabled: the
-// ledger has neither. RightTool's "0. Source Account" is left out on purpose.
+// RightTool's "0. Source Account" is left out on purpose.
 export function BatchFieldsModal({ open, selectedCount, fields, onChange, onClose }: BatchFieldsModalProps) {
   const set = (patch: Partial<BatchEditFields>) => onChange({ ...fields, ...patch });
   const setMemoMode = (mode: BatchMemoMode, on: boolean) => set({ memo: on || fields.memo, memoMode: on ? mode : "replace" });
@@ -74,8 +70,8 @@ export function BatchFieldsModal({ open, selectedCount, fields, onChange, onClos
           <SubOption label="Append To Current Memo" checked={fields.memoMode === "append"} onToggle={(on) => setMemoMode("append", on)} />
           <SubOption label="Prepend To Current Memo" checked={fields.memoMode === "prepend"} onToggle={(on) => setMemoMode("prepend", on)} />
         </FieldRow>
-        <FieldRow label="6. Class" checked={false} disabled hint="not available yet" onToggle={() => undefined} />
-        <FieldRow label="7. Location" checked={false} disabled hint="not available yet" onToggle={() => undefined} />
+        <FieldRow label="6. Class" checked={fields.className} onToggle={(className) => set({ className })} />
+        <FieldRow label="7. Location" checked={fields.location} onToggle={(location) => set({ location })} />
         <FieldRow label="8. Reconcile Status" checked={fields.reconcileStatus} onToggle={(reconcileStatus) => set({ reconcileStatus })} />
       </ul>
       <Button variant="secondary" onClick={onClose} className="mt-4 w-full">

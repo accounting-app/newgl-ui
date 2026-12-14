@@ -56,6 +56,7 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Expense Transactions", href: "/all-apps/expenses-bills/expense-transactions", icon: Receipt },
       { label: "Vendors", href: "/all-apps/expenses-bills/vendors", icon: Users },
       { label: "Bills", href: "/all-apps/expenses-bills/bills", icon: FileStack },
+      { label: "Purchase Orders", href: "/all-apps/expenses-bills/purchase-orders", icon: FileText },
       { label: "Mileage", href: "/all-apps/expenses-bills/mileage", icon: Car },
       // QBO reaches the same Contractors screen from both Expenses & Bills
       // and Team via the same base URL with a distinguishing query param
@@ -91,7 +92,10 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
     items: [
       { label: "Overview", href: "/all-apps/customer-hub", icon: LayoutGrid },
       { label: "Customers", href: "/all-apps/customer-hub/customers", icon: Users },
-      { label: "Estimates", href: "/all-apps/customer-hub/estimates", icon: Handshake }
+      { label: "Estimates", href: "/all-apps/customer-hub/estimates", icon: Handshake },
+      { label: "Sales Orders", href: "/all-apps/customer-hub/sales-orders", icon: FileText },
+      { label: "Delayed Charges", href: "/all-apps/customer-hub/delayed-charges", icon: FileText },
+      { label: "Delayed Credits", href: "/all-apps/customer-hub/delayed-credits", icon: FileText }
     ]
   }
   // Team (Employees, Contractors) is hidden: QBO's menu here has no Team. Its pages and data are untouched.

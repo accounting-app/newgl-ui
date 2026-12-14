@@ -1,6 +1,7 @@
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { DEFAULT_MILEAGE_RATE } from "@/lib/local-store/expenses-bills-types";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey } from "@/lib/local-store/use-local-collection";
 
 export type Vehicle = { id: string; name: string };
 export type MileageSettings = { vehicles: Vehicle[]; primaryVehicleId: string; favoriteLocations: string[]; ratePerMile: number };
@@ -26,11 +27,11 @@ export function addFavorite(settings: MileageSettings, place: string): MileageSe
   return { ...settings, favoriteLocations: [...settings.favoriteLocations, text] };
 }
 
-/** Mileage settings (vehicles, favorite places, rate), kept per company in this browser. */
+/** Mileage settings (vehicles, favorite places, rate), kept per company on the server. */
 export function useMileageSettings() {
   const { activeCompany } = useCompany();
   const key = activeCompany ? companyScopedKey(activeCompany.name, "mileage-settings") : "newgl:phase1:pending:mileage-settings";
-  const [stored, setStored] = usePersistedJSON<MileageSettings>(key, DEFAULT_MILEAGE_SETTINGS);
+  const [stored, setStored] = useCompanyData<MileageSettings>(key, DEFAULT_MILEAGE_SETTINGS);
   // A file saved by an older version may miss fields.
   const settings: MileageSettings = { ...DEFAULT_MILEAGE_SETTINGS, ...stored };
   return [settings, setStored] as const;

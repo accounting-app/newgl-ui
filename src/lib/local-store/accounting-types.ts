@@ -31,6 +31,8 @@ export type PendingBankTxn = {
   postedType?: "Deposit" | "Expense" | "Matched";
   /** The bank line was matched to a transaction that already existed; Undo must not void it. */
   matched?: boolean;
+  /** Every transaction of a match made of several. */
+  matchedIds?: string[];
   status: PendingTxnStatus;
   createdAt: string;
 };

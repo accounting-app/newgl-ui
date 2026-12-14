@@ -5,7 +5,7 @@ import { request } from "@/lib/services/http-service-container";
 // (see newgl-api's recurring-templates.ts): a saved transaction form plus a
 // schedule. Scheduled ones are posted by `runDueRecurring`, which the app
 // calls when it loads.
-export type RecurringKind = "EXPENSE" | "CHECK" | "DEPOSIT" | "SALES_RECEIPT" | "JOURNAL_ENTRY" | "BILL";
+export type RecurringKind = "EXPENSE" | "CHECK" | "DEPOSIT" | "SALES_RECEIPT" | "JOURNAL_ENTRY" | "BILL" | "CREDIT_MEMO" | "VENDOR_CREDIT" | "CREDIT_CARD_CREDIT";
 export type RecurringMode = "SCHEDULED" | "REMINDER" | "UNSCHEDULED";
 export type RecurringUnit = "DAY" | "WEEK" | "MONTH" | "YEAR";
 

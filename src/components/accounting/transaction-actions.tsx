@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { readCheckSettings } from "@/lib/print/check-settings";
+import { useCheckSettings } from "@/lib/print/use-check-settings";
 import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Transaction } from "@/modules/accounting/domain/models";
@@ -13,12 +13,13 @@ import type { Transaction } from "@/modules/accounting/domain/models";
 export function useTransactionPrint() {
   const { toast } = useToast();
   const { activeCompany } = useCompany();
+  const [checkSettings] = useCheckSettings(activeCompany?.name);
   return async (txn: Transaction | null, layout: "document" | "check" = "document") => {
     if (!txn) return toast({ variant: "info", title: "Save the transaction first, then print it" });
     try {
       const services = getServiceContainer();
       const [saved, accounts] = await Promise.all([services.transactionService.getTransactionById(txn.id), services.accountService.listAccounts()]);
-      printHtml(transactionPrintHtml(saved, accounts, activeCompany?.label || activeCompany?.name || "", layout, new Map(), readCheckSettings(activeCompany?.name ?? "")));
+      printHtml(transactionPrintHtml(saved, accounts, activeCompany?.label || activeCompany?.name || "", layout, new Map(), checkSettings));
     } catch (err) {
       toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
     }

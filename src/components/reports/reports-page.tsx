@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { Suspense, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,9 +25,10 @@ import { ReportHeaderBar } from "@/components/reports/report-header-bar";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
 import { ReportCardToolbar, type Density } from "@/components/reports/report-card-toolbar";
 import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
+import { useManagementReports } from "@/lib/reports/use-management-reports";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import {
@@ -37,6 +39,7 @@ import {
   signedImpact
 } from "@/lib/accounting/profit-loss";
 import { filterPostingsByPayee, payeeByTransaction } from "@/lib/reports/payee-filter";
+import { postingsByClassOrLocation, usedClassesAndLocations } from "@/lib/reports/class-filter";
 import { DEFAULT_REPORT_SETTINGS, formatReportAmount, preparedText, type ReportSettings } from "@/lib/reports/report-settings";
 import { rowsToCsv, rowsToTsv, tableToRows } from "@/lib/reports/table-export";
 import { getTransactionsForAccount } from "@/lib/accounting/drill-down";
@@ -640,6 +643,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
   const [settings, setSettings] = useState<ReportSettings>(DEFAULT_REPORT_SETTINGS);
   const [customizing, setCustomizing] = useState(false);
+  const [, setManagementReports] = useManagementReports();
   const [density, setDensity] = useState<Density>("compact");
   const [zoom, setZoom] = useState(100);
   const [tick, setTick] = useState(0);
@@ -652,8 +656,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const { toast } = useToast();
   // Save As / Run Presets and notes, kept per company in this browser.
   const reportKey = (domain: string) => (activeCompany ? companyScopedKey(activeCompany.name, domain) : `newgl:phase1:pending:${domain}`);
-  const [savedReports, setSavedReports] = usePersistedJSON<SavedReport<SavedReportState>[]>(reportKey("saved-reports"), []);
-  const [reportNotes, setReportNotes] = usePersistedJSON<Record<string, string>>(reportKey("report-notes"), {});
+  const [savedReports, setSavedReports] = useCompanyData<SavedReport<SavedReportState>[]>(reportKey("saved-reports"), []);
+  const [reportNotes, setReportNotes] = useCompanyData<Record<string, string>>(reportKey("report-notes"), {});
   const [noteOpen, setNoteOpen] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
   const [emailRequest, setEmailRequest] = useState<SendEmailRequest | null>(null);
@@ -761,10 +765,22 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   );
 
   const plPostings = useMemo(() => {
-    const basis = accountingMethod === "cash" ? buildCashBasisPostings(postings, invoices, bills) : postings;
     const { filterBy, filterValue } = settings.data;
-    return filterBy && filterValue ? filterPostingsByPayee(basis, payees, filterValue) : basis;
-  }, [accountingMethod, postings, invoices, bills, payees, settings.data]);
+    const tagged = (filterBy === "class" || filterBy === "location") && filterValue ? postingsByClassOrLocation(transactions, filterBy, filterValue) : null;
+    const source = tagged ?? postings;
+    const basis = accountingMethod === "cash" ? buildCashBasisPostings(source, invoices, bills) : source;
+    return !tagged && filterBy && filterValue ? filterPostingsByPayee(basis, payees, filterValue) : basis;
+  }, [accountingMethod, postings, transactions, invoices, bills, payees, settings.data]);
+  const used = useMemo(() => usedClassesAndLocations(transactions), [transactions]);
+
+  // The Balance Sheet takes the same filter, on the accrual lines. A filtered one leaves out the accounts' opening
+  // balances, which belong to no class, location or contact.
+  const [bsAccounts, bsPostings] = useMemo(() => {
+    const { filterBy, filterValue } = settings.data;
+    if (!filterBy || !filterValue) return [accounts, postings] as const;
+    const filtered = filterBy === "class" || filterBy === "location" ? postingsByClassOrLocation(transactions, filterBy, filterValue) : filterPostingsByPayee(postings, payees, filterValue);
+    return [accounts.map((a) => ({ ...a, openingBalance: 0 })), filtered] as const;
+  }, [accounts, postings, transactions, payees, settings.data]);
 
   const rowMode = settings.data.showRows;
   const profitAndLossData = useMemo(
@@ -773,8 +789,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   );
 
   const balanceSheetData = useMemo(
-    () => computeBalanceSheet(accounts, accountById, postings, fromDate, toDate),
-    [accounts, accountById, postings, fromDate, toDate]
+    () => computeBalanceSheet(bsAccounts, accountById, bsPostings, fromDate, toDate),
+    [bsAccounts, accountById, bsPostings, fromDate, toDate]
   );
 
   // Columnar mode wins over compare mode when both are selected, matching
@@ -801,9 +817,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     () =>
       columnarPeriods.map((period) => ({
         ...period,
-        data: computeBalanceSheet(accounts, accountById, postings, fromDate, period.to)
+        data: computeBalanceSheet(bsAccounts, accountById, bsPostings, fromDate, period.to)
       })),
-    [columnarPeriods, accounts, accountById, postings, fromDate]
+    [columnarPeriods, bsAccounts, accountById, bsPostings, fromDate]
   );
 
   const plCompareData = useMemo(
@@ -814,9 +830,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const bsCompareData = useMemo(
     () =>
       compareRange
-        ? computeBalanceSheet(accounts, accountById, postings, compareRange.from, compareRange.to)
+        ? computeBalanceSheet(bsAccounts, accountById, bsPostings, compareRange.from, compareRange.to)
         : null,
-    [compareRange, accounts, accountById, postings]
+    [compareRange, bsAccounts, accountById, bsPostings]
   );
 
   // Multi-column view models, shared shape for compare and columnar so the
@@ -983,6 +999,13 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     link.click();
     URL.revokeObjectURL(link.href);
   }
+  function addToManagement() {
+    const rows = reportRows();
+    if (rows.length === 0) return toast({ variant: "info", title: "There is nothing in this report to add" });
+    const period = isPl ? formatAsRange(fromDate, toDate) : `As of ${formatAsRange("", toDate)}`;
+    setManagementReports((current) => [...current, { id: crypto.randomUUID(), title: reportLabel, period, rows, addedAt: new Date().toISOString() }]);
+    toast({ variant: "success", title: "Added to Management reports" });
+  }
   function emailReport() {
     const rows = reportRows();
     if (rows.length === 0) return;
@@ -1016,8 +1039,15 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   );
 
   const prepared = generatedAt ? preparedText(generatedAt, { date: visual.datePrepared, time: visual.timePrepared }) : "";
+  const { filterBy: filteredBy, filterValue: filteredTo } = settings.data;
   const footer = (
     <>
+    {filteredBy && filteredTo ? (
+      <p className="mt-4 text-xs text-[var(--color-icon-secondary)]">
+        Filtered by {filteredBy}: {filteredTo}.
+        {!isPl && filteredBy === "class" ? " Class is recorded on lines only, so a Balance Sheet by class need not balance." : ""}
+      </p>
+    ) : null}
     {reportNotes[reportType] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{reportNotes[reportType]}</p> : null}
     {noteOpen ? (
       <div className="mt-6 print:hidden">
@@ -1134,6 +1164,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           onPrint={() => window.print()}
           onExport={exportCsv}
           onEmail={emailReport}
+          onAddToManagement={addToManagement}
         />
 
         {titleBlock}
@@ -1415,8 +1446,10 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           settings={settings}
           customerNames={customers.items.map((c) => c.name).sort((a, b) => a.localeCompare(b))}
           vendorNames={vendors.items.map((v) => v.name).sort((a, b) => a.localeCompare(b))}
+          classNames={used.classes}
+          locationNames={used.locations}
           hasTitles={isPl}
-          hasFilters={isPl}
+          hasFilters
           onApply={(next) => { setSettings(next); setCustomizing(false); }}
           onClose={() => setCustomizing(false)}
         />

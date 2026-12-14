@@ -2,12 +2,13 @@
 
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { COPY_TO_KEYS, takeCopiedDocument, type CopiedDocument } from "@/lib/accounting/document-lines";
 import { Handshake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import type { Estimate, EstimateStatus } from "@/lib/services/estimates-service";
+import type { CreateEstimateInput, Estimate, EstimateStatus } from "@/lib/services/estimates-service";
 import { useSalesData } from "@/components/sales/use-sales-data";
 import { createInvoice } from "@/lib/services/invoices-service";
 import { EstimateFormDrawer } from "@/components/customer-hub/estimate-form-drawer";
@@ -28,11 +29,23 @@ export function EstimatesPage() {
   const { toast } = useToast();
   const { customers, productsServices, estimates, addEstimate, addCustomer, updateEstimate, removeEstimate } = useSalesData();
   const [showDrawer, setShowDrawer] = useState(false);
+  const [copied, setCopied] = useState<CopiedDocument | undefined>(undefined);
+  // ?new=1&copy=1 opens a new estimate filled from the form that copied it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    if (params.get("copy") === "1") {
+      const draft = takeCopiedDocument(COPY_TO_KEYS.estimate);
+      if (draft) setCopied(draft);
+    }
+    setShowDrawer(true);
+  }, []);
+  const [editing, setEditing] = useState<Estimate | null>(null);
 
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const sorted = useMemo(() => [...estimates].sort((a, b) => b.estimateDate.localeCompare(a.estimateDate)), [estimates]);
 
-  async function handleSave(input: Omit<Estimate, "id" | "createdAt" | "status">) {
+  async function handleSave(input: CreateEstimateInput) {
     try {
       await addEstimate(input);
       setShowDrawer(false);
@@ -60,6 +73,8 @@ export function EstimatesPage() {
       const invoice = await createInvoice({
         customerId: estimate.customerId,
         productServiceId: estimate.productServiceId,
+        lines: estimate.lines,
+        taxRate: estimate.taxRate,
         invoiceDate: iso(today),
         dueDate: iso(due),
         amount: estimate.amount,
@@ -69,6 +84,17 @@ export function EstimatesPage() {
       toast({ variant: "success", title: `Invoice ${invoice.invoiceNumber ?? ""} created from this estimate`.replace("  ", " ") });
     } catch (err) {
       toast({ variant: "error", title: "Could not create an invoice", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  async function handleEdit(input: CreateEstimateInput) {
+    if (!editing) return;
+    try {
+      await updateEstimate(editing.id, input);
+      setEditing(null);
+      toast({ variant: "success", title: "Estimate updated" });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not update this estimate", description: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -113,7 +139,7 @@ export function EstimatesPage() {
         </div>
 
         {showDrawer ? (
-          <EstimateFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
+          <EstimateFormDrawer copied={copied} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
         ) : null}
       </>
     );
@@ -166,6 +192,9 @@ export function EstimatesPage() {
                         Create invoice
                       </button>
                     ) : null}
+                    <button type="button" onClick={() => setEditing(estimate)} className="font-medium text-[var(--color-link-action)] hover:underline">
+                      Edit
+                    </button>
                     <button type="button" onClick={() => handleDelete(estimate.id)} className="font-medium text-[var(--color-negative)] hover:underline">
                       Delete
                     </button>
@@ -177,8 +206,9 @@ export function EstimatesPage() {
         </table>
       </div>
 
+      {editing ? <EstimateFormDrawer estimate={editing} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleEdit} onClose={() => setEditing(null)} /> : null}
       {showDrawer ? (
-        <EstimateFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
+        <EstimateFormDrawer copied={copied} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSave} onClose={() => setShowDrawer(false)} />
       ) : null}
     </>
   );

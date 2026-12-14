@@ -29,3 +29,10 @@ export function withTags(details: Record<string, string> | undefined, tags: stri
   const next = clean ? { ...rest, tags: clean } : rest;
   return Object.keys(next).length > 0 ? next : undefined;
 }
+
+/** The transaction's details with one value set, or removed when it is blank. */
+export function withDetail(details: Record<string, string> | undefined, key: string, value: string): Record<string, string> | undefined {
+  const { [key]: _old, ...rest } = details ?? {};
+  const next = value.trim() ? { ...rest, [key]: value.trim() } : rest;
+  return Object.keys(next).length > 0 ? next : undefined;
+}

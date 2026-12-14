@@ -1,4 +1,5 @@
 import { BASE_API_URL } from "@/configuration";
+import type { DocumentLine } from "@/lib/accounting/document-lines";
 import { request } from "@/lib/services/http-service-container";
 
 // Estimates for the caller's CURRENTLY ACTIVE company (see newgl-api's
@@ -7,6 +8,9 @@ export type EstimateStatus = "OPEN" | "ACCEPTED" | "DECLINED";
 
 export type Estimate = {
   id: string;
+  lines?: DocumentLine[];
+  taxRate?: number;
+  taxAmount?: number;
   customerId: string;
   productServiceId?: string;
   estimateNumber?: string;
@@ -24,7 +28,10 @@ export type CreateEstimateInput = {
   estimateNumber?: string;
   estimateDate: string;
   expirationDate?: string;
-  amount: number;
+  /** Left out when `lines` are given. */
+  amount?: number;
+  lines?: DocumentLine[];
+  taxRate?: number;
   memo?: string;
 };
 

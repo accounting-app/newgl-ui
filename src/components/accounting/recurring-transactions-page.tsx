@@ -9,10 +9,10 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { RECURRING_CHANGED_EVENT, deleteRecurring, describeSchedule, listRecurring, runDueRecurring, updateRecurring } from "@/lib/services/recurring-service";
 import type { RecurringKind, RecurringMode, RecurringTemplate } from "@/lib/services/recurring-service";
 
-const KIND_LABEL: Record<RecurringKind, string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry", BILL: "Bill" };
+const KIND_LABEL: Record<RecurringKind, string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry", BILL: "Bill", CREDIT_MEMO: "Credit Memo", VENDOR_CREDIT: "Vendor Credit", CREDIT_CARD_CREDIT: "Credit Card Credit" };
 const MODE_LABEL: Record<RecurringMode, string> = { SCHEDULED: "Scheduled", REMINDER: "Reminder", UNSCHEDULED: "Unscheduled" };
 // The form each template kind is filled into (Sales Receipt has no "Make recurring").
-const FORM_ROUTE: Partial<Record<RecurringKind, string>> = { EXPENSE: "/expense", CHECK: "/check", DEPOSIT: "/deposit", JOURNAL_ENTRY: "/journal" };
+const FORM_ROUTE: Partial<Record<RecurringKind, string>> = { EXPENSE: "/expense", CHECK: "/check", DEPOSIT: "/deposit", JOURNAL_ENTRY: "/journal", SALES_RECEIPT: "/salesreceipt", BILL: "/all-apps/expenses-bills/bills", CREDIT_MEMO: "/creditmemo", VENDOR_CREDIT: "/vendorcredit", CREDIT_CARD_CREDIT: "/cccredit" };
 
 const TH = "px-3 py-3 text-left text-xs font-semibold uppercase text-[var(--color-text-global)]";
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });

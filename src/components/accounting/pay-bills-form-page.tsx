@@ -1,5 +1,6 @@
 "use client";
 
+import { checkNumbers } from "@/lib/print/print-queue";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useBillApprovals } from "@/lib/hooks/use-bill-approvals";
 import { approvalLabel, waitingFor } from "@/lib/bills/approvals";
@@ -154,7 +155,8 @@ export function PayBillsFormPage() {
     setSaving(true);
     setError(null);
     try {
-      for (const bill of chosen) await payBill(bill.id, { paymentAccountId: account.id, paymentDate: date });
+      const numbers = !printLater && /^\d+$/.test(startNo.trim()) ? checkNumbers(startNo, chosen.length) : [];
+      for (const [i, bill] of chosen.entries()) await payBill(bill.id, { paymentAccountId: account.id, paymentDate: date, referenceNumber: numbers[i], printLater });
       if (!printLater) {
         const following = String((Number(startNo) || 0) + chosen.length);
         setStartNo(following);

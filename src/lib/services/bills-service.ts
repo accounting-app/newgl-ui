@@ -15,8 +15,12 @@ export type Bill = {
   billDate: string;
   dueDate: string;
   amount: number;
+  /** Sales tax included in the amount. */
+  taxAmount?: number;
   categoryAccountId: string;
   memo?: string;
+  className?: string;
+  location?: string;
   status: BillStatus;
   postedTransactionId?: string;
   paymentTransactionId?: string;
@@ -33,8 +37,11 @@ export type CreateBillInput = {
   billDate: string;
   dueDate: string;
   amount: number;
+  taxAmount?: number;
   categoryAccountId: string;
   memo?: string;
+  className?: string;
+  location?: string;
 };
 
 export type UpdateBillInput = Partial<CreateBillInput>;
@@ -44,6 +51,10 @@ export type PayBillInput = {
   paymentDate?: string;
   /** Left out, the whole open balance is paid. */
   amount?: number;
+  /** The check number. */
+  referenceNumber?: string;
+  /** The check waits on the Print checks page. */
+  printLater?: boolean;
 };
 
 export function listBills(): Promise<Bill[]> {

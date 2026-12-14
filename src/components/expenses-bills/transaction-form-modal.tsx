@@ -1,14 +1,15 @@
 "use client";
 
+import { SuggestField, useUsedDetails } from "@/components/accounting/tags-field";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
 import { localTodayIso } from "@/shared/utils/date";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { AUTOFILL_MAX_BYTES, AUTOFILL_TYPES, buildAutofill } from "@/lib/ai/autofill";
 import { extractDocument } from "@/lib/services/ai-service";
-import { createRecurring } from "@/lib/services/recurring-service";
+import { createRecurring, updateRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
 import { findPayableAccount } from "@/lib/accounting/receivables";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
@@ -74,7 +75,7 @@ const today = () => localTodayIso();
 // the user asked to defer, not something to guess at here.
 /** What "Copy to Bill" on the expense form hands over. */
 export const BILL_COPY_KEY = "newgl:bill-copy:v1";
-export type BillDraft = { payee?: string; memo?: string; lines?: { categoryAccountId: string; description: string; amount: string }[] };
+export type BillDraft = { payee?: string; memo?: string; documentId?: string; lines?: { categoryAccountId: string; description: string; amount: string }[] };
 
 export type BillSaveInput = {
   vendorId: string;
@@ -82,8 +83,12 @@ export type BillSaveInput = {
   billDate: string;
   dueDate: string;
   amount: number;
+  /** Included in the amount. */
+  taxAmount?: number;
   categoryAccountId: string;
   memo: string;
+  className?: string;
+  location?: string;
 };
 
 export function TransactionFormModal({
@@ -93,6 +98,7 @@ export function TransactionFormModal({
   nextCheckNumber,
   initialPayeeId = "",
   initialDraft,
+  template,
   onSaveBill,
   onClose
 }: {
@@ -104,6 +110,8 @@ export function TransactionFormModal({
   initialPayeeId?: string;
   /** Pre-fills the memo and lines, e.g. from "Copy to Bill". */
   initialDraft?: BillDraft;
+  /** A saved recurring bill: "Use" fills the form from it, "Edit" also changes the template itself. */
+  template?: { template: RecurringTemplate; edit: boolean };
   /** Only meaningful for type "BILL" -- Bills already has real local
    * persistence (unlike Expense/Check/Vendor Credit/Credit Card Credit,
    * which need a real ledger transaction posted, deferred for now), so
@@ -116,10 +124,17 @@ export function TransactionFormModal({
   const { toast } = useToast();
   const attachments = useFormAttachments();
   const tpl = useRecurringTemplate();
+  const saved = template?.template.formState as { vendorId?: string; memo?: string; lines?: LineItem[] } | undefined;
+  const loadTemplate = tpl.load;
+  useEffect(() => {
+    if (template?.edit) loadTemplate(template.template);
+    // Once, when the pop-up opens with its template.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [template]);
   const autofillInput = useRef<HTMLInputElement>(null);
   const [autofilling, setAutofilling] = useState(false);
   const [autofillNote, setAutofillNote] = useState("");
-  const [payeeId, setPayeeId] = useState(initialPayeeId);
+  const [payeeId, setPayeeId] = useState(saved?.vendorId ?? initialPayeeId);
   const [paymentAccountId, setPaymentAccountId] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
   const [billDate, setBillDate] = useState(today());
@@ -130,8 +145,9 @@ export function TransactionFormModal({
   const [refNo, setRefNo] = useState("");
   const [checkNo, setCheckNo] = useState(String(nextCheckNumber));
   const [printLater, setPrintLater] = useState(false);
-  const [memo, setMemo] = useState(initialDraft?.memo ?? "");
+  const [memo, setMemo] = useState(saved?.memo ?? initialDraft?.memo ?? "");
   const [lines, setLines] = useState<LineItem[]>(() => {
+    if (saved?.lines?.length) return saved.lines.map((l) => ({ ...newLineItem(), categoryAccountId: l.categoryAccountId, description: l.description, amount: l.amount }));
     const copied = (initialDraft?.lines ?? []).filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ ...newLineItem(), categoryAccountId: l.categoryAccountId, description: l.description ?? "", amount: l.amount ?? "" }));
     return copied.length > 0 ? copied : [newLineItem(), newLineItem()];
   });
@@ -147,7 +163,13 @@ export function TransactionFormModal({
     .map((a) => ({ value: a.id, label: a.name }));
   const selectedPaymentAccount = accounts.find((a) => a.id === paymentAccountId);
 
-  const total = lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
+  // Sales tax paid on a purchase is part of its cost, so it goes into the bill's category.
+  const [tax, setTax] = useState("");
+  const [className, setClassName] = useState("");
+  const [location, setLocation] = useState("");
+  const usedDetails = useUsedDetails();
+  const taxAmount = type === "BILL" ? Math.max(0, Math.round((Number(tax) || 0) * 100) / 100) : 0;
+  const total = Math.round((lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) + taxAmount) * 100) / 100;
 
   function updateLine(id: string, patch: Partial<LineItem>) {
     setLines((current) => current.map((l) => (l.id === id ? { ...l, ...patch } : l)));
@@ -171,6 +193,9 @@ export function TransactionFormModal({
     setTerms("");
     setBillNo("");
     setMemo("");
+    setTax("");
+    setClassName("");
+    setLocation("");
     setLines([newLineItem(), newLineItem()]);
   }
 
@@ -178,7 +203,7 @@ export function TransactionFormModal({
   function printBill() {
     const vendorName = vendors.find((v) => v.id === payeeId)?.name ?? "";
     const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
-    printHtml(billFormPrintHtml({ vendorName, billNo, billDate, dueDate, memo, total, lines: lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ category: accountName(l.categoryAccountId), description: l.description, amount: Number(l.amount) || 0 })) }));
+    printHtml(billFormPrintHtml({ vendorName, billNo, billDate, dueDate, memo, total, lines: [...lines.filter((l) => l.categoryAccountId || Number(l.amount) > 0).map((l) => ({ category: accountName(l.categoryAccountId), description: l.description, amount: Number(l.amount) || 0 })), ...(taxAmount > 0 ? [{ category: "Sales tax", description: "", amount: taxAmount }] : [])] }));
   }
 
   // Autofill from file: the AI reads the document; the form is filled for review, categories stay empty.
@@ -222,22 +247,23 @@ export function TransactionFormModal({
       let payableId = findPayableAccount(accounts as never)?.id;
       if (!payableId) payableId = (await services.accountService.createAccount({ code: String(2000 + accounts.length), name: "Accounts Payable", category: "ACCOUNTS_PAYABLE", currency: "USD" })).id;
       const dueDays = Math.max(0, Math.round((Date.parse(dueDate) - Date.parse(billDate)) / 86_400_000));
-      await createRecurring({
+      const body = {
         ...head,
-        kind: "BILL",
         payload: {
           memo: memo.trim() || undefined,
           payee: vendor.name,
           accountLabel: accounts.find((a) => a.id === category.categoryAccountId)?.name,
           postings: [
-            { accountId: category.categoryAccountId, type: "DEBIT", amount: total },
-            { accountId: payableId, type: "CREDIT", amount: total }
+            { accountId: category.categoryAccountId, type: "DEBIT" as const, amount: total },
+            { accountId: payableId, type: "CREDIT" as const, amount: total }
           ],
           bill: { vendorId: vendor.id, billNumber: billNo.trim() || undefined, dueDays }
         },
         formState: { vendorId: vendor.id, memo, lines }
-      });
-      toast({ variant: "success", title: "Recurring bill saved" });
+      };
+      if (tpl.id) await updateRecurring(tpl.id, body);
+      else await createRecurring({ ...body, kind: "BILL" });
+      toast({ variant: "success", title: tpl.id ? "Recurring bill updated" : "Recurring bill saved" });
       onClose();
     } catch (err) {
       toast({ variant: "error", title: "Could not save this template", description: err instanceof Error ? err.message : undefined });
@@ -262,6 +288,9 @@ export function TransactionFormModal({
           billDate,
           dueDate,
           amount: total,
+          taxAmount,
+          className: className.trim() || undefined,
+          location: location.trim() || undefined,
           categoryAccountId: category.categoryAccountId,
           memo: memo.trim()
         });
@@ -274,11 +303,7 @@ export function TransactionFormModal({
       }
       return;
     }
-    toast({
-      variant: "info",
-      title: "Not saved",
-      description: `${TITLES[type]} isn't available yet, so nothing was recorded.`
-    });
+    // The other types (vendor credit, credit card credit) open their own full forms and never reach this pop-up.
     if (andClose) onClose();
   }
 
@@ -560,8 +585,23 @@ export function TransactionFormModal({
                     Clear all lines
                   </Button>
                 </div>
-                <p className="text-sm font-semibold text-[var(--color-text-global)]">Total {formatMoney(total)}</p>
+                <div className="flex items-center gap-4">
+                  {type === "BILL" ? (
+                    <label className="flex items-center gap-2 text-sm">
+                      Sales tax
+                      <span className="w-32"><NumberField size="sm" currency placeholder="0.00" aria-label="Sales tax" value={tax} onChange={(e) => setTax(e.target.value)} /></span>
+                    </label>
+                  ) : null}
+                  <p className="text-sm font-semibold text-[var(--color-text-global)]">Total {formatMoney(total)}</p>
+                </div>
               </div>
+
+              {type === "BILL" ? (
+                <div className="mt-4 flex flex-wrap gap-4">
+                  <div className="w-60"><SuggestField id="bill-class" label="Class" value={className} onChange={setClassName} suggestions={usedDetails.classes} /></div>
+                  <div className="w-60"><SuggestField id="bill-location" label="Location" value={location} onChange={setLocation} suggestions={usedDetails.locations} /></div>
+                </div>
+              ) : null}
 
               <div className="mt-6 grid grid-cols-2 gap-6">
                 <div>

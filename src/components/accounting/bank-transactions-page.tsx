@@ -1,16 +1,19 @@
 "use client";
 
+import { useCompanyCollection, useCompanyData } from "@/lib/local-store/use-company-data";
 import { LinkBankDialog } from "@/components/accounting/link-bank-dialog";
 import { acknowledgeBankFeedLines, getBankFeedLines, getBankFeedStatus, syncBankFeeds } from "@/lib/services/bank-feeds-service";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CreditCard, Landmark, Paperclip, MessageSquare, Pencil, Plus, Printer, RefreshCw, Search, Settings, Share, X } from "lucide-react";
 import { BankLineCommentsModal, type LineComment } from "@/components/accounting/bank-line-comments";
-import { findMatches } from "@/lib/accounting/bank-match";
+import { listBills, payBill, type Bill } from "@/lib/services/bills-service";
+import { listInvoices, payInvoice, type Invoice } from "@/lib/services/invoices-service";
+import { findCombinedMatches, findMatches } from "@/lib/accounting/bank-match";
 import { BankTxnDetailForm, PURPOSE_OPTIONS } from "@/components/accounting/bank-txn-detail-form";
 import { CategorySuggestionMarker, PayeeSuggestionMarker } from "@/components/accounting/bank-txn-row-suggestion";
 import { suggestionKey, useStoredSuggestions } from "@/lib/bank-txn-suggestions-store";
@@ -33,7 +36,7 @@ import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
-import { companyScopedKey, localId, usePersistedJSON, useLocalCollection } from "@/lib/local-store/use-local-collection";
+import { companyScopedKey, localId, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import type { PendingBankTxn, PendingTxnStatus } from "@/lib/local-store/accounting-types";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
@@ -106,6 +109,7 @@ type DisplayRow = {
   postedTransactionId?: string;
   postedType?: string;
   matched?: boolean;
+  matchedIds?: string[];
   splitLineCount?: number;
   /** True for local-only staging rows (deletable); false/undefined for real transactions (not something this Phase-1 screen can delete). */
   isLocal?: boolean;
@@ -129,8 +133,8 @@ export function BankTransactionsPage() {
   const services = useMemo(() => getServiceContainer(), []);
   const [accounts, setAccounts] = useState<Account[]>([]);
   // Settings (rows per page) and the account order set in "Reorder accounts", kept per company in this browser.
-  // Comments and messages on bank lines, kept per company in this browser, by bank line id.
-  const [lineComments, setLineComments] = usePersistedJSON<Record<string, LineComment[]>>(
+  // Comments and messages on bank lines, kept per company on the server, by bank line id.
+  const [lineComments, setLineComments] = useCompanyData<Record<string, LineComment[]>>(
     activeCompany ? companyScopedKey(activeCompany.name, "bank-line-comments") : "newgl:phase1:pending:bank-line-comments",
     {}
   );
@@ -170,6 +174,10 @@ export function BankTransactionsPage() {
     return counts;
   }, [bankFiles.all]);
   const [postedTransactions, setPostedTransactions] = useState<Transaction[]>([]);
+  // Open invoices and bills: a bank line can be the money that settles one.
+  const [openDocuments, setOpenDocuments] = useState<{ invoices: Invoice[]; bills: Bill[] }>({ invoices: [], bills: [] });
+  const loadDocuments = useCallback(() => void Promise.all([listInvoices(), listBills()]).then(([invoices, bills]) => setOpenDocuments({ invoices: invoices.filter((i) => i.status === "OPEN"), bills: bills.filter((b) => b.status === "OPEN") })).catch(() => undefined), []);
+  useEffect(loadDocuments, [loadDocuments]);
   const router = useRouter();
   const reloadAccounts = () => services.accountService.listAccounts().then(setAccounts).catch(() => setAccounts([]));
   useEffect(() => {
@@ -245,7 +253,7 @@ export function BankTransactionsPage() {
   }, [selectedAccountId]);
 
   const txnsKey = activeCompany ? companyScopedKey(activeCompany.name, "pending-bank-txns") : null;
-  const { items: allTxns, hydrated, add, update, remove } = useLocalCollection<PendingBankTxn>(
+  const { items: allTxns, hydrated, add, update, remove } = useCompanyCollection<PendingBankTxn>(
     txnsKey ?? "newgl:phase1:pending:pending-bank-txns"
   );
   const [showLinkBank, setShowLinkBank] = useState(false);
@@ -346,7 +354,7 @@ export function BankTransactionsPage() {
   // A staged row that Post turned into a real transaction would otherwise show
   // twice (as itself and as that transaction): keep the staged one, which has Undo.
   const postedRows = useMemo(() => {
-    const stagedIds = new Set(locallyPostedRows.map((r) => r.postedTransactionId).filter(Boolean));
+    const stagedIds = new Set(locallyPostedRows.flatMap((r) => [r.postedTransactionId, ...(r.matchedIds ?? [])]).filter(Boolean));
     return [...realPostedRows.filter((r) => !stagedIds.has(r.id)), ...locallyPostedRows].sort((a, b) => b.date.localeCompare(a.date));
   }, [realPostedRows, locallyPostedRows]);
   const filteredTxns = useMemo(
@@ -601,29 +609,61 @@ export function BankTransactionsPage() {
     }
   }
 
-  // Match: this bank line is the same money as a transaction that is already in the books, so nothing new is posted.
-  function matchRow(txn: DisplayRow, matchedId: string) {
+  // Match: this bank line is the same money as something already in the books. For an open invoice or bill the
+  // payment is recorded first (Undo then voids it); otherwise nothing new is posted.
+  async function matchRow(txn: DisplayRow, matchedId: string) {
+    const [kind, id] = matchedId.split(":");
+    if (id && (kind === "invoice" || kind === "bill")) {
+      try {
+        const paid = kind === "invoice" ? await payInvoice(id, { depositAccountId: selectedAccountId, paymentDate: txn.date }) : await payBill(id, { paymentAccountId: selectedAccountId, paymentDate: txn.date });
+        const payee = kind === "invoice" ? customers.find((c) => c.id === openDocuments.invoices.find((i) => i.id === id)?.customerId)?.name : vendors.find((v) => v.id === openDocuments.bills.find((x) => x.id === id)?.vendorId)?.name;
+        update(txn.id, { status: "POSTED", postedTransactionId: paid.paymentTransactionId, postedType: "Matched", matched: false, ...(payee ? { payee } : {}) });
+        toast({ variant: "success", title: "Payment recorded and matched" });
+        setExpandedId(null);
+        loadDocuments();
+        await refreshLedgerData();
+      } catch (err) {
+        toast({ variant: "error", title: "Could not record the payment", description: err instanceof Error ? err.message : undefined });
+      }
+      return;
+    }
+    if (id && kind === "txns") {
+      const ids = id.split(",");
+      update(txn.id, { status: "POSTED", postedTransactionId: ids[0], matchedIds: ids, postedType: "Matched", matched: true });
+      toast({ variant: "success", title: `Matched to ${ids.length} transactions` });
+      setExpandedId(null);
+      return;
+    }
     update(txn.id, { status: "POSTED", postedTransactionId: matchedId, postedType: "Matched", matched: true });
     toast({ variant: "success", title: "Matched to the existing transaction" });
     setExpandedId(null);
   }
-  const takenForMatching = useMemo(() => new Set(allTxns.map((t) => t.postedTransactionId).filter((id): id is string => Boolean(id))), [allTxns]);
-  const matchOptions = (txn: DisplayRow) =>
-    findMatches(txn, postedTransactions, selectedAccountId, takenForMatching).map((t) => ({
-      id: t.id,
-      date: t.transactionDate,
-      type: t.type.charAt(0) + t.type.slice(1).toLowerCase().replaceAll("_", " "),
-      payee: t.payee ?? "",
-      memo: t.memo ?? "",
-      amount: txn.received ?? txn.spent ?? 0
+  const takenForMatching = useMemo(() => new Set(allTxns.flatMap((t) => [t.postedTransactionId, ...(t.matchedIds ?? [])]).filter((id): id is string => Boolean(id))), [allTxns]);
+  const typeLabel = (type: string) => type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
+  const matchOptions = (txn: DisplayRow) => {
+    const amount = txn.received ?? txn.spent ?? 0;
+    const same = (value: number) => Math.round(value * 100) === Math.round(amount * 100);
+    const single = findMatches(txn, postedTransactions, selectedAccountId, takenForMatching).map((t) => ({ id: t.id, date: t.transactionDate, type: typeLabel(t.type), payee: t.payee ?? "", memo: t.memo ?? "", amount }));
+    const combined = findCombinedMatches(txn, postedTransactions, selectedAccountId, takenForMatching).map((group) => ({
+      id: `txns:${group.map((t) => t.id).join(",")}`,
+      date: group[0]!.transactionDate,
+      type: `${group.length} transactions`,
+      payee: [...new Set(group.map((t) => t.payee).filter(Boolean))].join(", "),
+      memo: group.map((t) => `${typeLabel(t.type)} ${t.referenceNumber ?? ""}`.trim()).join(" + "),
+      amount
     }));
+    const documents = txn.received
+      ? openDocuments.invoices.filter((i) => same(i.openBalance)).map((i) => ({ id: `invoice:${i.id}`, date: i.invoiceDate, type: "Open invoice", payee: customers.find((c) => c.id === i.customerId)?.name ?? "", memo: `Records the payment of invoice ${i.invoiceNumber ?? ""}`.trim(), amount }))
+      : openDocuments.bills.filter((b) => same(b.openBalance)).map((b) => ({ id: `bill:${b.id}`, date: b.billDate, type: "Open bill", payee: vendors.find((v) => v.id === b.vendorId)?.name ?? "", memo: `Records the payment of bill ${b.billNumber ?? ""}`.trim(), amount }));
+    return [...single, ...documents, ...combined];
+  };
 
   // Undo voids the ledger transaction Post made and puts the row back in Pending.
   async function undoRow(txn: DisplayRow, options: { quiet?: boolean } = {}): Promise<boolean> {
     try {
       // A matched line only lets go of the transaction it was matched to; that transaction stays as it was.
       if (txn.postedTransactionId && !txn.matched) await services.transactionService.voidTransaction(txn.postedTransactionId);
-      update(txn.id, { status: "PENDING", postedTransactionId: undefined, postedType: undefined, matched: undefined, splitLineCount: undefined });
+      update(txn.id, { status: "PENDING", postedTransactionId: undefined, postedType: undefined, matched: undefined, matchedIds: undefined, splitLineCount: undefined });
       if (!options.quiet) toast({ variant: "success", title: "Transaction moved back to Pending" });
       await refreshLedgerData();
       return true;
@@ -1341,7 +1381,7 @@ export function BankTransactionsPage() {
                       <BankTxnDetailForm
                         txn={txn}
                         matches={matchOptions(txn)}
-                        onMatch={(id) => matchRow(txn, id)}
+                        onMatch={(id) => void matchRow(txn, id)}
                         payeeOptions={vendorOptions}
                         accountOptions={expenseAccountOptions}
                         onChange={(patch) => update(txn.id, patch)}

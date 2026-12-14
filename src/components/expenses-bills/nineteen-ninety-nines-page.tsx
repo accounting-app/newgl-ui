@@ -11,6 +11,7 @@ import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { useVendors } from "@/lib/hooks/use-vendors";
@@ -44,6 +45,22 @@ function maskTaxId(value: string): string {
   const digits = value.replace(/\D/g, "");
   if (digits.length < 4) return value;
   return `XX-XXX${digits.slice(-4)}`;
+}
+
+// What each recipient was actually paid in the tax year: paid bills only (a draft or open bill hasn't moved money yet).
+function paidByVendor(bills: Bill[], taxYear: string): Map<string, number> {
+  const totals = new Map<string, number>();
+  bills.filter((b) => b.paidAmount > 0 && b.billDate.startsWith(taxYear)).forEach((b) => totals.set(b.vendorId, (totals.get(b.vendorId) ?? 0) + b.paidAmount));
+  return totals;
+}
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 // -- E-file tab -----------------------------------------------------------
@@ -193,25 +210,7 @@ function RecipientsTab({
     return contractors.filter((v) => (query === "" || v.name.toLowerCase().includes(query)) && (statusFilter === "" || v.status === statusFilter));
   }, [contractors, search, statusFilter]);
 
-  // What each recipient was actually paid in the selected tax year --
-  // paid bills only (a DRAFT/OPEN bill hasn't moved money yet), per the
-  // plan doc's "vendors + their paid-bill totals for the tax year".
-  const paidTotalByVendor = useMemo(() => {
-    const totals = new Map<string, number>();
-    bills
-      .filter((b) => b.paidAmount > 0 && b.billDate.startsWith(taxYear))
-      .forEach((b) => totals.set(b.vendorId, (totals.get(b.vendorId) ?? 0) + b.paidAmount));
-    return totals;
-  }, [bills, taxYear]);
-
-  function download(name: string, text: string) {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
+  const paidTotalByVendor = useMemo(() => paidByVendor(bills, taxYear), [bills, taxYear]);
 
   async function importW9s(file: File) {
     const { updates, messages } = planW9Import(await file.text(), vendors);
@@ -418,9 +417,15 @@ function RecipientsTab({
 }
 
 // -- Completed forms tab -----------------------------------------------------
-function CompletedFormsTab() {
+function CompletedFormsTab({ vendors, bills }: { vendors: Vendor[]; bills: Bill[] }) {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  // Nothing is filed from here, so the summary is of what there is to file: the contractors and what bills paid them.
+  const paid = paidByVendor(bills, year);
+  const recipients = vendors.filter((v) => v.is1099Contractor).map((v) => ({ name: v.name, taxId: v.taxId ? maskTaxId(v.taxId) : "Missing", w9: v.w9Received ? "Received" : "Missing", total: paid.get(v.id) ?? 0 }));
+  const total = recipients.reduce((sum, r) => sum + r.total, 0);
+  const downloadSummary = () => download(`1099-summary-${year}.csv`, [["Recipient", "TIN/SSN", "W-9", `Paid by bills (${year})`], ...recipients.map((r) => [r.name, r.taxId, r.w9, r.total.toFixed(2)])].map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(",")).join("\n"));
 
   return (
     <div>
@@ -444,10 +449,10 @@ function CompletedFormsTab() {
           </div>
         </div>
         <div className="flex gap-2">
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <button type="button" onClick={() => setSummaryOpen(true)} className="rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-hover)]">
             View summary
           </button>
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+          <button type="button" onClick={downloadSummary} className="rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-hover)]">
             Download
           </button>
         </div>
@@ -484,6 +489,23 @@ function CompletedFormsTab() {
         <span>of 1</span>
         <IconButton icon={ChevronRight} label="Next page" size="sm" disabled />
       </div>
+
+      <Modal open={summaryOpen} onClose={() => setSummaryOpen(false)} title={`1099 summary for ${year}`}>
+        <p className="mb-3 text-sm">Not filed. These are your 1099 contractors and what paid bills add up to for {year}.</p>
+        {recipients.length === 0 ? (
+          <p className="text-sm">No vendors are marked as 1099 contractors.</p>
+        ) : (
+          <table className="w-full border-collapse text-sm">
+            <thead><tr className="border-b border-[var(--color-divider-tertiary)] text-left"><th className="py-2">Recipient</th><th>TIN/SSN</th><th>W-9</th><th className="text-right">Paid</th></tr></thead>
+            <tbody>
+              {recipients.map((r) => (
+                <tr key={r.name} className="border-b border-[var(--color-divider-tertiary)]"><td className="py-2">{r.name}</td><td>{r.taxId}</td><td>{r.w9}</td><td className="text-right">{formatMoney(r.total)}</td></tr>
+              ))}
+              <tr className="font-semibold"><td className="py-2" colSpan={3}>Total</td><td className="text-right">{formatMoney(total)}</td></tr>
+            </tbody>
+          </table>
+        )}
+      </Modal>
     </div>
   );
 }
@@ -538,7 +560,7 @@ export function NineteenNinetyNinesPage() {
 
       {tab === "efile" ? <EFileTab onGoToRecipients={() => setTab("recipients")} /> : null}
       {tab === "recipients" ? <RecipientsTab vendors={vendors} bills={bills} hydrated={hydrated} updateVendor={update} /> : null}
-      {tab === "completed" ? <CompletedFormsTab /> : null}
+      {tab === "completed" ? <CompletedFormsTab vendors={vendors} bills={bills} /> : null}
     </>
   );
 }

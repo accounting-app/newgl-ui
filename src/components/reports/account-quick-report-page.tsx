@@ -1,5 +1,6 @@
 "use client";
 
+import { SavedReportControls } from "@/components/reports/saved-report-controls";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -59,9 +60,10 @@ function AccountQuickReport() {
           <div className="w-44"><InputField label="From" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></div>
           <div className="w-44"><InputField label="To" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SavedReportControls reportType={`account-quick:${accountId}`} state={{ fromDate, toDate }} onRun={(saved) => { setFromDate(saved.fromDate); setToDate(saved.toDate); }} />
           <Button variant="secondary" size="sm" disabled={lines.length === 0} onClick={() => downloadCsv(listData(), "account-quickreport")}>Export</Button>
-          <Button variant="secondary" size="sm" disabled={lines.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))}>Print</Button>
+          <Button variant="secondary" size="sm" disabled={lines.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.label || activeCompany.name))}>Print</Button>
         </div>
       </div>
       <div className="mx-auto max-w-[900px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-5">

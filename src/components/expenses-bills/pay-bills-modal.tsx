@@ -9,6 +9,8 @@ import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import type { Account } from "@/modules/accounting/domain/models";
 import type { Bill } from "@/lib/services/bills-service";
+import { approvalLabel, waitingFor } from "@/lib/bills/approvals";
+import { useBillApprovals } from "@/lib/hooks/use-bill-approvals";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -50,10 +52,14 @@ export function PayBillsModal({
 
   const selectedBills = useMemo(() => bills.filter((b) => selectedIds.has(b.id)), [bills, selectedIds]);
   const totalAmount = useMemo(() => selectedBills.reduce((sum, b) => sum + b.openBalance, 0), [selectedBills]);
-  const allSelected = bills.length > 0 && selectedIds.size === bills.length;
+  const approvals = useBillApprovals();
+  const approvalOn = approvals.settings.billApproval || approvals.settings.paymentApproval;
+  const waiting = (billId: string) => waitingFor(approvals.settings, approvals.state, billId);
+  const payable = bills.filter((b) => !waiting(b.id));
+  const allSelected = payable.length > 0 && selectedIds.size === payable.length;
 
   function toggleAll(checked: boolean) {
-    setSelectedIds(checked ? new Set(bills.map((b) => b.id)) : new Set());
+    setSelectedIds(checked ? new Set(payable.map((b) => b.id)) : new Set());
   }
   function toggleOne(billId: string, checked: boolean) {
     setSelectedIds((current) => {
@@ -154,13 +160,14 @@ export function PayBillsModal({
                       <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Bill No</th>
                       <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Due date</th>
                       <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Open balance</th>
+                      {approvalOn ? <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Approval</th> : null}
                     </tr>
                   </thead>
                   <tbody className="content-table">
                     {bills.map((bill) => (
                       <tr key={bill.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                         <td className="p-2 align-top">
-                          <Checkbox checked={selectedIds.has(bill.id)} onChange={(e) => toggleOne(bill.id, e.target.checked)} aria-label={`Select bill ${bill.billNumber ?? bill.id}`} />
+                          <Checkbox checked={selectedIds.has(bill.id)} disabled={Boolean(waiting(bill.id))} onChange={(e) => toggleOne(bill.id, e.target.checked)} aria-label={`Select bill ${bill.billNumber ?? bill.id}`} />
                         </td>
                         <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] font-medium text-[var(--color-text-global)]">
                           {vendorNameById.get(bill.vendorId) ?? "Unknown vendor"}
@@ -168,6 +175,16 @@ export function PayBillsModal({
                         <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{bill.billNumber || "--"}</td>
                         <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(bill.dueDate)}</td>
                         <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{formatMoney(bill.openBalance)}</td>
+                        {approvalOn ? (
+                          <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">
+                            {approvalLabel(approvals.settings, approvals.state, bill.id)}
+                            {waiting(bill.id) ? (
+                              <button type="button" onClick={() => approvals.approve(bill.id, waiting(bill.id)!)} className="ml-3 font-medium text-[var(--color-link-action)] hover:underline">
+                                Approve
+                              </button>
+                            ) : null}
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>

@@ -36,7 +36,7 @@ export function unappliedPayments(
   applied: ReadonlyMap<string, number>,
   name: string,
   contact: keyof typeof SIDES = "customer"
-): { id: string; date: string; original: number; amount: number }[] {
+): { id: string; date: string; original: number; amount: number; type: Transaction["type"] }[] {
   const side = SIDES[contact];
   const accountIds = new Set(accounts.filter((account) => account.category === side.category).map((account) => account.id));
   if (!name) return [];
@@ -45,7 +45,7 @@ export function unappliedPayments(
     .map((txn) => {
       const original = txn.postings.filter((p) => p.type === side.posting && accountIds.has(p.accountId)).reduce((sum, p) => sum + Math.round(p.amount * 100), 0);
       const left = original - Math.round((applied.get(txn.id) ?? 0) * 100);
-      return { id: txn.id, date: txn.transactionDate, original: original / 100, amount: left / 100 };
+      return { id: txn.id, date: txn.transactionDate, original: original / 100, amount: left / 100, type: txn.type };
     })
     .filter((credit) => credit.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date));

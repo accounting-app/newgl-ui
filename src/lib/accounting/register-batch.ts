@@ -22,6 +22,8 @@ export type BatchEditFields = {
   account: boolean;
   memo: boolean;
   memoMode: BatchMemoMode;
+  className: boolean;
+  location: boolean;
   reconcileStatus: boolean;
 };
 
@@ -31,6 +33,9 @@ export type BatchEditValues = {
   payee: string;
   accountId: string;
   memo: string;
+  /** Left blank, the chosen rows lose their class or location. */
+  className: string;
+  location: string;
   /** Pending ("") or Cleared ("C") -- Reconciled only comes from finishing a reconciliation. */
   reconcileStatus: "" | "C";
 };
@@ -44,6 +49,8 @@ export const EMPTY_BATCH_FIELDS: BatchEditFields = {
   account: false,
   memo: false,
   memoMode: "replace",
+  className: false,
+  location: false,
   reconcileStatus: false
 };
 
@@ -53,11 +60,13 @@ export const EMPTY_BATCH_VALUES: BatchEditValues = {
   payee: "",
   accountId: "",
   memo: "",
+  className: "",
+  location: "",
   reconcileStatus: ""
 };
 
 export function hasBatchFieldSelected(fields: BatchEditFields): boolean {
-  return fields.date || fields.refNo || fields.payee || fields.account || fields.memo || fields.reconcileStatus;
+  return fields.date || fields.refNo || fields.payee || fields.account || fields.memo || fields.className || fields.location || fields.reconcileStatus;
 }
 
 /**
@@ -191,6 +200,8 @@ export function buildBatchUpdates(
       memo: fields.memo ? applyMemo(entry.memo, values.memo.trim(), fields.memoMode) : entry.memo
     };
     if (fields.account) update.counterpartyAccountId = values.accountId;
+    if (fields.className) update.className = values.className.trim();
+    if (fields.location) update.location = values.location.trim();
     if (fields.reconcileStatus) update.reconcileStatus = values.reconcileStatus;
     return update;
   });

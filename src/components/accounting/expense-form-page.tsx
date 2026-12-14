@@ -1,5 +1,6 @@
 "use client";
 
+import { COPY_TO_KEYS } from "@/lib/accounting/document-lines";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { localTodayIso } from "@/shared/utils/date";
@@ -33,6 +34,9 @@ import type { RecurringTemplate } from "@/lib/services/recurring-service";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { LocationJeDialog } from "@/components/accounting/location-je-dialog";
+import { DOCUMENT_KINDS, documentCopyKey } from "@/lib/documents/kinds";
+import type { DocumentKind } from "@/lib/services/documents-service";
 
 type Line = { id: string; categoryAccountId: string; description: string; amount: string; className: string };
 
@@ -119,6 +123,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const saveMenuRef = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<"copy" | "settings" | null>(null);
+  const [locationJeOpen, setLocationJeOpen] = useState(false);
   const [copyTarget, setCopyTarget] = useState("");
   const [copyCardOpen, setCopyCardOpen] = useState(true);
   const [columns, setColumns] = useState<Columns>({ description: true, amount: true, class: false });
@@ -434,15 +439,15 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     }
   }
   // Sales Receipt: the payee becomes the customer; each line keeps its description and amount (the service is chosen there).
-  function copyToSalesReceipt() {
+  function copyToSalesReceipt(refund = false) {
     const filled = lines.filter((l) => l.description || Number(l.amount) > 0);
     try {
-      window.localStorage.setItem("newgl:sales-receipt-copy:v1", JSON.stringify({ payee, memo, lines: filled.map(({ description, amount }) => ({ description, amount })) }));
+      window.localStorage.setItem(refund ? "newgl:refund-copy:v1" : "newgl:sales-receipt-copy:v1", JSON.stringify({ payee, memo, lines: filled.map(({ description, amount }) => ({ description, amount })) }));
     } catch {
       toast({ variant: "error", title: "Could not copy this expense" });
       return;
     }
-    window.open("/salesreceipt?rt=close&copy=1", "_blank");
+    window.open(refund ? "/refundreceipt?rt=close&copy=1" : "/salesreceipt?rt=close&copy=1", "_blank");
     setPanel(null);
     setCopyTarget("");
   }
@@ -481,12 +486,83 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     setPanel(null);
     setCopyTarget("");
   }
+  // Invoice and Estimate: each line keeps its description (or its category's name) and amount; the customer and items are chosen there.
+  function copyToDocument(kind: "invoice" | "estimate") {
+    const filled = lines.filter((l) => Number(l.amount) > 0);
+    if (filled.length === 0) {
+      toast({ variant: "error", title: "Enter at least one line with an amount first" });
+      return;
+    }
+    const copied = filled.map((l) => ({ description: l.description || accounts.find((a) => a.id === l.categoryAccountId)?.name || "", amount: l.amount }));
+    try {
+      window.localStorage.setItem(COPY_TO_KEYS[kind], JSON.stringify({ memo, lines: copied }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open(kind === "invoice" ? "/all-apps/sales-get-paid/invoices?new=1&copy=1" : "/all-apps/customer-hub/estimates?new=1&copy=1", "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
+  // Credit memo, vendor credit and credit card credit: the payee, memo and lines go to a new one.
+  function copyToCredit(path: "creditmemo" | "vendorcredit" | "cccredit") {
+    const filled = lines.filter((l) => Number(l.amount) > 0);
+    if (filled.length === 0) {
+      toast({ variant: "error", title: "Enter at least one line with an amount first" });
+      return;
+    }
+    // A credit memo's lines are income accounts, so the expense categories are not carried over to it.
+    const copied = filled.map((l) => ({ accountId: path === "creditmemo" ? "" : l.categoryAccountId, description: l.description, amount: l.amount }));
+    try {
+      window.localStorage.setItem(`newgl:credit-copy:v1:${path}`, JSON.stringify({ payee, memo, lines: copied }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open(`/${path}?rt=close&copy=1`, "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
+  // Purchase orders, sales orders and delayed charges/credits: the lines go to a new one. A purchase order is
+  // for the same payee (as its vendor) and keeps the expense categories; the others are for a customer.
+  function copyToNonPosting(kind: DocumentKind) {
+    const filled = lines.filter((l) => Number(l.amount) > 0);
+    if (filled.length === 0) {
+      toast({ variant: "error", title: "Enter at least one line with an amount first" });
+      return;
+    }
+    const isPurchase = kind === "PURCHASE_ORDER";
+    const copied = filled.map((l) => ({
+      accountId: isPurchase ? l.categoryAccountId : undefined,
+      description: l.description || (isPurchase ? "" : accounts.find((a) => a.id === l.categoryAccountId)?.name ?? ""),
+      amount: l.amount
+    }));
+    try {
+      window.localStorage.setItem(documentCopyKey(kind), JSON.stringify({ contactName: isPurchase ? payee : undefined, memo, lines: copied }));
+    } catch {
+      toast({ variant: "error", title: "Could not copy this expense" });
+      return;
+    }
+    window.open(`${DOCUMENT_KINDS[kind].path}?new=1&copy=1`, "_blank");
+    setPanel(null);
+    setCopyTarget("");
+  }
   // Expense and Check share this form: copying to either opens a new one pre-filled with this one.
   function copyTo() {
     if (!copyTarget) return;
     if (copyTarget === "Journal Entry") return copyToJournal();
     if (copyTarget === "Bill") return copyToBill();
     if (copyTarget === "Sales Receipt") return copyToSalesReceipt();
+    if (copyTarget === "Invoice") return copyToDocument("invoice");
+    if (copyTarget === "Estimate") return copyToDocument("estimate");
+    if (copyTarget === "Credit Memo") return copyToCredit("creditmemo");
+    if (copyTarget === "Vendor Credit") return copyToCredit("vendorcredit");
+    if (copyTarget === "Credit Card Credit") return copyToCredit("cccredit");
+    if (copyTarget === "Refund Receipt") return copyToSalesReceipt(true);
+    if (copyTarget === "Purchase Order") return copyToNonPosting("PURCHASE_ORDER");
+    if (copyTarget === "Sales Order") return copyToNonPosting("SALES_ORDER");
+    if (copyTarget === "Delayed Charge") return copyToNonPosting("DELAYED_CHARGE");
+    if (copyTarget === "Delayed Credit") return copyToNonPosting("DELAYED_CREDIT");
     if (copyTarget !== "Expense" && copyTarget !== "Check") {
       toast({ variant: "info", title: `Copying to ${copyTarget} isn't available yet` });
       return;
@@ -824,7 +900,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                   <button type="button" className={RT_BUTTON} onClick={clearZeroLines}>Clear 0 Value Lines</button>
                   <button type="button" className={RT_BUTTON} onClick={exportCsv}>Export CSV</button>
                   <button type="button" className={RT_BUTTON} onClick={() => setPasteOpen(true)}>Paste From Excel</button>
-                  <button type="button" disabled title="Location journal entries aren't available yet" className={`${RT_BUTTON} cursor-not-allowed opacity-60`}>Location JE</button>
+                  <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the expense first"} className={`${RT_BUTTON} disabled:cursor-not-allowed disabled:opacity-60`} onClick={() => setLocationJeOpen(true)}>Location JE</button>
                 </div>
                 <p className="flex gap-16 pr-14 text-base font-semibold text-[var(--color-text-global)]">
                   <span>Total</span>
@@ -923,6 +999,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
           </aside>
         </div>
       ) : null}
+      {locationJeOpen && loaded ? <LocationJeDialog expense={loaded} accounts={accounts} locations={used.locations} onClose={() => setLocationJeOpen(false)} /> : null}
     </FullScreenFormShell>
   );
 }

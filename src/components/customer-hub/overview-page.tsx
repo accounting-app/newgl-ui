@@ -1,5 +1,8 @@
 "use client";
 
+import { useCompanyData } from "@/lib/local-store/use-company-data";
+import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
+import type { CreateEstimateInput } from "@/lib/services/estimates-service";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { localTodayIso } from "@/shared/utils/date";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
@@ -16,7 +19,6 @@ import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
 import { EstimateFormDrawer } from "@/components/customer-hub/estimate-form-drawer";
 import { ImportCustomersModal } from "@/components/customer-hub/import-customers-modal";
 import { opportunitiesKey } from "@/components/customer-hub/opportunities-page";
-import { usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { pipelineSummary, type Opportunity } from "@/lib/sales/opportunities";
 import type { Estimate } from "@/lib/services/estimates-service";
 import type { Invoice } from "@/lib/services/invoices-service";
@@ -50,7 +52,7 @@ export function CustomerHubOverviewPage() {
   const { toast } = useToast();
   const { customers, productsServices, invoices, estimates, addInvoice, addEstimate, addCustomer, addCustomerRecord } = useSalesData();
 
-  const [opportunities] = usePersistedJSON<Opportunity[]>(opportunitiesKey(activeCompany?.name), []);
+  const [opportunities] = useCompanyData<Opportunity[]>(opportunitiesKey(activeCompany?.name), []);
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
   const [showEstimateDrawer, setShowEstimateDrawer] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -65,7 +67,7 @@ export function CustomerHubOverviewPage() {
   const overdueTotal = useMemo(() => overdueInvoices.reduce((sum, i) => sum + i.openBalance, 0), [overdueInvoices]);
   const unpaidInvoices = useMemo(() => invoices.filter((i) => i.status === "OPEN"), [invoices]);
 
-  async function handleSaveInvoice(input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) {
+  async function handleSaveInvoice(input: CreateInvoiceInput) {
     try {
       await addInvoice(input);
       setShowInvoiceDrawer(false);
@@ -75,7 +77,7 @@ export function CustomerHubOverviewPage() {
     }
   }
 
-  async function handleSaveEstimate(input: Omit<Estimate, "id" | "createdAt" | "status">) {
+  async function handleSaveEstimate(input: CreateEstimateInput) {
     try {
       await addEstimate(input);
       setShowEstimateDrawer(false);

@@ -16,7 +16,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ChartCleanupHistory } from "@/components/settings/chart-cleanup-history";
 import { ChartCleanupIntroModal, CLEANUP_INTRO_HIDDEN_KEY } from "@/components/settings/chart-cleanup-intro-modal";
-import { ChartEditMode, ChartEditSettingsPanel, type EditColumn } from "@/components/settings/chart-edit-mode";
+import { CleanupSuggestionsPanel } from "@/components/settings/cleanup-suggestions-panel";
+import { ChartEditMode,ChartEditSettingsPanel, type EditColumn } from "@/components/settings/chart-edit-mode";
 import { addCleanupEntry, type CleanupJob } from "@/lib/services/chart-cleanup-service";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
@@ -83,8 +84,9 @@ const DEFAULT_FILTERS: Record<string, FilterRule> = {
 
 const OUTLINE_BUTTON = QBO_OUTLINE_BUTTON;
 
-type ChartColumn = "type" | "detail" | "balance" | "bank";
+type ChartColumn = "number" | "type" | "detail" | "balance" | "bank";
 const CHART_COLUMN_LABELS: Record<ChartColumn, string> = {
+  number: "Account number",
   type: "Account type",
   detail: "Detail type",
   balance: "QuickBooks balance",
@@ -92,6 +94,8 @@ const CHART_COLUMN_LABELS: Record<ChartColumn, string> = {
 };
 // Classes that hide one optional column (cell 1 = checkbox, 2 = name ... 7 = action). Written out in full so Tailwind generates them.
 const CHART_COLUMN_HIDE: Record<ChartColumn, string> = {
+  // Shown inside the name cell.
+  number: "[&_.account-number]:hidden",
   type: "[&_td:nth-child(3)]:hidden [&_th:nth-child(3)]:hidden [&_col:nth-child(3)]:hidden",
   detail: "[&_td:nth-child(4)]:hidden [&_th:nth-child(4)]:hidden [&_col:nth-child(4)]:hidden",
   balance: "[&_td:nth-child(5)]:hidden [&_th:nth-child(5)]:hidden [&_col:nth-child(5)]:hidden",
@@ -643,6 +647,7 @@ function ChartOfAccountsMain() {
         </Card>
       ) : null}
 
+      {editMode ? <CleanupSuggestionsPanel accounts={accounts} onReload={loadAccounts} onLog={(description) => recordCleanup(editMode, description)} /> : null}
       {editMode ? (
         <ChartEditMode
           accounts={accounts}
@@ -870,7 +875,10 @@ function SectionRows({
                 {account && batchEditOpen ? (
                   <InputField size="sm" value={batchDrafts[account.id] ?? row.label} onChange={(e) => onBatchDraftChange(account.id, e.target.value)} />
                 ) : (
-                  <span className="text-[var(--color-text-global)]">{row.label}</span>
+                  <span className="text-[var(--color-text-global)]">
+                    {account?.code ? <span className="account-number mr-2 text-[var(--color-text-primary)]">{account.code}</span> : null}
+                    {row.label}
+                  </span>
                 )}
               </div>
             </td>

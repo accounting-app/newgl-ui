@@ -6,10 +6,11 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
-import { NumberField } from "@/components/ui/number-field";
+import { DocumentLinesEditor } from "@/components/sales/document-lines-editor";
+import { draftTotals, toDocumentLines, toDraftLines, type CopiedDocument } from "@/lib/accounting/document-lines";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { Invoice } from "@/lib/services/invoices-service";
+import type { CreateInvoiceInput, Invoice } from "@/lib/services/invoices-service";
 import type { Customer } from "@/lib/services/customers-service";
 import type { ProductOrService } from "@/lib/services/products-services-service";
 
@@ -24,6 +25,8 @@ export function InvoiceFormDrawer({
   customers,
   productsServices,
   initialCustomerId,
+  invoice,
+  copied,
   onAddCustomer,
   onSave,
   onClose
@@ -32,32 +35,28 @@ export function InvoiceFormDrawer({
   productsServices: ProductOrService[];
   /** Pre-selects a customer -- e.g. opening this from that customer's own "Create invoice" row action. */
   initialCustomerId?: string;
+  /** The invoice being edited; left out to create one. */
+  invoice?: Invoice;
+  /** Lines and memo copied from another form, to start a new one with. */
+  copied?: CopiedDocument;
   onAddCustomer: (name: string) => Promise<string>;
-  onSave: (input: Omit<Invoice, "id" | "createdAt" | "status" | "openBalance" | "paidAmount" | "payments">) => void;
+  onSave: (input: CreateInvoiceInput) => void;
   onClose: () => void;
 }) {
   // Doubles as both a selected customer id and (while allowCustomValue is
   // typing a name that doesn't match any option) the raw typed text --
   // same pattern as the Vendor "From/To" field on Bank Transactions.
-  const [customerId, setCustomerId] = useState(initialCustomerId ?? "");
-  const [invoiceNumber, setInvoiceNumber] = useState("");
-  const [invoiceDate, setInvoiceDate] = useState(today());
-  const [dueDate, setDueDate] = useState(today());
-  const [productServiceId, setProductServiceId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [memo, setMemo] = useState("");
+  const [customerId, setCustomerId] = useState(invoice?.customerId ?? initialCustomerId ?? copied?.customer ?? "");
+  const [invoiceNumber, setInvoiceNumber] = useState(invoice?.invoiceNumber ?? "");
+  const [invoiceDate, setInvoiceDate] = useState(invoice?.invoiceDate ?? today());
+  const [dueDate, setDueDate] = useState(invoice?.dueDate ?? today());
+  const [lines, setLines] = useState(() => toDraftLines(invoice ?? copied));
+  const [taxRate, setTaxRate] = useState(invoice?.taxRate ? String(invoice.taxRate) : "");
+  const [memo, setMemo] = useState(invoice?.memo ?? copied?.memo ?? "");
 
   const customerOptions = customers.map((c) => ({ value: c.id, label: c.name }));
-  const productOptions = productsServices.map((p) => ({ value: p.id, label: p.name, rightLabel: p.type === "SERVICE" ? "Service" : "Product" }));
-
-  /** Picking a saved item fills in its sales price -- the whole point of "Reuse saved item details on your next invoice" (still just a starting point: Amount stays editable after). */
-  function handleProductServiceChange(nextProductServiceId: string) {
-    setProductServiceId(nextProductServiceId);
-    const selected = productsServices.find((p) => p.id === nextProductServiceId);
-    if (selected?.salesPrice != null) {
-      setAmount(String(selected.salesPrice));
-    }
-  }
+  const exempt = Boolean(customers.find((c) => c.id === customerId)?.taxExempt);
+  const total = draftTotals(lines, exempt ? "" : taxRate).total;
 
   async function resolveCustomerId(): Promise<string | null> {
     if (customers.some((c) => c.id === customerId)) return customerId;
@@ -68,16 +67,16 @@ export function InvoiceFormDrawer({
   }
 
   async function handleSubmit() {
-    const parsedAmount = Number(amount);
+    const saved = toDocumentLines(lines);
     const resolvedCustomerId = await resolveCustomerId();
-    if (!resolvedCustomerId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
+    if (!resolvedCustomerId || saved.length === 0) return;
     onSave({
       customerId: resolvedCustomerId,
       invoiceNumber: invoiceNumber.trim() || undefined,
       invoiceDate,
       dueDate,
-      amount: parsedAmount,
-      productServiceId: productServiceId || undefined,
+      lines: saved,
+      taxRate: !exempt && Number(taxRate) > 0 ? Number(taxRate) : 0,
       memo: memo.trim() || undefined
     });
   }
@@ -85,9 +84,9 @@ export function InvoiceFormDrawer({
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
       <div className="absolute inset-0 bg-black/20" onClick={onClose} />
-      <div className="relative flex h-full w-[420px] max-w-full flex-col bg-[var(--color-container-background-primary)] shadow-xl">
+      <div className="relative flex h-full w-[640px] max-w-full flex-col bg-[var(--color-container-background-primary)] shadow-xl">
         <div className="relative flex items-center justify-center border-b border-[var(--color-divider-tertiary)] px-12 py-4">
-          <h2 className="text-base font-semibold text-[var(--color-text-global)]">Create invoice</h2>
+          <h2 className="text-base font-semibold text-[var(--color-text-global)]">{invoice ? "Edit invoice" : "Create invoice"}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="absolute right-5 top-1/2 -translate-y-1/2 text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -119,8 +118,7 @@ export function InvoiceFormDrawer({
             </div>
           </div>
           <InputField label="Invoice # (optional)" placeholder="INV-1001" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
-          <Select label="Product/Service (optional)" value={productServiceId} onChange={handleProductServiceChange} options={productOptions} placeholder="None" allowCustomValue={false} />
-          <NumberField label="Amount" currency placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <DocumentLinesEditor lines={lines} onChange={setLines} taxRate={taxRate} onTaxRateChange={setTaxRate} productsServices={productsServices} exempt={exempt} />
           <Textarea label="Memo (optional)" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} />
         </div>
 
@@ -128,7 +126,7 @@ export function InvoiceFormDrawer({
           <Button variant="ghost" className="!text-[var(--color-ui-primary)]" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={customerId.trim() === "" || amount.trim() === ""}>
+          <Button variant="primary" onClick={handleSubmit} disabled={customerId.trim() === "" || total <= 0}>
             Save invoice
           </Button>
         </div>

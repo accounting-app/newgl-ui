@@ -241,7 +241,7 @@ export function VendorsPage() {
     for (const v of targets) {
       try {
         const owed = openBalanceByVendor.get(v.id) ?? 0;
-        if (!active && owed !== 0 && (await clearVendorBalance(services, accounts, v.name, owed, localTodayIso()))) continue;
+        if (!active && owed !== 0 && (await clearVendorBalance(services, accounts, v.name, owed, localTodayIso(), openBills.filter((b) => b.vendorId === v.id)))) continue;
         await update(v.id, { status: active ? "ACTIVE" : "ARCHIVED" });
         done += 1;
       } catch {
@@ -289,7 +289,7 @@ export function VendorsPage() {
     try {
       const owed = openBalanceByVendor.get(vendor.id) ?? 0;
       if (owed !== 0) {
-        const problem = await clearVendorBalance(services, accounts, vendor.name, owed, localTodayIso());
+        const problem = await clearVendorBalance(services, accounts, vendor.name, owed, localTodayIso(), openBills.filter((b) => b.vendorId === vendor.id));
         if (problem) return toast({ variant: "error", title: "Could not make this vendor inactive", description: problem });
       }
       await update(vendor.id, { status: "ARCHIVED" });

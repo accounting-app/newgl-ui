@@ -21,8 +21,8 @@ export const DEFAULT_TITLES: Record<TitleKey, string> = {
 
 export type ReportSettings = {
   data: {
-    /** Only transactions of one customer or vendor ("" = no filter). */
-    filterBy: "" | "customer" | "vendor";
+    /** Only transactions of one customer, vendor, class or location ("" = no filter). */
+    filterBy: "" | "customer" | "vendor" | "class" | "location";
     filterValue: string;
     showRows: RowMode;
     showColumns: RowMode;

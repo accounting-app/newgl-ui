@@ -529,7 +529,8 @@ export class MockAccountService implements AccountService {
 
   async updateAccount(id: string, input: UpdateAccountInput): Promise<Account> {
     const account = requireAccount(this.store, id);
-    Object.assign(account, input, { updatedAt: nowIso() });
+    const { updateSubaccountNumbers: _numbers, ...rest } = input;
+    Object.assign(account, rest, { updatedAt: nowIso() });
     return account;
   }
 

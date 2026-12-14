@@ -15,18 +15,3 @@ export function sanitizeCheckSettings(raw: unknown): CheckPrintSettings {
   };
   return { checkType: value.checkType === "standard" ? "standard" : "voucher", offsetXmm: offset(value.offsetXmm), offsetYmm: offset(value.offsetYmm) };
 }
-
-/** Read the company's saved settings (browser only; defaults on the server or when nothing is saved). */
-export function readCheckSettings(companyName: string): CheckPrintSettings {
-  if (typeof window === "undefined" || !companyName) return DEFAULT_CHECK_SETTINGS;
-  try {
-    const raw = window.localStorage.getItem(checkSettingsKey(companyName));
-    return raw ? sanitizeCheckSettings(JSON.parse(raw)) : DEFAULT_CHECK_SETTINGS;
-  } catch {
-    return DEFAULT_CHECK_SETTINGS;
-  }
-}
-
-export function saveCheckSettings(companyName: string, settings: CheckPrintSettings): void {
-  window.localStorage.setItem(checkSettingsKey(companyName), JSON.stringify(sanitizeCheckSettings(settings)));
-}
