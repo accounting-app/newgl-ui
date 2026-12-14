@@ -23,9 +23,10 @@ type Props = {
   onPrint: () => void;
   onExport: () => void;
   onEmail?: () => void;
+  onAddToManagement: () => void;
 };
 
-export function ReportCardToolbar({ density, zoom, onDensity, onZoom, sisterHref, sisterLabel, onRefresh, onToggleAll, onPrint, onExport, onEmail }: Props) {
+export function ReportCardToolbar({ density, zoom, onDensity, onZoom, sisterHref, sisterLabel, onRefresh, onToggleAll, onPrint, onExport, onEmail, onAddToManagement }: Props) {
   const [menu, setMenu] = useState<"view" | "more" | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -68,7 +69,7 @@ export function ReportCardToolbar({ density, zoom, onDensity, onZoom, sisterHref
         {menu === "more" ? (
           <div className={`${panel} right-0 w-60`} role="menu">
             <button type="button" role="menuitem" disabled title="Scheduling reports isn't available yet" className={`${option(false)} cursor-not-allowed opacity-50`}>Schedule report</button>
-            <button type="button" role="menuitem" disabled title="Management reports aren't available yet" className={`${option(false)} cursor-not-allowed opacity-50`}>Add to Management reports</button>
+            <button type="button" role="menuitem" onClick={() => { setMenu(null); onAddToManagement(); }} className={option(false)}>Add to Management reports</button>
           </div>
         ) : null}
       </div>

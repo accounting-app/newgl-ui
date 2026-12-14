@@ -10,6 +10,7 @@ import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Maximize2, MessageSquareText, MoreVertical, Printer, RefreshCw, Mail, StickyNote } from "lucide-react";
+import { useManagementReports } from "@/lib/reports/use-management-reports";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { useCustomers } from "@/lib/hooks/use-customers";
@@ -109,6 +110,7 @@ export function ReportBuilderPage() {
   const [noteOpen, setNoteOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [tick, setTick] = useState(0);
+  const [, setManagementReports] = useManagementReports();
   const [generatedAt, setGeneratedAt] = useState(() => new Date());
 
   useEffect(() => {
@@ -194,6 +196,12 @@ export function ReportBuilderPage() {
       summary: `${title}, ${longDate(from, to)}`,
       html: reportRowsHtml([companyName, title, longDate(from, to)], reportLines().slice(4))
     });
+  }
+  function addToManagement() {
+    setMenu(null);
+    if (empty) return toast({ variant: "info", title: "There is nothing in this report to add" });
+    setManagementReports((current) => [...current, { id: crypto.randomUUID(), title, period: longDate(from, to), rows: reportLines().slice(4), addedAt: new Date().toISOString() }]);
+    toast({ variant: "success", title: "Added to Management reports" });
   }
   function exportCsv() {
     const lines = reportLines();
@@ -330,7 +338,7 @@ export function ReportBuilderPage() {
             {menu === "more" && (
               <div className="absolute right-0 top-9 z-10 w-56 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
                 <button type="button" onClick={soon("Scheduling reports")} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-container-background-secondary)]">Schedule report</button>
-                <button type="button" onClick={soon("Management reports")} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-container-background-secondary)]">Add to Management reports</button>
+                <button type="button" onClick={addToManagement} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-container-background-secondary)]">Add to Management reports</button>
               </div>
             )}
           </div>

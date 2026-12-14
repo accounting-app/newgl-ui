@@ -25,6 +25,7 @@ import { ReportHeaderBar } from "@/components/reports/report-header-bar";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
 import { ReportCardToolbar, type Density } from "@/components/reports/report-card-toolbar";
 import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
+import { useManagementReports } from "@/lib/reports/use-management-reports";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
@@ -642,6 +643,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
   const [settings, setSettings] = useState<ReportSettings>(DEFAULT_REPORT_SETTINGS);
   const [customizing, setCustomizing] = useState(false);
+  const [, setManagementReports] = useManagementReports();
   const [density, setDensity] = useState<Density>("compact");
   const [zoom, setZoom] = useState(100);
   const [tick, setTick] = useState(0);
@@ -997,6 +999,13 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     link.click();
     URL.revokeObjectURL(link.href);
   }
+  function addToManagement() {
+    const rows = reportRows();
+    if (rows.length === 0) return toast({ variant: "info", title: "There is nothing in this report to add" });
+    const period = isPl ? formatAsRange(fromDate, toDate) : `As of ${formatAsRange("", toDate)}`;
+    setManagementReports((current) => [...current, { id: crypto.randomUUID(), title: reportLabel, period, rows, addedAt: new Date().toISOString() }]);
+    toast({ variant: "success", title: "Added to Management reports" });
+  }
   function emailReport() {
     const rows = reportRows();
     if (rows.length === 0) return;
@@ -1155,6 +1164,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           onPrint={() => window.print()}
           onExport={exportCsv}
           onEmail={emailReport}
+          onAddToManagement={addToManagement}
         />
 
         {titleBlock}
