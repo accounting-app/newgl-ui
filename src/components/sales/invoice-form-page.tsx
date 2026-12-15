@@ -373,8 +373,9 @@ export function InvoiceFormPage() {
   );
   const paymentsReady = Boolean(payStatus?.connected && payStatus.chargesEnabled);
 
-  const sidePanel = panelOpen ? (
-          <aside className="w-[500px] shrink-0 space-y-4 border-l border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6">
+  const sidePanel = (
+    <div inert={!panelOpen} aria-hidden={!panelOpen} className={`shrink-0 overflow-hidden transition-[width] duration-300 ease-in-out ${panelOpen ? "w-[500px]" : "w-0"}`}>
+          <aside className="h-full w-[500px] space-y-4 border-l border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6">
             <div className="flex items-start justify-between">
               <div><h2 className="text-2xl text-[var(--color-text-global)]">Invoice {number}</h2><span title="Settings aren't available yet" className="mt-2 block text-base text-[var(--color-link-action)] opacity-70">Edit default settings</span></div>
               <button type="button" aria-label="Close panel" onClick={() => setPanelOpen(false)}><X className="h-6 w-6" aria-hidden="true" /></button>
@@ -421,7 +422,8 @@ export function InvoiceFormPage() {
               <div className="flex justify-between py-2 text-base text-[var(--color-text-global)]"><span className="underline decoration-dotted underline-offset-4">Email Reminders</span><b>Off</b></div>
             </Accordion>
           </aside>
-  ) : null;
+    </div>
+  );
 
 
   return (
@@ -430,7 +432,7 @@ export function InvoiceFormPage() {
       <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-6">
         <div className="flex gap-2">
           {(["edit", "payor"] as const).map((id) => (
-            <button key={id} type="button" onClick={() => { setTab(id); if (id === "payor") setPanelOpen(true); }} className={`border-b-4 px-4 py-4 text-lg ${tab === id ? "border-[#2d6b5a] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)]"}`}>
+            <button key={id} type="button" onClick={() => setTab(id)} className={`border-b-4 px-4 py-4 text-lg ${tab === id ? "border-[#2d6b5a] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)]"}`}>
               {id === "edit" ? "Edit" : "Payor view"}
             </button>
           ))}
