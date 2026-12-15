@@ -15,7 +15,7 @@ export type DocumentLine = {
 /** A line while it is being typed. */
 export type DraftLine = { id: number; productServiceId: string; description: string; qty: string; rate: string; amount: string; taxable: boolean; serviceDate?: string };
 
-export const blankLine = (id: number): DraftLine => ({ id, productServiceId: "", description: "", qty: "", rate: "", amount: "", taxable: false });
+export const blankLine = (id: number): DraftLine => ({ id, productServiceId: "", description: "", qty: "", rate: "", amount: "", taxable: false, serviceDate: "" });
 
 const cents = (value: string) => Math.round((Number(value) || 0) * 100);
 
