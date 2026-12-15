@@ -11,6 +11,8 @@ export type AppNavItem = {
    * working sections -- no locked placeholders -- but the rendering
    * support for this stays in the layout/flyout in case that changes. */
   locked?: boolean;
+  /** Listed but not clickable, for a screen that is switched off for now. */
+  disabled?: boolean;
 };
 
 export type AppCategory = {
@@ -57,7 +59,7 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Vendors", href: "/all-apps/expenses-bills/vendors", icon: Users },
       { label: "Bills", href: "/all-apps/expenses-bills/bills", icon: FileStack },
       // Purchase Orders is hidden from this menu for now (QBO's list here has none). The page and its data are untouched.
-      { label: "Mileage", href: "/all-apps/expenses-bills/mileage", icon: Car },
+      { label: "Mileage", href: "/all-apps/expenses-bills/mileage", icon: Car, disabled: true },
       // QBO reaches the same Contractors screen from both Expenses & Bills
       // and Team via the same base URL with a distinguishing query param
       // (?jobId=expenses vs ?jobId=team) -- same underlying data, but only
