@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, GripVertical, Settings, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, GripVertical, Settings, SquarePen, Trash2, X } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { FullScreenFormShell, RT_TOOLBAR_LINK, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
@@ -32,11 +32,27 @@ import { localTodayIso } from "@/shared/utils/date";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const LABEL = "mb-1 block text-base text-[var(--color-text-global)]";
-const RT_LINK = "block text-left text-base text-[var(--color-negative)] hover:underline";
-const RT_PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-negative)] hover:underline disabled:cursor-not-allowed disabled:opacity-60";
+const RT_LINK = "block text-left text-base text-[#8a1c1c] hover:underline";
+const RT_PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[#8a1c1c] hover:underline disabled:cursor-not-allowed";
 const PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
-const CELL = `${INPUT_BASE_CLASSES} h-10 rounded px-3 text-base`;
-const BRANDS = ["Apple Pay", "VISA", "Mastercard", "Discover", "AmEx", "PayPal", "venmo", "affirm"];
+const CELL = `${INPUT_BASE_CLASSES} h-10 rounded border-transparent bg-transparent px-2 text-base shadow-none`;
+/** The card and wallet marks QuickBooks shows next to "Online payments", drawn in markup. */
+function BrandLogos({ small = false }: { small?: boolean }) {
+  const h = small ? "h-6" : "h-8";
+  const text = small ? "text-[17px]" : "text-[22px]";
+  return (
+    <div className={`flex flex-wrap items-center ${small ? "justify-center gap-x-3 gap-y-3" : "gap-x-3"}`} aria-label="Accepted payment methods">
+      <span className={`flex ${h} items-center rounded border border-[#6b6c72] bg-white px-1.5 text-[13px] font-semibold text-black`}> Pay</span>
+      <span className={`${text} font-black italic tracking-tight text-[#1434cb]`}>VISA</span>
+      <span className="relative flex h-6 w-9 items-center"><span className="absolute left-0 h-6 w-6 rounded-full bg-[#eb001b]" /><span className="absolute left-3 h-6 w-6 rounded-full bg-[#f79e1b] opacity-90" /></span>
+      <span className="rounded border border-[#f58220] bg-white px-1 text-[8px] font-bold tracking-tight text-[#231f20]">DISCOVER</span>
+      <span className={`flex ${h} w-10 items-center justify-center bg-[#2e77bc] text-[9px] font-extrabold leading-[9px] text-white`}>AM<br />EX</span>
+      <span className={`${small ? "text-base" : "text-xl"} font-extrabold italic`}><span className="text-[#003087]">Pay</span><span className="text-[#009cde]">Pal</span></span>
+      <span className={`${small ? "text-base" : "text-xl"} font-extrabold italic text-[#3d95ce]`}>venmo</span>
+      <span className={`${small ? "rounded border border-[#c9ccd1] px-1 text-[10px]" : "text-xl"} font-bold tracking-tight text-[#4a4af4]`}>affirm</span>
+    </div>
+  );
+}
 
 type CustomizationKey = "shipTo" | "serviceDate" | "productService" | "sku" | "total" | "invoiced" | "remaining";
 const DEFAULT_CUSTOMIZATION: Record<CustomizationKey, boolean> = { shipTo: false, serviceDate: false, productService: true, sku: false, total: true, invoiced: true, remaining: true };
@@ -52,8 +68,8 @@ function Toggle({ checked, onChange, disabled = false, label, title }: { checked
 function Accordion({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] shadow-sm">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between px-5 py-5 text-left text-lg font-semibold text-[var(--color-text-global)]">
+    <section className="rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] shadow-[0_2px_6px_rgba(0,0,0,0.18)]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between px-6 py-6 text-left text-xl font-semibold text-[var(--color-text-global)]">
         {title}
         {open ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
       </button>
@@ -333,7 +349,7 @@ export function InvoiceFormPage() {
   const footer = (
     <>
       <span className="w-40" />
-      <button type="button" disabled={saving} onClick={() => void printOrDownload()} className="text-lg text-[var(--color-link-action)] hover:underline disabled:opacity-60">Print or download</button>
+      <button type="button" disabled={saving} onClick={() => void printOrDownload()} className="text-lg text-[#0b5d4b] hover:underline disabled:opacity-60 dark:text-[var(--color-link-action)]">Print or download</button>
       <div className="flex items-center gap-3">
         <div className="inline-flex">
           <Button variant="secondary" className="!rounded-r-none" disabled={saving} onClick={() => void save("stay")}>{saving ? "Saving..." : "Save"}</Button>
@@ -366,16 +382,12 @@ export function InvoiceFormPage() {
   );
 
   const balanceDue = editing ? editing.openBalance : totals.total;
-  const brands = (
-    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">
-      {BRANDS.map((brand) => <span key={brand} className="rounded border border-[var(--color-divider-tertiary)] px-1.5 py-0.5">{brand}</span>)}
-    </div>
-  );
+  const brands = <div className="mt-2"><BrandLogos /></div>;
   const paymentsReady = Boolean(payStatus?.connected && payStatus.chargesEnabled);
 
   const sidePanel = (
     <div inert={!panelOpen} aria-hidden={!panelOpen} className={`shrink-0 overflow-hidden transition-[width] duration-300 ease-in-out ${panelOpen ? "w-[500px]" : "w-0"}`}>
-          <aside className="h-full w-[500px] space-y-4 border-l border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6">
+          <aside className="h-full w-[500px] space-y-10 border-l border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6">
             <div className="flex items-start justify-between">
               <div><h2 className="text-2xl text-[var(--color-text-global)]">Invoice {number}</h2><span title="Settings aren't available yet" className="mt-2 block text-base text-[var(--color-link-action)] opacity-70">Edit default settings</span></div>
               <button type="button" aria-label="Close panel" onClick={() => setPanelOpen(false)}><X className="h-6 w-6" aria-hidden="true" /></button>
@@ -392,7 +404,7 @@ export function InvoiceFormPage() {
             </Accordion>
             <Accordion title="Payment methods">
               <p className="text-base text-[var(--color-text-global)]">Accept cards, bank transfers, and more to get paid faster online.</p>
-              <div className="my-4 flex flex-wrap justify-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">{BRANDS.map((b) => <span key={b} className="rounded border border-[var(--color-divider-tertiary)] px-2 py-1">{b}</span>)}</div>
+              <div className="my-5"><BrandLogos small /></div>
               <Button variant="secondary" className="w-full" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
             </Accordion>
             <Accordion title="Payment options">
@@ -449,7 +461,7 @@ export function InvoiceFormPage() {
         <div className="px-6 pb-10 pt-6">
           {banner ? (
             <div className="mb-8 flex items-center justify-between rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-5 py-4 text-base text-[var(--color-text-global)]">
-              <span>We made changes to how Invoices look onscreen so you can focus on entering data. There&apos;s no change to your PDF and email. To preview them, select <b>Print or download</b> or <b>Review and send</b>.</span>
+              <span className="flex items-start gap-3"><span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#2f6fd0] text-[13px] font-bold leading-none text-white">i</span><span>We made changes to how Invoices look onscreen so you can focus on entering data. There&apos;s no change to your PDF and email. To preview them, select <b>Print or download</b> or <b>Review and send</b>.</span></span>
               <button type="button" aria-label="Dismiss" onClick={() => setBanner(false)}><X className="h-5 w-5" aria-hidden="true" /></button>
             </div>
           ) : null}
@@ -508,7 +520,7 @@ export function InvoiceFormPage() {
                       <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--color-text-primary)]">{!customerId ? "Select a customer first." : customer?.notes || "No notes for this customer."}</p>
                     </div>
                   ) : null}
-                  <button type="button" disabled={!customer} onClick={() => customer && window.open(`/customerdetail?nameId=${encodeURIComponent(customer.id)}`, "_blank")} className={`${RT_LINK} disabled:opacity-60`}>Payee Details</button>
+                  <button type="button" disabled={!customer} onClick={() => customer && window.open(`/customerdetail?nameId=${encodeURIComponent(customer.id)}`, "_blank")} className={RT_LINK}>Payee Details</button>
                 </div>
 
                 <div className="w-[325px]">
@@ -532,33 +544,37 @@ export function InvoiceFormPage() {
 
             <div className="px-8 pb-8 pt-12">
               <h2 className="mb-6 text-xl font-semibold text-[var(--color-text-global)]">Product or service</h2>
+              <div className="mb-1 flex justify-end gap-3 text-[var(--color-text-global)]">
+                <button type="button" aria-label="Edit totals and tax" title="Edit totals and tax" onClick={() => setShowTax((v) => !v)} className="rounded p-1 hover:bg-[var(--color-action-passive-subtle-hover)]"><SquarePen className="h-5 w-5" aria-hidden="true" /></button>
+                <button type="button" aria-label="Paste from Excel" title="Paste from Excel" onClick={() => void pasteFromClipboard()} className="rounded p-1 hover:bg-[var(--color-action-passive-subtle-hover)]"><ClipboardPaste className="h-5 w-5" aria-hidden="true" /></button>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[900px] border-collapse text-left text-base">
                   <thead>
                     <tr className="border-b border-[var(--color-divider-tertiary)] text-[var(--color-text-global)]">
-                      <th className="w-12" /><th className="w-10 py-3 font-semibold">#</th>
-                      {show.productService ? <th className="py-3 font-semibold">Product/service</th> : null}
-                      {show.serviceDate ? <th className="py-3 font-semibold">Service date</th> : null}
-                      <th className="py-3 font-semibold">Description</th>
-                      <th className="w-24 py-3 text-right font-semibold">Qty</th>
-                      <th className="w-32 py-3 text-right font-semibold">Rate</th>
-                      <th className="w-36 py-3 text-right font-semibold">Amount</th>
-                      <th className="w-16 py-3 text-center font-semibold">Tax</th>
+                      <th className="w-12 border-x border-dashed border-[var(--color-divider-tertiary)]" /><th className="w-10 border-r border-dashed border-[var(--color-divider-tertiary)] py-3 pl-2 font-semibold">#</th>
+                      {show.productService ? <th className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 font-semibold">Product/service</th> : null}
+                      {show.serviceDate ? <th className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 font-semibold">Service date</th> : null}
+                      <th className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 font-semibold">Description</th>
+                      <th className="w-24 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 text-right font-semibold">Qty</th>
+                      <th className="w-32 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 text-right font-semibold">Rate</th>
+                      <th className="w-36 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 text-right font-semibold">Amount</th>
+                      {taxVisible ? <th className="w-16 border-r border-dashed border-[var(--color-divider-tertiary)] py-3 text-center font-semibold">Tax</th> : null}
                       <th className="w-10" />
                     </tr>
                   </thead>
                   <tbody>
                     {lines.map((line, index) => (
                       <tr key={line.id} className="border-b border-dashed border-[var(--color-divider-tertiary)] align-middle">
-                        <td className="py-2 text-[var(--color-icon-secondary)]"><GripVertical className="h-5 w-5" aria-hidden="true" /></td>
-                        <td className="py-2 text-[var(--color-text-primary)]">{index + 1}</td>
-                        {show.productService ? <td className="min-w-[220px] py-2 pr-2"><Select label="" value={line.productServiceId} onChange={(v) => pickItem(line, v)} options={options} placeholder="" allowCustomValue={false} /></td> : null}
-                        {show.serviceDate ? <td className="w-44 py-2 pr-2"><DateField value={line.serviceDate ?? ""} onChange={(v) => updateLine(line.id, { serviceDate: v })} /></td> : null}
-                        <td className="min-w-[240px] py-2 pr-2"><input aria-label={`Line ${index + 1} description`} className={CELL} value={line.description} onChange={(e) => updateLine(line.id, { description: e.target.value })} /></td>
-                        <td className="py-2 pr-2"><NumberField aria-label={`Line ${index + 1} quantity`} value={line.qty} onChange={(e) => updateLine(line.id, { qty: e.target.value })} /></td>
-                        <td className="py-2 pr-2"><NumberField aria-label={`Line ${index + 1} rate`} currency value={line.rate} onChange={(e) => updateLine(line.id, { rate: e.target.value })} /></td>
-                        <td className="py-2 pr-2"><NumberField aria-label={`Line ${index + 1} amount`} currency value={line.amount} onChange={(e) => updateLine(line.id, { amount: e.target.value })} /></td>
-                        <td className="py-2 text-center"><input type="checkbox" aria-label={`Line ${index + 1} taxable`} checked={line.taxable} onChange={(e) => { updateLine(line.id, { taxable: e.target.checked }); if (e.target.checked) setShowTax(true); }} /></td>
+                        <td className="border-x border-dashed border-[var(--color-divider-tertiary)] py-2 text-center text-[var(--color-icon-secondary)]"><GripVertical className="h-5 w-5" aria-hidden="true" /></td>
+                        <td className="border-r border-dashed border-[var(--color-divider-tertiary)] py-2 pl-2 text-[var(--color-text-primary)]">{index + 1}</td>
+                        {show.productService ? <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] min-w-[220px] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><Select label="" value={line.productServiceId} onChange={(v) => pickItem(line, v)} options={options} placeholder="" allowCustomValue={false} /></td> : null}
+                        {show.serviceDate ? <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] w-44 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><DateField value={line.serviceDate ?? ""} onChange={(v) => updateLine(line.id, { serviceDate: v })} /></td> : null}
+                        <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] min-w-[240px] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><input aria-label={`Line ${index + 1} description`} className={CELL} value={line.description} onChange={(e) => updateLine(line.id, { description: e.target.value })} /></td>
+                        <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><NumberField aria-label={`Line ${index + 1} quantity`} value={line.qty} onChange={(e) => updateLine(line.id, { qty: e.target.value })} /></td>
+                        <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><NumberField aria-label={`Line ${index + 1} rate`} currency value={line.rate} onChange={(e) => updateLine(line.id, { rate: e.target.value })} /></td>
+                        <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><NumberField aria-label={`Line ${index + 1} amount`} currency value={line.amount} onChange={(e) => updateLine(line.id, { amount: e.target.value })} /></td>
+                        {taxVisible ? <td className="border-r border-dashed border-[var(--color-divider-tertiary)] py-2 text-center"><input type="checkbox" aria-label={`Line ${index + 1} taxable`} checked={line.taxable} onChange={(e) => { updateLine(line.id, { taxable: e.target.checked }); if (e.target.checked) setShowTax(true); }} /></td> : null}
                         <td className="py-2"><button type="button" aria-label={`Delete line ${index + 1}`} onClick={() => setLines((c) => (c.length > 1 ? c.filter((l) => l.id !== line.id) : [blankLine(1)]))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]"><Trash2 className="h-4 w-4" aria-hidden="true" /></button></td>
                       </tr>
                     ))}
@@ -566,23 +582,34 @@ export function InvoiceFormPage() {
                 </table>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3 border-b border-[var(--color-divider-tertiary)] pb-6">
-                <div className="inline-flex">
-                  <button type="button" onClick={addLine} className={`${PILL} rounded-r-none`}>Add product or service</button>
-                  <DropdownMenu align="left" items={[{ label: "Add 5 lines", onSelect: () => { for (let i = 0; i < 5; i += 1) addLine(); } }]} trigger={(props) => <button {...props} type="button" aria-label="More add options" className={`${PILL} rounded-l-none border-l border-white`}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
+              <div className="mt-6 border-b border-[var(--color-divider-tertiary)] pb-6">
+                <div className="flex flex-wrap items-center gap-3 px-3">
+                  <div className="inline-flex">
+                    <button type="button" onClick={addLine} className={`${PILL} rounded-r-none`}>Add product or service</button>
+                    <DropdownMenu align="left" items={[{ label: "Add 5 lines", onSelect: () => { for (let i = 0; i < 5; i += 1) addLine(); } }]} trigger={(props) => <button {...props} type="button" aria-label="More add options" className={`${PILL} rounded-l-none border-l border-white`}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
+                  </div>
+                  <button type="button" onClick={() => setLines([blankLine(1)])} className={PILL}>Clear all lines</button>
+                  <button type="button" disabled title="Not available yet" className={`${RT_PILL} ml-4`}>Clear Linked Lines (Keep Link)</button>
+                  <button type="button" disabled title="Not available yet" className={RT_PILL}>Run Price Rules</button>
+                  <button type="button" disabled title="Not available yet" className={RT_PILL}>Recreate Lines (Keep Link on Transaction)</button>
                 </div>
-                <button type="button" onClick={() => setLines([blankLine(1)])} className={PILL}>Clear all lines</button>
-                <button type="button" onClick={clearZero} className={`${RT_PILL} ml-4`}>Clear 0 Value Lines</button>
-                <button type="button" disabled title="Not available yet" className={RT_PILL}>Clear Linked Lines (Keep Link)</button>
-                <button type="button" disabled title="Not available yet" className={RT_PILL}>Run Price Rules</button>
-                <button type="button" disabled title="Not available yet" className={RT_PILL}>Recreate Lines (Keep Link on Transaction)</button>
+                <button type="button" onClick={clearZero} className="mt-3 px-6 text-sm text-[#8a1c1c] hover:underline">Clear 0 Value Lines</button>
               </div>
 
               <div className="mt-8 flex flex-wrap justify-between gap-10">
                 <div className="w-[548px] max-w-full space-y-6">
-                  <Textarea label="Payment instructions" placeholder="Tell your customer how you want to get paid." value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} />
-                  <Textarea label="Note to customer" placeholder="Thank you for your business." value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} />
-                  <Textarea label="Memo on statement (hidden)" placeholder="This memo will not show up on your invoice, but will appear on the statement." value={statementMemo} onChange={(e) => setStatementMemo(e.target.value)} rows={3} />
+                  <div>
+                  <label className="mb-1 block text-base font-semibold text-[var(--color-text-global)]">Payment instructions</label>
+                  <Textarea aria-label="Payment instructions" placeholder="Tell your customer how you want to get paid." value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} />
+                  </div>
+                  <div>
+                  <label className="mb-1 block text-base font-semibold text-[var(--color-text-global)]">Note to customer</label>
+                  <Textarea aria-label="Note to customer" placeholder="Thank you for your business." value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} />
+                  </div>
+                  <div>
+                  <label className="mb-1 block text-base font-semibold text-[var(--color-text-global)]">Memo on statement (hidden)</label>
+                  <Textarea aria-label="Memo on statement (hidden)" placeholder="This memo will not show up on your invoice, but will appear on the statement." value={statementMemo} onChange={(e) => setStatementMemo(e.target.value)} rows={3} />
+                  </div>
                   <AttachmentsField attachments={attachments} formLabel="invoice" />
                 </div>
                 <div className="w-[420px] max-w-full self-start text-base text-[var(--color-text-global)]">
@@ -598,7 +625,7 @@ export function InvoiceFormPage() {
                   ) : null}
                   {exempt ? <p className="py-1 text-sm text-[var(--color-text-primary)]">This customer is tax exempt.</p> : null}
                   <div className="mt-6 flex justify-between py-2 font-semibold"><span>Invoice total</span><span>{money(totals.total)}</span></div>
-                  <button type="button" disabled title="Not available yet" className="block w-full py-2 text-right text-[var(--color-link-action)] opacity-70">+ Charge a deposit</button>
+                  <button type="button" disabled title="Not available yet" className="block w-full cursor-not-allowed py-2 text-right text-[var(--color-link-action)]">+ Charge a deposit</button>
                   <button type="button" onClick={() => setShowTax((v) => !v)} className="mt-4 block w-full py-2 text-right text-[var(--color-link-action)] hover:underline">Edit totals</button>
                 </div>
               </div>
