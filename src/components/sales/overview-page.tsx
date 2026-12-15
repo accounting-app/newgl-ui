@@ -320,7 +320,7 @@ export function SalesOverviewPage() {
                     onClick={() => setCompareToPrevYear((v) => !v)}
                     className={`relative h-6 w-11 rounded-full transition-colors ${compareToPrevYear ? "bg-[var(--color-ui-primary)]" : "bg-[#8d9096]"}`}
                   >
-                    <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${compareToPrevYear ? "translate-x-6" : "translate-x-1"}`} />
+                    <span className={`absolute left-0 top-1 h-4 w-4 rounded-full bg-white transition-transform ${compareToPrevYear ? "translate-x-6" : "translate-x-1"}`} />
                   </button>
                 </label>
               </div>

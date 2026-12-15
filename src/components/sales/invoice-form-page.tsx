@@ -44,7 +44,7 @@ const DEFAULT_CUSTOMIZATION: Record<CustomizationKey, boolean> = { shipTo: false
 function Toggle({ checked, onChange, disabled = false, label, title }: { checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean; label: string; title?: string }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} title={title} disabled={disabled} onClick={() => onChange?.(!checked)} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${checked ? "bg-[#2d6b5a]" : "bg-[#9aa0a6]"}`}>
-      <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${checked ? "translate-x-6" : "translate-x-1"}`} />
+      <span className={`absolute left-0 top-1 h-4 w-4 rounded-full bg-white transition-transform ${checked ? "translate-x-6" : "translate-x-1"}`} />
     </button>
   );
 }
@@ -400,7 +400,7 @@ export function InvoiceFormPage() {
               <ToggleRow label="Discount" checked={false} disabled title="Not available yet" />
               <ToggleRow label="Shipping fee" checked={false} disabled title="Not available yet" />
               <ToggleRow label="Late fees" checked={false} disabled title="Not available yet" extra={<span className="text-[var(--color-link-action)]"> · Manage</span>} />
-              <p className="mt-3 rounded bg-[#e1ecfa] px-4 py-3 text-base text-[var(--color-text-global)]">You can make changes in your default settings or customize them in Customers.</p>
+              <p className="mt-3 rounded bg-[#e1ecfa] px-4 py-3 text-base text-[#262a2e]">You can make changes in your default settings or customize them in Customers.</p>
             </Accordion>
             <Accordion title="Design">
               <div className="flex items-center justify-between"><b className="text-lg text-[var(--color-text-global)]">Modernized template</b><button type="button" onClick={() => { setDefaultTemplate("modern"); toast({ variant: "success", title: "Modern is now the default" }); }} className="text-base text-[var(--color-link-action)] hover:underline">Make default</button></div>
