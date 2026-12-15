@@ -7,7 +7,9 @@ import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-heade
 import { dueStatus } from "@/lib/accounting/due-status";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, HelpCircle, MessageSquarePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Filter, GripVertical, HelpCircle, Maximize, MessageSquarePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { periodRange, type SpendPeriod } from "@/lib/expenses/spend";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -46,7 +48,19 @@ const COLUMN_LABELS: Record<ColumnId, string> = {
   dueDate: "Due Date",
   billAmount: "Bill Amount"
 };
-const DEFAULT_COLUMN_ORDER: ColumnId[] = ["source", "vendor", "billNo", "billDate", "category", "dueDate", "billAmount"];
+const DEFAULT_COLUMN_ORDER: ColumnId[] = ["vendor", "dueDate", "billAmount", "source", "billNo", "billDate", "category"];
+
+type DatePreset = "all" | "custom" | Exclude<SpendPeriod, "last-30">;
+const DATE_PRESET_LABELS: Record<DatePreset, string> = {
+  all: "All dates",
+  "this-month": "This Month",
+  "this-quarter": "This Quarter",
+  "this-year": "This Year",
+  "last-month": "Last Month",
+  "last-quarter": "Last Quarter",
+  "last-year": "Last Year",
+  custom: "Custom"
+};
 const SORTABLE_COLUMNS: ColumnId[] = ["vendor", "billNo", "billDate", "category", "dueDate", "billAmount"];
 const ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100];
 
@@ -61,8 +75,8 @@ type ListSettings = {
 };
 const DEFAULT_LIST_SETTINGS: ListSettings = {
   columnOrder: DEFAULT_COLUMN_ORDER,
-  hiddenColumns: [],
-  sortKey: "vendor",
+  hiddenColumns: ["source", "billNo", "billDate", "category"],
+  sortKey: "dueDate",
   sortDir: "asc",
   rowsPerPage: 10,
   rowHeight: "comfortable",
@@ -104,11 +118,25 @@ export function BillsPage() {
   const filterRef = useRef<HTMLDivElement>(null);
   const [vendorFilter, setVendorFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [datePreset, setDatePreset] = useState<DatePreset>("this-year");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  // QuickBooks opens on the current year's bills; the chip under the filters clears it.
+  const dateRange = useMemo(() => {
+    if (datePreset === "all") return null;
+    if (datePreset === "custom") return customFrom || customTo ? { from: customFrom || "0000-01-01", to: customTo || "9999-12-31" } : null;
+    // The whole month, quarter or year, not just up to today: bills can be dated ahead.
+    const range = periodRange(datePreset, localTodayIso());
+    if (!datePreset.startsWith("this-")) return range;
+    const [year, month] = range.from.split("-").map(Number);
+    const span = datePreset === "this-year" ? 12 : datePreset === "this-quarter" ? 3 : 1;
+    return { from: range.from, to: new Date(Date.UTC(year, month - 1 + span, 0)).toISOString().slice(0, 10) };
+  }, [datePreset, customFrom, customTo]);
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
   const [minAmount, setMinAmount] = useState("");
   const [maxAmount, setMaxAmount] = useState("");
-  const activeFilterCount = [vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount].filter((v) => v !== "").length;
+  const activeFilterCount = [categoryFilter, dueFrom, dueTo, minAmount, maxAmount].filter((v) => v !== "").length;
   function resetFilters() {
     setVendorFilter("");
     setCategoryFilter("");
@@ -212,7 +240,6 @@ export function BillsPage() {
   // -- New bill (via the shared full-screen form, real save) + Pay bills --
   const [showNewBillModal, setShowNewBillModal] = useState(false);
   const [showPayBills, setShowPayBills] = useState(false);
-  const [addBillMenuOpen, setAddBillMenuOpen] = useState(false);
   const [newBillVendorId, setNewBillVendorId] = useState("");
   // "Copy to Bill" from the expense form leaves its payee, memo and lines here (opened with ?copy=1).
   const [billDraft, setBillDraft] = useState<BillDraft | null>(null);
@@ -263,15 +290,6 @@ export function BillsPage() {
     setNewBillVendorId(vendors.find((v) => v.name === billDraft?.payee)?.id ?? "");
     setShowNewBillModal(true);
   }, [copyPending, vendorsHydrated, vendors, billDraft]);
-  const addBillMenuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (addBillMenuRef.current && !addBillMenuRef.current.contains(event.target as Node)) setAddBillMenuOpen(false);
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   // -- Customize (sort/rows/columns), persisted per company --
   const settingsKey = activeCompany ? companyScopedKey(activeCompany.name, "bills-list-settings") : "newgl:phase1:pending:bills-list-settings";
   const [listSettings, setListSettings] = usePersistedJSON<ListSettings>(settingsKey, DEFAULT_LIST_SETTINGS);
@@ -296,8 +314,13 @@ export function BillsPage() {
     setListSettings((current) => ({ ...current, hiddenColumns: checked ? current.hiddenColumns.filter((c) => c !== id) : [...current.hiddenColumns, id] }));
   }
 
+  function toggleFullScreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => toast({ variant: "error", title: "Full screen is not available here" }));
+  }
+
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, listSettings.rowsPerPage]);
+  useEffect(() => setPage(1), [tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, listSettings.rowsPerPage]);
 
   // Extra sort columns (Shift-click a header), applied after the main one.
   const [extraSorts, setExtraSorts] = useState<{ key: ColumnId; dir: "asc" | "desc" }[]>([]);
@@ -327,6 +350,7 @@ export function BillsPage() {
         b.status === tab &&
         (vendorFilter === "" || b.vendorId === vendorFilter) &&
         (categoryFilter === "" || b.categoryAccountId === categoryFilter) &&
+        (!dateRange || (b.billDate >= dateRange.from && b.billDate <= dateRange.to)) &&
         (dueFrom === "" || b.dueDate >= dueFrom) &&
         (dueTo === "" || b.dueDate <= dueTo) &&
         (min === null || !Number.isFinite(min) || b.amount >= min) &&
@@ -349,11 +373,11 @@ export function BillsPage() {
       }
       return 0;
     });
-  }, [bills, tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, listSettings, extraSorts, vendorNameById, categoryNameById]);
+  }, [bills, tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, listSettings, extraSorts, vendorNameById, categoryNameById]);
 
   // -- Row selection and batch actions --
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  useEffect(() => setSelected(new Set()), [tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, page]);
+  useEffect(() => setSelected(new Set()), [tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, page]);
   function toggleRow(id: string) {
     setSelected((current) => {
       const next = new Set(current);
@@ -425,80 +449,91 @@ export function BillsPage() {
 
   return (
     <>
-      <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Bills" />
-      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE_CLASS}>Bills</h1>
-        <div className="flex items-center gap-4">
-          <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+      <div className="flex items-start justify-between gap-3">
+        <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Bills" />
+        <div className="flex items-center gap-4 text-sm text-[var(--color-text-primary)]">
+          <FeedbackButton className="flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </FeedbackButton>
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)]">
+          <IconButton icon={ExternalLink} label="Open in a new tab" size="sm" onClick={() => window.open(window.location.href, "_blank", "noopener")} />
+          <IconButton icon={Maximize} label="Full screen" size="sm" onClick={toggleFullScreen} />
+        </div>
+      </div>
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Bills</h1>
+        <div className="flex items-center gap-4">
+          <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-base font-medium text-[var(--color-text-disabled)]">
             Manage email settings
           </button>
           <Button variant="secondary" onClick={() => setShowPayBills(true)}>
             Pay bills
           </Button>
-          <div className="relative" ref={addBillMenuRef}>
-            <div className="flex overflow-hidden rounded-md">
-              <Button variant="primary" className="rounded-r-none" onClick={() => setShowNewBillModal(true)}>
+          <DropdownMenu
+            items={[{ label: "Create bill", onSelect: () => setShowNewBillModal(true) }]}
+            trigger={(props) => (
+              <Button variant="primary" {...props}>
                 Add bill
+                <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" />
               </Button>
-              <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More add-bill options" onClick={() => setAddBillMenuOpen((v) => !v)}>
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-            {addBillMenuOpen ? (
-              <div className="absolute right-0 top-full z-20 mt-1 w-36 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddBillMenuOpen(false);
-                    setShowNewBillModal(true);
-                  }}
-                  className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
-                >
-                  Create bill
-                </button>
-              </div>
-            ) : null}
+            )}
+          />
+        </div>
+      </div>
+
+      <div className="mb-6 flex gap-2 border-b border-[var(--color-divider-tertiary)]">
+        {TABS.map((status) => (
+          <button
+            key={status}
+            type="button"
+            onClick={() => setTab(status)}
+            className={`-mb-px border-b-2 px-4 py-3 text-base transition-colors ${
+              tab === status ? "border-[var(--color-ui-primary)] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
+            }`}
+          >
+            {STATUS_LABEL[status]}
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="w-[240px]">
+            <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Vendor</span>
+            <Select value={vendorFilter} onChange={setVendorFilter} options={[{ value: "", label: "All" }, ...vendorOptions]} placeholder="All" allowCustomValue={false} />
           </div>
-        </div>
-      </div>
-
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex gap-1 rounded-lg border border-[var(--color-divider-tertiary)] p-1">
-          {TABS.map((status) => (
-            <button
-              key={status}
-              type="button"
-              onClick={() => setTab(status)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                tab === status ? "bg-[var(--color-container-background-accent)] text-[var(--color-text-global)]" : "text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
-              }`}
-            >
-              {STATUS_LABEL[status]} {tabCounts[status] ? `(${tabCounts[status]})` : ""}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Bill Date</span>
+            <div className="flex items-center gap-2">
+              <DropdownMenu
+                align="left"
+                items={(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((preset) => ({ label: DATE_PRESET_LABELS[preset], onSelect: () => setDatePreset(preset) }))}
+                trigger={(props) => (
+                  <button type="button" {...props} className="flex h-10 w-[240px] items-center justify-between rounded border border-[var(--color-button-border)] px-3 text-base text-[var(--color-text-global)]">
+                    {DATE_PRESET_LABELS[datePreset]}
+                    <Calendar className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
+                  </button>
+                )}
+              />
+              {datePreset === "custom" ? (
+                <>
+                  <DateField value={customFrom} onChange={setCustomFrom} />
+                  <DateField value={customTo} onChange={setCustomTo} />
+                </>
+              ) : null}
+            </div>
+          </div>
         <div className="relative" ref={filterRef}>
           <button
             type="button"
             onClick={() => setFilterOpen((v) => !v)}
-            className="flex items-center gap-1.5 rounded-full border border-[var(--color-button-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]"
+            className="flex h-10 items-center gap-2 px-2 text-base text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            <Filter className="h-5 w-5" aria-hidden="true" />
+            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
           </button>
           {filterOpen ? (
             <div className="absolute left-0 top-full z-20 mt-2 w-72 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
-              <div className="mb-3 flex flex-col gap-1">
-                <span className="text-xs text-[var(--color-icon-secondary)]">Vendor</span>
-                <Select value={vendorFilter} onChange={setVendorFilter} options={[{ value: "", label: "All vendors" }, ...vendorOptions]} placeholder="All vendors" allowCustomValue={false} optionSize="sm" />
-              </div>
               <div className="mb-3 flex flex-col gap-1">
                 <span className="text-xs text-[var(--color-icon-secondary)]">Category</span>
                 <Select value={categoryFilter} onChange={setCategoryFilter} options={[{ value: "", label: "All categories" }, ...categoryOptions]} placeholder="All categories" allowCustomValue={false} optionSize="sm" />
@@ -528,15 +563,26 @@ export function BillsPage() {
             </div>
           ) : null}
         </div>
+        </div>
         <button
           type="button"
           onClick={() => setCustomizeOpen(true)}
-          className="flex items-center gap-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
+          className="flex h-10 items-center gap-2 text-base text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+          <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
           Customize
         </button>
       </div>
+      {dateRange ? (
+        <div className="mb-4">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[var(--color-container-background-accent)] px-4 py-2 text-base text-[var(--color-text-global)]">
+            Bill Date: {formatUsDate(dateRange.from)}-{formatUsDate(dateRange.to)}
+            <button type="button" aria-label="Remove the bill date filter" onClick={() => setDatePreset("all")}>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </span>
+        </div>
+      ) : null}
 
       {showEditForm ? (
         <Card title="Edit bill" className="mb-4">
@@ -603,7 +649,6 @@ export function BillsPage() {
                   onChange={(e) => setSelected(e.target.checked ? new Set(pageRows.map((b) => b.id)) : new Set())}
                 />
               </th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Bill</th>
               {visibleColumns.map((id) => (
                 <th key={id} className={`border-l-custom px-2 pb-[5px] pt-2 align-middle ${id === "billAmount" ? "text-right" : "text-left"}`}>
                   {id === "source" ? (
@@ -646,24 +691,18 @@ export function BillsPage() {
           <tbody className="content-table">
             {!hydrated ? (
               <tr>
-                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 5 : 3)} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
+                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 4 : 2)} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
                   Loading…
                 </td>
               </tr>
             ) : pageRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 5 : 3)} className="px-3 py-16 text-center">
+                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 4 : 2)} className="px-3 py-16 text-center">
                   <p className="text-lg font-semibold text-[var(--color-text-global)]">No bills found</p>
-                  {tab === "DRAFT" ? (
-                    <>
-                      <p className="mt-1 text-sm text-[var(--color-text-disabled)]">Select Upload files to create bills automatically.</p>
-                      <button type="button" onClick={() => setShowNewBillModal(true)} className="mt-1 text-sm text-[var(--color-link-action)] hover:underline">
-                        Upload files
-                      </button>
-                    </>
-                  ) : (
-                    <p className="mt-1 text-sm text-[var(--color-text-disabled)]">Try to change some filters to see more results.</p>
-                  )}
+                  <p className="mt-1 text-base text-[var(--color-text-primary)]">Remove filters to find bills or select Upload files to create bills automatically.</p>
+                  <button type="button" onClick={() => setShowNewBillModal(true)} className="mt-2 text-base text-[var(--color-link-action)] hover:underline">
+                    Upload files
+                  </button>
                 </td>
               </tr>
             ) : (
@@ -677,11 +716,6 @@ export function BillsPage() {
                   <td className={`${cellPadding} align-top`}>
                     <input type="checkbox" className="qbo-checkbox" aria-label="Select bill" checked={selected.has(bill.id)} onChange={() => toggleRow(bill.id)} />
                   </td>
-                  <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-[13px]`}>
-                    <button type="button" onClick={() => startEdit(bill)} className="font-medium text-[var(--color-text-global)] hover:underline">
-                      {bill.billNumber || "Bill"}
-                    </button>
-                  </td>
                   {visibleColumns.map((id) => (
                     <td
                       key={id}
@@ -689,7 +723,13 @@ export function BillsPage() {
                         id === "billAmount" ? "text-right text-[var(--color-text-global)]" : ""
                       }`}
                     >
-                      {columnValue(id, bill)}
+                      {id === "vendor" ? (
+                        <button type="button" onClick={() => startEdit(bill)} className="text-left font-medium text-[var(--color-text-global)] hover:underline">
+                          {columnValue(id, bill)}
+                        </button>
+                      ) : (
+                        columnValue(id, bill)
+                      )}
                       {id === "billNo" && paymentReferences(bill.payments) ? <span className="block text-xs">Payment ref {paymentReferences(bill.payments)}</span> : null}
                     </td>
                   ))}
@@ -732,6 +772,7 @@ export function BillsPage() {
       <div className="mt-2 flex items-center justify-end gap-3 text-sm text-[var(--color-text-primary)]">
         <span>{sortedFilteredBills.length === 0 ? "0 - 0 of 0 items" : `${pageStart} - ${pageEnd} of ${sortedFilteredBills.length} items`}</span>
         <IconButton icon={ChevronLeft} label="Previous page" size="sm" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} />
+        <span>Page</span>
         <span className="flex h-7 w-8 items-center justify-center rounded border border-[var(--color-divider-tertiary)]">{currentPage}</span>
         <span>of {totalPages}</span>
         <IconButton icon={ChevronRight} label="Next page" size="sm" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} />
