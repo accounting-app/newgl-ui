@@ -1,6 +1,7 @@
 "use client";
 
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
+import { useRouter } from "next/navigation";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
 import { useEffect, useMemo, useState } from "react";
@@ -30,6 +31,7 @@ export function SalesTransactionsPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
   const { customers, productsServices, invoices, addInvoice, addCustomer } = useSalesData();
+  const router = useRouter();
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
 
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
@@ -81,7 +83,7 @@ export function SalesTransactionsPage() {
               </li>
             </ul>
             <div className="mt-6">
-              <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create an invoice</Button>
+              <Button variant="primary" onClick={() => router.push("/invoice")}>Create an invoice</Button>
             </div>
           </div>
           <FileText className="hidden h-28 w-28 shrink-0 text-[var(--color-positive)] lg:block" aria-hidden="true" />
@@ -91,7 +93,7 @@ export function SalesTransactionsPage() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Tips &amp; resources</p>
           <ul className="flex flex-col gap-1.5 text-sm">
             <li>
-              <button type="button" onClick={() => setShowInvoiceDrawer(true)} className="text-[var(--color-link-action)] hover:underline">
+              <button type="button" onClick={() => router.push("/invoice")} className="text-[var(--color-link-action)] hover:underline">
                 Create and send invoices
               </button>
             </li>
@@ -115,7 +117,7 @@ export function SalesTransactionsPage() {
       <PageBreadcrumb section="Sales &amp; Get Paid" title="Sales transactions" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>Sales transactions</h1>
-        <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create an invoice</Button>
+        <Button variant="primary" onClick={() => router.push("/invoice")}>Create an invoice</Button>
       </div>
 
       <label className="mb-3 flex w-fit items-center gap-2 text-sm text-[var(--color-text-primary)]">

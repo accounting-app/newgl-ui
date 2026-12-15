@@ -122,7 +122,7 @@ export function SalesOverviewPage() {
 
   const SALES_CREATE_ACTIONS: CreateAction[] = [
     { id: "get-paid-online", label: "Get paid online", onClick: () => router.push("/paymentsactivation?p_prioritycode=getpaidonline") },
-    { id: "create-invoice", label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
+    { id: "create-invoice", label: "Create invoice", onClick: () => router.push("/invoice") },
     { id: "create-payment-link", label: "Create payment link", onClick: () => setShowPaymentLink(true) },
     { id: "create-recurring-payment", label: "Create recurring payment", onClick: () => router.push("/salesreceipt?recurring=1") },
     { id: "create-sales-receipt", label: "Create sales receipt", onClick: () => router.push("/salesreceipt") },
@@ -259,7 +259,7 @@ export function SalesOverviewPage() {
                       <DropdownMenu
                         align="left"
                         items={[
-                          { label: "Create invoice", onSelect: () => setShowInvoiceDrawer(true) },
+                          { label: "Create invoice", onSelect: () => router.push("/invoice") },
                           { label: "Create payment link", onSelect: () => setShowPaymentLink(true) }
                         ]}
                         trigger={(props) => (

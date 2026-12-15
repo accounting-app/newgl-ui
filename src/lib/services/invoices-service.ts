@@ -6,6 +6,17 @@ import { request } from "@/lib/services/http-service-container";
 // invoices.ts) -- the AR mirror of bills-service.ts. Phase 1.5, Step 7.
 export type InvoiceStatus = "DRAFT" | "OPEN" | "PAID";
 
+/** The extras QuickBooks' invoice form keeps beside the amounts. */
+export type InvoiceDetails = {
+  terms?: string;
+  paymentInstructions?: string;
+  /** The memo that shows on the customer's statement but not on the invoice. */
+  statementMemo?: string;
+  shipTo?: string;
+  delivery?: "NONE" | "PRINT_LATER" | "SEND_LATER";
+  template?: "standard" | "modern";
+};
+
 export type Invoice = {
   id: string;
   lines?: DocumentLine[];
@@ -18,6 +29,7 @@ export type Invoice = {
   dueDate: string;
   amount: number;
   memo?: string;
+  details?: InvoiceDetails;
   status: InvoiceStatus;
   postedTransactionId?: string;
   paymentTransactionId?: string;
@@ -39,6 +51,7 @@ export type CreateInvoiceInput = {
   lines?: DocumentLine[];
   taxRate?: number;
   memo?: string;
+  details?: InvoiceDetails;
 };
 
 export type UpdateInvoiceInput = Partial<CreateInvoiceInput>;

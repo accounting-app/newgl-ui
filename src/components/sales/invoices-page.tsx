@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { COPY_TO_KEYS, paymentReferences, takeCopiedDocument, type CopiedDocument } from "@/lib/accounting/document-lines";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
@@ -39,6 +40,7 @@ export function InvoicesPage() {
   const { toast } = useToast();
   const { customers, productsServices, invoices, addInvoice, updateInvoice, addCustomer, payInvoice, removeInvoice } = useSalesData();
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const router = useRouter();
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
   const [linkInvoiceId, setLinkInvoiceId] = useState<string | null>(null);
   // "New transaction > Invoice" on a customer page lands here with ?new=1&customer=<id>.
@@ -47,13 +49,9 @@ export function InvoicesPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") !== "1") return;
-    setPresetCustomerId(params.get("customer") ?? undefined);
-    if (params.get("copy") === "1") {
-      const draft = takeCopiedDocument(COPY_TO_KEYS.invoice);
-      if (draft) setCopied(draft);
-    }
-    setShowInvoiceDrawer(true);
-    window.history.replaceState(null, "", window.location.pathname);
+    // The invoice now opens as its own full-screen page; the customer and a copied draft go along.
+    const customer = params.get("customer");
+    router.replace(`/invoice?${[customer ? `customer=${encodeURIComponent(customer)}` : "", params.get("copy") === "1" ? "copy=1" : ""].filter(Boolean).join("&")}`);
   }, []);
   const [tab, setTab] = useState<InvoiceStatus>("OPEN");
 
@@ -144,7 +142,7 @@ export function InvoicesPage() {
               </li>
             </ul>
             <div className="mt-6 flex gap-3">
-              <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
+              <Button variant="primary" onClick={() => router.push("/invoice")}>Create invoice</Button>
               <a href="https://stripe.com/pricing" target="_blank" rel="noopener noreferrer" title="Stripe's card processing rates" className="rounded-full border border-[var(--color-button-border)] px-5 py-2 text-sm font-medium text-[var(--color-text-disabled)]">
                 Compare rates
               </a>
@@ -162,7 +160,7 @@ export function InvoicesPage() {
               </a>
             </li>
             <li>
-              <button type="button" onClick={() => setShowInvoiceDrawer(true)} className="text-[var(--color-link-action)] hover:underline">
+              <button type="button" onClick={() => router.push("/invoice")} className="text-[var(--color-link-action)] hover:underline">
                 Create and send invoices
               </button>
             </li>
@@ -181,7 +179,7 @@ export function InvoicesPage() {
       <PageBreadcrumb section="Sales &amp; Get Paid" title="Invoices" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>Invoices</h1>
-        <Button variant="primary" onClick={() => setShowInvoiceDrawer(true)}>Create invoice</Button>
+        <Button variant="primary" onClick={() => router.push("/invoice")}>Create invoice</Button>
       </div>
 
       <InvoiceMoneyBar invoices={invoices} />
@@ -242,7 +240,7 @@ export function InvoicesPage() {
                         </button>
                       ) : null}
                       {invoice.status === "OPEN" && invoice.paidAmount === 0 ? (
-                        <button type="button" onClick={() => setEditingInvoice(invoice)} className="font-medium text-[var(--color-link-action)] hover:underline">
+                        <button type="button" onClick={() => router.push(`/invoice?txnId=${invoice.id}`)} className="font-medium text-[var(--color-link-action)] hover:underline">
                           Edit
                         </button>
                       ) : null}

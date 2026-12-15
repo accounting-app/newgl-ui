@@ -8,10 +8,12 @@ export type DocumentLine = {
   rate?: number;
   amount: number;
   taxable?: boolean;
+  /** QuickBooks' optional Service date column (YYYY-MM-DD). */
+  serviceDate?: string;
 };
 
 /** A line while it is being typed. */
-export type DraftLine = { id: number; productServiceId: string; description: string; qty: string; rate: string; amount: string; taxable: boolean };
+export type DraftLine = { id: number; productServiceId: string; description: string; qty: string; rate: string; amount: string; taxable: boolean; serviceDate?: string };
 
 export const blankLine = (id: number): DraftLine => ({ id, productServiceId: "", description: "", qty: "", rate: "", amount: "", taxable: false });
 
@@ -34,7 +36,8 @@ export function toDocumentLines(drafts: DraftLine[]): DocumentLine[] {
       qty: Number(line.qty) > 0 ? Number(line.qty) : undefined,
       rate: line.rate !== "" && Number(line.rate) >= 0 ? Number(line.rate) : undefined,
       amount: cents(line.amount) / 100,
-      taxable: line.taxable || undefined
+      taxable: line.taxable || undefined,
+      serviceDate: line.serviceDate || undefined
     }));
 }
 
@@ -49,7 +52,8 @@ export function toDraftLines(saved: { lines?: DocumentLine[]; productServiceId?:
     qty: line.qty === undefined ? "" : String(line.qty),
     rate: line.rate === undefined ? "" : String(line.rate),
     amount: line.amount.toFixed(2),
-    taxable: Boolean(line.taxable)
+    taxable: Boolean(line.taxable),
+    serviceDate: line.serviceDate ?? ""
   }));
 }
 
