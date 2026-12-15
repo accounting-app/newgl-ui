@@ -1,7 +1,7 @@
 "use client";
 
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -27,6 +27,14 @@ export function ProductsServicesPage() {
   const { productsServices, addProductOrService, updateProductOrService, removeProduct } = useSalesData();
 
   const [showForm, setShowForm] = useState(false);
+  // "Add product or service" from Create actions opens the form straight away.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    setShowForm(true);
+    if (params.get("type") === "product") setType("PRODUCT");
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   const [showImport, setShowImport] = useState(false);
   const [name, setName] = useState("");
   const [type, setType] = useState<ProductServiceType>("SERVICE");

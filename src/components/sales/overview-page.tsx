@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import type { Invoice } from "@/lib/services/invoices-service";
+import { CreateActionsPanel, type CreateActionGroup } from "@/components/shared/create-actions-panel";
 import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
 import { useSalesData } from "@/components/sales/use-sales-data";
 import { inRange, monthlyComparison, niceMax, periodRange, periodTitle, total, type SpendEntry, type SpendPeriod } from "@/lib/expenses/spend";
@@ -27,7 +28,9 @@ function formatMoney(value: number): string {
 const DURATION_LABELS = { month: "This month", quarter: "This quarter", year: "This year" } as const;
 const DURATION_PERIOD: Record<keyof typeof DURATION_LABELS, SpendPeriod> = { month: "this-month", quarter: "this-quarter", year: "this-year" };
 
-type CreateAction = { label: string; disabledReason?: string; onClick?: () => void };
+const DEFAULT_FAVORITES = ["get-paid-online", "create-invoice", "create-payment-link", "create-recurring-payment", "create-sales-receipt", "record-payment"];
+
+type CreateAction = { id: string; label: string; disabledReason?: string; onClick?: () => void };
 
 const STRIPS = { grey: "var(--color-container-background-accent)", light: "#2ecc4f", mid: "#00b44a", dark: "#00963f" };
 
@@ -118,14 +121,36 @@ export function SalesOverviewPage() {
   const difference = incomeNow - incomeBefore;
 
   const SALES_CREATE_ACTIONS: CreateAction[] = [
-    { label: "Get paid online", onClick: () => router.push("/all-apps/sales-get-paid/payouts") },
-    { label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
-    { label: "Create payment link", onClick: () => setShowPaymentLink(true) },
-    { label: "Create recurring payment", onClick: () => router.push("/salesreceipt?recurring=1") },
-    { label: "Create sales receipt", onClick: () => router.push("/salesreceipt") },
-    { label: "Record payment", onClick: () => router.push("/recvpayment") },
-    { label: "Create refund receipt", onClick: () => router.push("/refundreceipt") }
+    { id: "get-paid-online", label: "Get paid online", onClick: () => router.push("/all-apps/sales-get-paid/payouts") },
+    { id: "create-invoice", label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
+    { id: "create-payment-link", label: "Create payment link", onClick: () => setShowPaymentLink(true) },
+    { id: "create-recurring-payment", label: "Create recurring payment", onClick: () => router.push("/salesreceipt?recurring=1") },
+    { id: "create-sales-receipt", label: "Create sales receipt", onClick: () => router.push("/salesreceipt") },
+    { id: "record-payment", label: "Record payment", onClick: () => router.push("/recvpayment") },
+    { id: "add-customer", label: "Add customer", onClick: () => router.push("/all-apps/customer-hub/customers?new=1") },
+    { id: "create-estimate", label: "Create estimate", onClick: () => router.push("/all-apps/customer-hub/estimates?new=1") },
+    {
+      id: "create-statement",
+      label: "Create statement",
+      onClick: () => {
+        toast({ title: "Open a customer, then choose Statements" });
+        router.push("/all-apps/customer-hub/customers");
+      }
+    },
+    { id: "create-refund-receipt", label: "Create refund receipt", onClick: () => router.push("/refundreceipt") },
+    { id: "add-product-or-service", label: "Add product or service", onClick: () => router.push("/all-apps/sales-get-paid/products-services?new=1") },
+    { id: "add-bank-deposit", label: "Add bank deposit", onClick: () => router.push("/deposit") },
+    { id: "add-inventory-item", label: "Add product or service", onClick: () => router.push("/all-apps/sales-get-paid/products-services?new=1&type=product") }
   ];
+  const pick = (ids: string[]) => ids.map((id) => SALES_CREATE_ACTIONS.find((a) => a.id === id)).filter((a): a is CreateAction => Boolean(a));
+  const actionGroups: CreateActionGroup[] = [
+    { title: "Customers", actions: pick(["add-customer", "create-estimate", "create-statement", "create-invoice", "get-paid-online", "create-recurring-payment", "create-sales-receipt", "create-refund-receipt", "record-payment", "create-payment-link"]) },
+    { title: "Other", actions: pick(["add-product-or-service", "add-bank-deposit"]) },
+    { title: "Inventory", actions: pick(["add-inventory-item"]) }
+  ];
+  const favoritesKey = activeCompany ? companyScopedKey(activeCompany.name, "sales-overview-favorites") : "newgl:phase1:pending:sales-overview-favorites";
+  const [favoriteIds, setFavoriteIds] = usePersistedJSON<string[]>(favoritesKey, DEFAULT_FAVORITES);
+  const favoriteActions = favoriteIds.map((id) => SALES_CREATE_ACTIONS.find((a) => a.id === id)).filter((a): a is CreateAction => Boolean(a));
 
   function toggleFullScreen() {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -155,7 +180,7 @@ export function SalesOverviewPage() {
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <span className="mr-1 text-base font-semibold text-[var(--color-text-global)]">Create actions</span>
-        {SALES_CREATE_ACTIONS.slice(0, 6).map((action) =>
+        {favoriteActions.map((action) =>
           action.disabledReason ? (
             <button
               key={action.label}
@@ -355,42 +380,16 @@ export function SalesOverviewPage() {
       ) : null}
 
       {showAllActions ? (
-        <div className="fixed inset-0 z-40 flex justify-end">
-          <div className="absolute inset-0 bg-black/20" onClick={() => setShowAllActions(false)} />
-          <div className="relative flex h-full w-[360px] max-w-full flex-col bg-[var(--color-container-background-primary)] shadow-xl">
-            <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] px-5 py-4">
-              <h2 className="text-lg font-semibold text-[var(--color-text-global)]">Create actions</h2>
-              <button type="button" onClick={() => setShowAllActions(false)} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="flex flex-col gap-0.5 overflow-y-auto px-2 py-3">
-              {[...SALES_CREATE_ACTIONS, { label: "Products & services", onClick: undefined }].map((action) =>
-                "onClick" in action && action.onClick ? (
-                  <button
-                    key={action.label}
-                    type="button"
-                    onClick={() => {
-                      setShowAllActions(false);
-                      action.onClick?.();
-                    }}
-                    className="rounded-lg px-3 py-2 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
-                  >
-                    {action.label}
-                  </button>
-                ) : action.label === "Products & services" ? (
-                  <Link key={action.label} href="/all-apps/sales-get-paid/products-services" onClick={() => setShowAllActions(false)} className="rounded-lg px-3 py-2 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]">
-                    {action.label}
-                  </Link>
-                ) : (
-                  <div key={action.label} title={"disabledReason" in action ? action.disabledReason : undefined} className="cursor-not-allowed rounded-lg px-3 py-2 text-left text-sm text-[var(--color-text-disabled)]">
-                    {action.label}
-                  </div>
-                )
-              )}
-            </div>
-          </div>
-        </div>
+        <CreateActionsPanel
+          groups={actionGroups.map((g) => ({ title: g.title, actions: g.actions.map((x) => ({ id: x.id, label: x.label })) }))}
+          favoriteIds={favoriteIds}
+          onClose={() => setShowAllActions(false)}
+          onSave={(next) => {
+            setFavoriteIds(next);
+            setShowAllActions(false);
+            toast({ variant: "success", title: "Create actions updated" });
+          }}
+        />
       ) : null}
     </>
   );

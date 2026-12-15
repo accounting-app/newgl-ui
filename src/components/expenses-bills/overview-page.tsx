@@ -19,7 +19,8 @@ import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-
 import type { SpendEntry } from "@/lib/expenses/spend";
 import { localTodayIso } from "@/shared/utils/date";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
-import { CREATE_ACTIONS, CreateActionPill, CreateActionsDrawer, DEFAULT_FAVORITE_ACTION_IDS } from "@/components/expenses-bills/create-actions-drawer";
+import { CreateActionsPanel } from "@/components/shared/create-actions-panel";
+import { CREATE_ACTIONS, CreateActionPill, DEFAULT_FAVORITE_ACTION_IDS } from "@/components/expenses-bills/create-actions-drawer";
 import { AddWidgetsDrawer } from "@/components/expenses-bills/add-widgets-drawer";
 import { WIDGET_ORDER, WidgetShell } from "@/components/expenses-bills/overview-widgets";
 import type { WidgetId } from "@/components/expenses-bills/overview-widgets";
@@ -300,7 +301,11 @@ export function ExpensesBillsOverviewPage() {
       </Modal>
 
       {showCreateDrawer ? (
-        <CreateActionsDrawer
+        <CreateActionsPanel
+          groups={[
+            { title: "Expenses", actions: CREATE_ACTIONS.filter((a) => a.group === "top").map((a) => ({ id: a.id, label: a.label })) },
+            { title: "Vendors", actions: CREATE_ACTIONS.filter((a) => a.group === "vendors").map((a) => ({ id: a.id, label: a.label })) }
+          ]}
           favoriteIds={favoriteIds}
           onClose={() => setShowCreateDrawer(false)}
           onSave={(next) => {
