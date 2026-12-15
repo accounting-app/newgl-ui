@@ -349,7 +349,7 @@ export function InvoiceFormPage() {
           />
         </div>
         <div className="inline-flex">
-          <Button variant="primary" className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
+          <Button variant="primary" title="Edit the email you'll send with the invoice attached, add recipients, and review what the email will look like." className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
           <DropdownMenu
             align="right"
             items={[
@@ -432,14 +432,13 @@ export function InvoiceFormPage() {
       <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-6">
         <div className="flex gap-2">
           {(["edit", "payor"] as const).map((id) => (
-            <button key={id} type="button" onClick={() => setTab(id)} className={`border-b-4 px-4 py-4 text-lg ${tab === id ? "border-[#2d6b5a] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)]"}`}>
+            <button key={id} type="button" title={id === "edit" ? "Make edits, then preview what your customer will see." : "See what it's like to pay online: a link on the invoice takes your customer to a secure payment portal to protect their info."} onClick={() => setTab(id)} className={`border-b-4 px-4 py-4 text-lg ${tab === id ? "border-[#2d6b5a] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)]"}`}>
               {id === "edit" ? "Edit" : "Payor view"}
             </button>
           ))}
         </div>
         <div className="flex items-center gap-6 text-lg text-[var(--color-text-global)]">
-          <button type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen((v) => !v)} className="flex items-center gap-2 rounded px-2 py-1 hover:underline"><Settings className="h-5 w-5" aria-hidden="true" />Manage</button>
-          <button type="button" disabled title="Not available yet" className="flex items-center gap-2 opacity-60">Take tour</button>
+          <button type="button" title="Open the panel to change the look and feel, or organize what shows up on your invoice." aria-pressed={panelOpen} onClick={() => setPanelOpen((v) => !v)} className="flex items-center gap-2 rounded px-2 py-1 hover:underline"><Settings className="h-5 w-5" aria-hidden="true" />Manage</button>
           <FeedbackButton className="flex items-center gap-2 hover:underline">Feedback</FeedbackButton>
         </div>
       </div>
