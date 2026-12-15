@@ -91,6 +91,8 @@ export function InvoiceFormPage() {
   const [tab, setTab] = useState<"edit" | "payor">("edit");
   const [banner, setBanner] = useState(true);
   const [bandOpen, setBandOpen] = useState(true);
+  // The Manage panel: shown or hidden from "Manage", on both tabs.
+  const [panelOpen, setPanelOpen] = useState(false);
   const [customerId, setCustomerId] = useState(params.get("customer") ?? "");
   const [number, setNumber] = useState("");
   const [terms, setTerms] = useState("NET_30");
@@ -371,24 +373,77 @@ export function InvoiceFormPage() {
   );
   const paymentsReady = Boolean(payStatus?.connected && payStatus.chargesEnabled);
 
+  const sidePanel = panelOpen ? (
+          <aside className="w-[500px] shrink-0 space-y-4 border-l border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6">
+            <div className="flex items-start justify-between">
+              <div><h2 className="text-2xl text-[var(--color-text-global)]">Invoice {number}</h2><span title="Settings aren't available yet" className="mt-2 block text-base text-[var(--color-link-action)] opacity-70">Edit default settings</span></div>
+              <button type="button" aria-label="Close panel" onClick={() => setPanelOpen(false)}><X className="h-6 w-6" aria-hidden="true" /></button>
+            </div>
+            <Accordion title="Customization">
+              <ToggleRow label="Ship to" checked={show.shipTo} onChange={(v) => setCustom({ ...show, shipTo: v })} />
+              <ToggleRow label="Service date" hint checked={show.serviceDate} onChange={(v) => setCustom({ ...show, serviceDate: v })} />
+              <ToggleRow label="Product/service" hint checked={show.productService} onChange={(v) => setCustom({ ...show, productService: v })} />
+              <ToggleRow label="SKU" hint checked={false} disabled title="Not available yet" />
+              <ToggleRow label="Total" hint checked={show.total} onChange={(v) => setCustom({ ...show, total: v })} />
+              <ToggleRow label="Invoiced" hint checked={show.invoiced} onChange={(v) => setCustom({ ...show, invoiced: v })} />
+              <ToggleRow label="Remaining" hint checked={show.remaining} onChange={(v) => setCustom({ ...show, remaining: v })} />
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--color-divider-tertiary)] pt-4"><b className="text-lg text-[var(--color-text-global)]">Custom fields</b><button type="button" onClick={() => window.open("/all-apps/customer-hub/customers", "_blank")} className="text-base text-[var(--color-link-action)] hover:underline">Manage</button></div>
+            </Accordion>
+            <Accordion title="Payment methods">
+              <p className="text-base text-[var(--color-text-global)]">Accept cards, bank transfers, and more to get paid faster online.</p>
+              <div className="my-4 flex flex-wrap justify-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">{BRANDS.map((b) => <span key={b} className="rounded border border-[var(--color-divider-tertiary)] px-2 py-1">{b}</span>)}</div>
+              <Button variant="secondary" className="w-full" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
+            </Accordion>
+            <Accordion title="Payment options">
+              <ToggleRow label="Deposit" checked={false} disabled title="Not available yet" />
+              <ToggleRow label="Discount" checked={false} disabled title="Not available yet" />
+              <ToggleRow label="Shipping fee" checked={false} disabled title="Not available yet" />
+              <ToggleRow label="Late fees" checked={false} disabled title="Not available yet" extra={<span className="text-[var(--color-link-action)]"> · Manage</span>} />
+              <p className="mt-3 rounded bg-[#e1ecfa] px-4 py-3 text-base text-[var(--color-text-global)]">You can make changes in your default settings or customize them in Customers.</p>
+            </Accordion>
+            <Accordion title="Design">
+              <div className="flex items-center justify-between"><b className="text-lg text-[var(--color-text-global)]">Modernized template</b><button type="button" onClick={() => { setDefaultTemplate("modern"); toast({ variant: "success", title: "Modern is now the default" }); }} className="text-base text-[var(--color-link-action)] hover:underline">Make default</button></div>
+              <label className="my-4 flex items-center gap-3 text-lg text-[var(--color-text-global)]"><input type="radio" name="tpl" checked={template === "modern"} onChange={() => setTemplate("modern")} className="h-5 w-5 accent-[#2d6b5a]" />Modern</label>
+              <div className="flex items-center justify-between border-t border-[var(--color-divider-tertiary)] pt-4"><b className="text-lg text-[var(--color-text-global)]">Other templates</b><button type="button" onClick={() => { setDefaultTemplate("standard"); toast({ variant: "success", title: "Standard is now the default" }); }} className="text-base text-[var(--color-link-action)] hover:underline">Make default</button></div>
+              <label className="mt-4 flex items-center gap-3 text-lg text-[var(--color-text-global)]"><input type="radio" name="tpl" checked={template === "standard"} onChange={() => setTemplate("standard")} className="h-5 w-5 accent-[#2d6b5a]" />Standard</label>
+            </Accordion>
+            <Accordion title="Progress invoicing">
+              <div className="flex justify-between text-base text-[var(--color-text-global)]"><span>Send multiple, partial invoices against an estimate.</span><b>Off</b></div>
+              <span title="Settings aren't available yet" className="mt-3 block text-base text-[var(--color-link-action)] opacity-70">Manage in settings</span>
+            </Accordion>
+            <Accordion title="Scheduling">
+              <p className="flex items-center gap-3 text-lg font-semibold text-[var(--color-text-global)]">Recurring payment <span className="rounded bg-[#c2338a] px-2 py-0.5 text-xs font-semibold text-white">NEW</span></p>
+              <ToggleRow label="Make a recurring payment" hint checked={false} onChange={() => window.open(`/salesreceipt?recurring=1${customer ? `&customer=${encodeURIComponent(customer.name)}` : ""}`, "_blank")} />
+              <p className="mt-2 text-lg font-semibold text-[var(--color-text-global)]">More options</p>
+              <ToggleRow label="Print later" checked={delivery === "PRINT_LATER"} onChange={(v) => setDelivery(v ? "PRINT_LATER" : "NONE")} />
+              <ToggleRow label="Send later" checked={delivery === "SEND_LATER"} onChange={(v) => setDelivery(v ? "SEND_LATER" : "NONE")} />
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--color-divider-tertiary)] pt-4"><b className="text-lg text-[var(--color-text-global)]">Automatic invoice reminders</b><span className="text-base text-[var(--color-link-action)] opacity-70" title="Not available yet">Manage</span></div>
+              <div className="flex justify-between py-2 text-base text-[var(--color-text-global)]"><span className="underline decoration-dotted underline-offset-4">Email Reminders</span><b>Off</b></div>
+            </Accordion>
+          </aside>
+  ) : null;
+
+
   return (
     <FullScreenFormShell title={`Invoice ${number}`} onClose={() => leaveFormPage(router)} toolbar={toolbar} hideSettings footer={footer}>
       <SendEmailDialog request={emailRequest} onClose={() => setEmailRequest(null)} />
       <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-6">
         <div className="flex gap-2">
           {(["edit", "payor"] as const).map((id) => (
-            <button key={id} type="button" onClick={() => setTab(id)} className={`border-b-4 px-4 py-4 text-lg ${tab === id ? "border-[#2d6b5a] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)]"}`}>
+            <button key={id} type="button" onClick={() => { setTab(id); if (id === "payor") setPanelOpen(true); }} className={`border-b-4 px-4 py-4 text-lg ${tab === id ? "border-[#2d6b5a] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)]"}`}>
               {id === "edit" ? "Edit" : "Payor view"}
             </button>
           ))}
         </div>
         <div className="flex items-center gap-6 text-lg text-[var(--color-text-global)]">
-          <button type="button" onClick={() => setTab("payor")} className="flex items-center gap-2 hover:underline"><Settings className="h-5 w-5" aria-hidden="true" />Manage</button>
+          <button type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen((v) => !v)} className="flex items-center gap-2 rounded px-2 py-1 hover:underline"><Settings className="h-5 w-5" aria-hidden="true" />Manage</button>
           <button type="button" disabled title="Not available yet" className="flex items-center gap-2 opacity-60">Take tour</button>
           <FeedbackButton className="flex items-center gap-2 hover:underline">Feedback</FeedbackButton>
         </div>
       </div>
 
+      <div className="flex min-h-full">
+      <div className="min-w-0 flex-1">
       {tab === "edit" ? (
         <div className="px-6 pb-10 pt-6">
           {banner ? (
@@ -551,8 +606,8 @@ export function InvoiceFormPage() {
           </div>
         </div>
       ) : (
-        <div className="flex min-h-full">
-          <div className="min-w-0 flex-1 p-8">
+        <div>
+          <div className="p-8">
             <div className="mx-auto max-w-[1380px] rounded bg-[var(--color-container-background-primary)] p-10 shadow">
               <div className="flex items-center justify-between">
                 <span className="text-2xl font-bold text-[var(--color-text-global)]">{company}</span>
@@ -585,55 +640,11 @@ export function InvoiceFormPage() {
             </div>
           </div>
 
-          <aside className="w-[500px] shrink-0 space-y-4 border-l border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6">
-            <div className="flex items-start justify-between">
-              <div><h2 className="text-2xl text-[var(--color-text-global)]">Invoice {number}</h2><span title="Settings aren't available yet" className="mt-2 block text-base text-[var(--color-link-action)] opacity-70">Edit default settings</span></div>
-              <button type="button" aria-label="Close panel" onClick={() => setTab("edit")}><X className="h-6 w-6" aria-hidden="true" /></button>
-            </div>
-            <Accordion title="Customization">
-              <ToggleRow label="Ship to" checked={show.shipTo} onChange={(v) => setCustom({ ...show, shipTo: v })} />
-              <ToggleRow label="Service date" hint checked={show.serviceDate} onChange={(v) => setCustom({ ...show, serviceDate: v })} />
-              <ToggleRow label="Product/service" hint checked={show.productService} onChange={(v) => setCustom({ ...show, productService: v })} />
-              <ToggleRow label="SKU" hint checked={false} disabled title="Not available yet" />
-              <ToggleRow label="Total" hint checked={show.total} onChange={(v) => setCustom({ ...show, total: v })} />
-              <ToggleRow label="Invoiced" hint checked={show.invoiced} onChange={(v) => setCustom({ ...show, invoiced: v })} />
-              <ToggleRow label="Remaining" hint checked={show.remaining} onChange={(v) => setCustom({ ...show, remaining: v })} />
-              <div className="mt-3 flex items-center justify-between border-t border-[var(--color-divider-tertiary)] pt-4"><b className="text-lg text-[var(--color-text-global)]">Custom fields</b><button type="button" onClick={() => window.open("/all-apps/customer-hub/customers", "_blank")} className="text-base text-[var(--color-link-action)] hover:underline">Manage</button></div>
-            </Accordion>
-            <Accordion title="Payment methods">
-              <p className="text-base text-[var(--color-text-global)]">Accept cards, bank transfers, and more to get paid faster online.</p>
-              <div className="my-4 flex flex-wrap justify-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">{BRANDS.map((b) => <span key={b} className="rounded border border-[var(--color-divider-tertiary)] px-2 py-1">{b}</span>)}</div>
-              <Button variant="secondary" className="w-full" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
-            </Accordion>
-            <Accordion title="Payment options">
-              <ToggleRow label="Deposit" checked={false} disabled title="Not available yet" />
-              <ToggleRow label="Discount" checked={false} disabled title="Not available yet" />
-              <ToggleRow label="Shipping fee" checked={false} disabled title="Not available yet" />
-              <ToggleRow label="Late fees" checked={false} disabled title="Not available yet" extra={<span className="text-[var(--color-link-action)]"> · Manage</span>} />
-              <p className="mt-3 rounded bg-[#e1ecfa] px-4 py-3 text-base text-[var(--color-text-global)]">You can make changes in your default settings or customize them in Customers.</p>
-            </Accordion>
-            <Accordion title="Design">
-              <div className="flex items-center justify-between"><b className="text-lg text-[var(--color-text-global)]">Modernized template</b><button type="button" onClick={() => { setDefaultTemplate("modern"); toast({ variant: "success", title: "Modern is now the default" }); }} className="text-base text-[var(--color-link-action)] hover:underline">Make default</button></div>
-              <label className="my-4 flex items-center gap-3 text-lg text-[var(--color-text-global)]"><input type="radio" name="tpl" checked={template === "modern"} onChange={() => setTemplate("modern")} className="h-5 w-5 accent-[#2d6b5a]" />Modern</label>
-              <div className="flex items-center justify-between border-t border-[var(--color-divider-tertiary)] pt-4"><b className="text-lg text-[var(--color-text-global)]">Other templates</b><button type="button" onClick={() => { setDefaultTemplate("standard"); toast({ variant: "success", title: "Standard is now the default" }); }} className="text-base text-[var(--color-link-action)] hover:underline">Make default</button></div>
-              <label className="mt-4 flex items-center gap-3 text-lg text-[var(--color-text-global)]"><input type="radio" name="tpl" checked={template === "standard"} onChange={() => setTemplate("standard")} className="h-5 w-5 accent-[#2d6b5a]" />Standard</label>
-            </Accordion>
-            <Accordion title="Progress invoicing">
-              <div className="flex justify-between text-base text-[var(--color-text-global)]"><span>Send multiple, partial invoices against an estimate.</span><b>Off</b></div>
-              <span title="Settings aren't available yet" className="mt-3 block text-base text-[var(--color-link-action)] opacity-70">Manage in settings</span>
-            </Accordion>
-            <Accordion title="Scheduling">
-              <p className="flex items-center gap-3 text-lg font-semibold text-[var(--color-text-global)]">Recurring payment <span className="rounded bg-[#c2338a] px-2 py-0.5 text-xs font-semibold text-white">NEW</span></p>
-              <ToggleRow label="Make a recurring payment" hint checked={false} onChange={() => window.open(`/salesreceipt?recurring=1${customer ? `&customer=${encodeURIComponent(customer.name)}` : ""}`, "_blank")} />
-              <p className="mt-2 text-lg font-semibold text-[var(--color-text-global)]">More options</p>
-              <ToggleRow label="Print later" checked={delivery === "PRINT_LATER"} onChange={(v) => setDelivery(v ? "PRINT_LATER" : "NONE")} />
-              <ToggleRow label="Send later" checked={delivery === "SEND_LATER"} onChange={(v) => setDelivery(v ? "SEND_LATER" : "NONE")} />
-              <div className="mt-3 flex items-center justify-between border-t border-[var(--color-divider-tertiary)] pt-4"><b className="text-lg text-[var(--color-text-global)]">Automatic invoice reminders</b><span className="text-base text-[var(--color-link-action)] opacity-70" title="Not available yet">Manage</span></div>
-              <div className="flex justify-between py-2 text-base text-[var(--color-text-global)]"><span className="underline decoration-dotted underline-offset-4">Email Reminders</span><b>Off</b></div>
-            </Accordion>
-          </aside>
         </div>
       )}
+      </div>
+      {sidePanel}
+      </div>
     </FullScreenFormShell>
   );
 }
