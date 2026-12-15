@@ -56,7 +56,7 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Expense Transactions", href: "/all-apps/expenses-bills/expense-transactions", icon: Receipt },
       { label: "Vendors", href: "/all-apps/expenses-bills/vendors", icon: Users },
       { label: "Bills", href: "/all-apps/expenses-bills/bills", icon: FileStack },
-      { label: "Purchase Orders", href: "/all-apps/expenses-bills/purchase-orders", icon: FileText },
+      // Purchase Orders is hidden from this menu for now (QBO's list here has none). The page and its data are untouched.
       { label: "Mileage", href: "/all-apps/expenses-bills/mileage", icon: Car },
       // QBO reaches the same Contractors screen from both Expenses & Bills
       // and Team via the same base URL with a distinguishing query param
