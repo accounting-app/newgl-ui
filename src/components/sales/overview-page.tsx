@@ -121,7 +121,7 @@ export function SalesOverviewPage() {
   const difference = incomeNow - incomeBefore;
 
   const SALES_CREATE_ACTIONS: CreateAction[] = [
-    { id: "get-paid-online", label: "Get paid online", onClick: () => router.push("/all-apps/sales-get-paid/payouts") },
+    { id: "get-paid-online", label: "Get paid online", onClick: () => router.push("/paymentsactivation?p_prioritycode=getpaidonline") },
     { id: "create-invoice", label: "Create invoice", onClick: () => setShowInvoiceDrawer(true) },
     { id: "create-payment-link", label: "Create payment link", onClick: () => setShowPaymentLink(true) },
     { id: "create-recurring-payment", label: "Create recurring payment", onClick: () => router.push("/salesreceipt?recurring=1") },
@@ -251,7 +251,7 @@ export function SalesOverviewPage() {
                   <div className="h-full min-h-[240px] flex-1 rounded-lg border border-t-[8px] border-[var(--color-divider-tertiary)] p-5" style={{ borderTopColor: STRIPS.grey }}>
                     <p className="text-lg font-semibold text-[var(--color-text-global)]">Create a new payment request</p>
                     <p className="mt-2 text-base text-[var(--color-text-primary)]">Start getting paid faster</p>
-                    <Link href="/all-apps/sales-get-paid/payouts" className="mt-1 inline-flex items-center gap-2 text-base text-[var(--color-link-action)] hover:underline">
+                    <Link href="/paymentsactivation?p_prioritycode=getpaidonline" className="mt-1 inline-flex items-center gap-2 text-base text-[var(--color-link-action)] hover:underline">
                       <Gem className="h-4 w-4" aria-hidden="true" />
                       Activate payments
                     </Link>
