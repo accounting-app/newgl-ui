@@ -15,7 +15,16 @@ export type InvoiceDetails = {
   shipTo?: string;
   delivery?: "NONE" | "PRINT_LATER" | "SEND_LATER";
   template?: "standard" | "modern";
+  /** Percent of the subtotal, or a fixed amount, taken off the total. */
+  discount?: InvoiceAdjustment;
+  shippingFee?: number;
+  /** A deposit asked for up front. It does not change the total. */
+  deposit?: InvoiceAdjustment;
+  /** The late fee the invoice states (kept on the invoice; nothing charges it automatically). */
+  lateFee?: InvoiceAdjustment;
 };
+
+export type InvoiceAdjustment = { type: "PERCENT" | "AMOUNT"; value: number };
 
 export type Invoice = {
   id: string;

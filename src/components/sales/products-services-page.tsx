@@ -40,12 +40,14 @@ export function ProductsServicesPage() {
   const [type, setType] = useState<ProductServiceType>("SERVICE");
   const [salesPrice, setSalesPrice] = useState("");
   const [description, setDescription] = useState("");
+  const [sku, setSku] = useState("");
 
   function resetForm() {
     setName("");
     setType("SERVICE");
     setSalesPrice("");
     setDescription("");
+    setSku("");
     setShowForm(false);
   }
 
@@ -58,7 +60,8 @@ export function ProductsServicesPage() {
         name: name.trim(),
         type,
         salesPrice: salesPrice.trim() && Number.isFinite(parsedPrice) ? parsedPrice : undefined,
-        description: description.trim() || undefined
+        description: description.trim() || undefined,
+        sku: sku.trim() || undefined
       });
       toast({ variant: "success", title: "Item created" });
       resetForm();
@@ -154,6 +157,9 @@ export function ProductsServicesPage() {
             </div>
             <div className="w-36">
               <NumberField label="Sales price (optional)" currency placeholder="0.00" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
+            </div>
+            <div className="w-36">
+              <InputField label="SKU (optional)" value={sku} onChange={(e) => setSku(e.target.value)} />
             </div>
             <div className="min-w-[160px] flex-1">
               <InputField label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />

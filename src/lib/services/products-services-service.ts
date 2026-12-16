@@ -14,6 +14,7 @@ export type ProductOrService = {
   incomeAccountId?: string;
   /** Sales tax applies to this item. */
   taxable?: boolean;
+  sku?: string;
   status: "ACTIVE" | "ARCHIVED";
   createdAt: string;
 };
@@ -26,9 +27,10 @@ export type CreateProductInput = {
   incomeAccountId?: string;
   /** Sales tax applies to this item. */
   taxable?: boolean;
+  sku?: string;
 };
 
-export type UpdateProductInput = Partial<CreateProductInput> & { status?: "ACTIVE" | "ARCHIVED" };
+export type UpdateProductInput = Partial<Omit<CreateProductInput, "sku">> & { status?: "ACTIVE" | "ARCHIVED"; sku?: string | null };
 
 export function listProductsServices(): Promise<ProductOrService[]> {
   return request<ProductOrService[]>(BASE_API_URL, "/products-services");

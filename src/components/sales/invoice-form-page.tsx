@@ -14,6 +14,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
+import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { BILL_TERMS, dueDateForTerms } from "@/lib/accounting/bill-terms";
@@ -26,7 +27,7 @@ import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-
 import { transactionPrintHtml, printHtml } from "@/lib/print/transaction-print";
 import { getPaymentStatus, type PaymentStatus } from "@/lib/services/payments-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
-import type { Invoice, InvoiceDetails } from "@/lib/services/invoices-service";
+import type { Invoice, InvoiceAdjustment, InvoiceDetails } from "@/lib/services/invoices-service";
 import type { Transaction } from "@/modules/accounting/domain/models";
 import { localTodayIso } from "@/shared/utils/date";
 
@@ -56,6 +57,27 @@ function BrandLogos({ small = false }: { small?: boolean }) {
 
 type CustomizationKey = "shipTo" | "serviceDate" | "productService" | "sku" | "total" | "invoiced" | "remaining";
 const DEFAULT_CUSTOMIZATION: Record<CustomizationKey, boolean> = { shipTo: false, serviceDate: false, productService: true, sku: false, total: true, invoiced: true, remaining: true };
+
+type Adj = { type: "PERCENT" | "AMOUNT"; value: string };
+const NO_ADJ: Adj = { type: "PERCENT", value: "" };
+const adjToSaved = (adj: Adj): InvoiceAdjustment | undefined => (Number(adj.value) > 0 ? { type: adj.type, value: Number(adj.value) } : undefined);
+const adjFromSaved = (saved?: InvoiceAdjustment): Adj => (saved ? { type: saved.type, value: String(saved.value) } : NO_ADJ);
+const adjText = (adj: Adj) => (adj.type === "PERCENT" ? `${adj.value}%` : money(Number(adj.value) || 0));
+/** The company's defaults for a new invoice, set from "Edit default settings". */
+type InvoiceDefaults = { terms?: string; paymentInstructions?: string; memo?: string };
+
+/** A "% or $" switch next to a number box, for discounts, deposits and late fees. */
+function AdjustmentInput({ label, adj, onChange }: { label: string; adj: Adj; onChange: (next: Adj) => void }) {
+  return (
+    <span className="flex items-center gap-2">
+      <select aria-label={`${label} type`} value={adj.type} onChange={(e) => onChange({ ...adj, type: e.target.value as Adj["type"] })} className="h-10 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2 text-base">
+        <option value="PERCENT">%</option>
+        <option value="AMOUNT">$</option>
+      </select>
+      <span className="w-24"><NumberField aria-label={label} placeholder="0" value={adj.value} onChange={(e) => onChange({ ...adj, value: e.target.value })} /></span>
+    </span>
+  );
+}
 
 function Toggle({ checked, onChange, disabled = false, label, title }: { checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean; label: string; title?: string }) {
   return (
@@ -98,7 +120,7 @@ export function InvoiceFormPage() {
   const { toast } = useToast();
   const { activeCompany } = useCompany();
   const services = useMemo(() => getServiceContainer(), []);
-  const { customers, invoices, productsServices, loading, addCustomer, addInvoice, updateInvoice } = useSalesData();
+  const { customers, invoices, productsServices, estimates, loading, addCustomer, addInvoice, updateInvoice } = useSalesData();
   const attachments = useFormAttachments();
   const company = activeCompany?.label || activeCompany?.name || "";
   const txnId = params.get("txnId");
@@ -123,6 +145,19 @@ export function InvoiceFormPage() {
   const [shipTo, setShipTo] = useState("");
   const [delivery, setDelivery] = useState<NonNullable<InvoiceDetails["delivery"]>>("NONE");
   const [template, setTemplate] = useState<NonNullable<InvoiceDetails["template"]>>("standard");
+  const [discountOn, setDiscountOn] = useState(false);
+  const [discount, setDiscount] = useState<Adj>(NO_ADJ);
+  const [shippingOn, setShippingOn] = useState(false);
+  const [shipping, setShipping] = useState("");
+  const [depositOn, setDepositOn] = useState(false);
+  const [deposit, setDeposit] = useState<Adj>(NO_ADJ);
+  const [lateOn, setLateOn] = useState(false);
+  const [lateFee, setLateFee] = useState<Adj>(NO_ADJ);
+  const [progressOn, setProgressOn] = useState(false);
+  const [estimateId, setEstimateId] = useState("");
+  const [percentOf, setPercentOf] = useState("50");
+  const [linked, setLinked] = useState<DraftLine[]>([]);
+  const [showDefaults, setShowDefaults] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [payStatus, setPayStatus] = useState<PaymentStatus | null>(null);
@@ -135,6 +170,8 @@ export function InvoiceFormPage() {
 
   const [custom, setCustom] = usePersistedJSON<Record<CustomizationKey, boolean>>(key("invoice-customization"), DEFAULT_CUSTOMIZATION);
   const [defaultTemplate, setDefaultTemplate] = usePersistedJSON<"standard" | "modern">(key("invoice-default-template"), "standard");
+  const [defaults, setDefaults] = usePersistedJSON<InvoiceDefaults>(key("invoice-defaults"), {});
+  const defaultsApplied = useRef(false);
   const [savedRates] = useCompanyData<SalesTaxRate[]>(key("sales-tax-rates"), []);
   const show = { ...DEFAULT_CUSTOMIZATION, ...custom };
 
@@ -165,6 +202,14 @@ export function InvoiceFormPage() {
     setShipTo(editing.details?.shipTo ?? "");
     setDelivery(editing.details?.delivery ?? "NONE");
     setTemplate(editing.details?.template ?? "standard");
+    setDiscountOn(Boolean(editing.details?.discount));
+    setDiscount(adjFromSaved(editing.details?.discount));
+    setShippingOn(Boolean(editing.details?.shippingFee));
+    setShipping(editing.details?.shippingFee ? String(editing.details.shippingFee) : "");
+    setDepositOn(Boolean(editing.details?.deposit));
+    setDeposit(adjFromSaved(editing.details?.deposit));
+    setLateOn(Boolean(editing.details?.lateFee));
+    setLateFee(adjFromSaved(editing.details?.lateFee));
     void attachments.loadLinked(editing.postedTransactionId ?? editing.id).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [txnId, editing]);
@@ -173,7 +218,9 @@ export function InvoiceFormPage() {
     if (params.get("copy") !== "1") return;
     const draft = takeCopiedDocument(COPY_TO_KEYS.invoice);
     if (!draft) return;
-    setLines(toDraftLines({ lines: draft.lines, amount: draft.amount }));
+    const copied = toDraftLines({ lines: draft.lines, amount: draft.amount });
+    setLines(copied);
+    setLinked(copied);
     setMemo(draft.memo);
     if (draft.customer) setCustomerId(draft.customer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -182,6 +229,14 @@ export function InvoiceFormPage() {
   useEffect(() => {
     if (!txnId) setTemplate(defaultTemplate);
   }, [txnId, defaultTemplate]);
+  useEffect(() => {
+    if (txnId || defaultsApplied.current) return;
+    defaultsApplied.current = true;
+    if (defaults.terms) { setTerms(defaults.terms); dueTouched.current = false; }
+    if (defaults.paymentInstructions) setInstructions(defaults.paymentInstructions);
+    if (defaults.memo) setMemo((current) => current || defaults.memo!);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txnId]);
   const nextNumber = useMemo(() => {
     const numeric = invoices.map((i) => Number(i.invoiceNumber)).filter((n) => Number.isInteger(n) && n > 0);
     return String(numeric.length ? Math.max(...numeric) + 1 : 1001);
@@ -203,7 +258,11 @@ export function InvoiceFormPage() {
   }, [invoiceDate, terms]);
 
   const exempt = Boolean(customer?.taxExempt);
-  const totals = draftTotals(lines, exempt ? "" : taxRate);
+  const totals = draftTotals(lines, exempt ? "" : taxRate, {
+    discount: discountOn ? (adjToSaved(discount) ?? undefined) : undefined,
+    shippingFee: shippingOn && Number(shipping) > 0 ? Number(shipping) : undefined
+  });
+  const depositDue = depositOn && Number(deposit.value) > 0 ? Math.min(totals.total, deposit.type === "PERCENT" ? Math.round(totals.total * Number(deposit.value)) / 100 : Number(deposit.value)) : 0;
   const customerOptions = customers.map((c) => ({ value: c.id, label: c.name }));
   const options = productsServices.filter((p) => p.status === "ACTIVE").map((p) => ({ value: p.id, label: p.name, rightLabel: p.type === "SERVICE" ? "Service" : "Product" }));
   const taxVisible = showTax || Number(taxRate) > 0;
@@ -219,6 +278,40 @@ export function InvoiceFormPage() {
     const kept = current.filter((l) => Number(l.amount) > 0 || l.productServiceId || l.description);
     return kept.length ? kept : [blankLine(1)];
   });
+
+  /** Run Price Rules: each line with a product takes that product's sales price again. */
+  function runPriceRules() {
+    const price = (l: DraftLine) => productsServices.find((p) => p.id === l.productServiceId)?.salesPrice;
+    const stale = lines.filter((l) => price(l) != null && Number(l.rate) !== price(l));
+    setLines((current) => current.map((l) => (price(l) != null && Number(l.rate) !== price(l) ? withQtyRate({ ...l, qty: l.qty || "1" }, { rate: String(price(l)) }) : l)));
+    toast({ variant: stale.length ? "success" : "info", title: stale.length ? `Updated the price on ${stale.length} line${stale.length === 1 ? "" : "s"}` : "Every line already has its current price", description: stale.length ? "From your Products and services list." : undefined });
+  }
+  /** Clear Linked Lines: removes the lines that came from the copied document, remembering them. */
+  function clearLinked() {
+    const ids = new Set(linked.map((l) => l.id));
+    setLines((current) => {
+      const kept = current.filter((l) => !ids.has(l.id));
+      return kept.length ? kept : [blankLine(1)];
+    });
+  }
+  /** Recreate Lines: puts the copied document's lines back, replacing any that are still there. */
+  function recreateLinked() {
+    const ids = new Set(linked.map((l) => l.id));
+    setLines((current) => {
+      const others = current.filter((l) => !ids.has(l.id) && (l.productServiceId || l.description || Number(l.amount) > 0));
+      return [...linked, ...others.map((l, i) => ({ ...l, id: Math.max(0, ...linked.map((x) => x.id)) + i + 1 }))];
+    });
+  }
+  /** Progress invoicing: bill a share of one of the customer's estimates. */
+  function applyEstimate() {
+    const estimate = estimates.find((e) => e.id === estimateId);
+    const percent = Number(percentOf);
+    if (!estimate || !(percent > 0 && percent <= 100)) return toast({ variant: "error", title: "Choose an estimate and a percent between 1 and 100" });
+    const base = toDraftLines({ lines: estimate.lines, amount: estimate.amount, productServiceId: estimate.productServiceId });
+    setLines(base.map((l) => ({ ...l, description: `${l.description ? `${l.description} ` : ""}(${percent}% of estimate ${estimate.estimateNumber ?? ""})`.trim(), amount: (Math.round(Number(l.amount) * percent) / 100).toFixed(2), rate: l.rate !== "" ? String(Math.round(Number(l.rate) * percent) / 100) : "" })));
+    if (estimate.taxRate) setTaxRate(String(estimate.taxRate));
+    toast({ variant: "success", title: `Filled in ${percent}% of estimate ${estimate.estimateNumber ?? ""}`.trim() });
+  }
 
   function exportCsv() {
     const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
@@ -276,7 +369,11 @@ export function InvoiceFormPage() {
         ...(statementMemo.trim() ? { statementMemo: statementMemo.trim() } : {}),
         ...(shipTo.trim() ? { shipTo: shipTo.trim() } : {}),
         delivery,
-        template
+        template,
+        ...(discountOn && adjToSaved(discount) ? { discount: adjToSaved(discount) } : {}),
+        ...(shippingOn && Number(shipping) > 0 ? { shippingFee: Number(shipping) } : {}),
+        ...(depositOn && adjToSaved(deposit) ? { deposit: adjToSaved(deposit) } : {}),
+        ...(lateOn && adjToSaved(lateFee) ? { lateFee: adjToSaved(lateFee) } : {})
       };
       const input = { customerId: id, invoiceNumber: number.trim() || undefined, invoiceDate, dueDate, lines: saved, taxRate: !exempt && Number(taxRate) > 0 ? Number(taxRate) : 0, memo: memo.trim() || undefined, details };
       const invoice = editing ? await updateInvoice(editing.id, input) : await addInvoice(input);
@@ -389,14 +486,14 @@ export function InvoiceFormPage() {
     <div inert={!panelOpen} aria-hidden={!panelOpen} className={`shrink-0 overflow-hidden transition-[width] duration-300 ease-in-out ${panelOpen ? "w-[500px]" : "w-0"}`}>
           <aside className="h-full w-[500px] space-y-10 border-l border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6">
             <div className="flex items-start justify-between">
-              <div><h2 className="text-2xl text-[var(--color-text-global)]">Invoice {number}</h2><span title="Settings aren't available yet" className="mt-2 block text-base text-[var(--color-link-action)] opacity-70">Edit default settings</span></div>
+              <div><h2 className="text-2xl text-[var(--color-text-global)]">Invoice {number}</h2><button type="button" onClick={() => setShowDefaults(true)} className="mt-2 block text-base text-[var(--color-link-action)] hover:underline">Edit default settings</button></div>
               <button type="button" aria-label="Close panel" onClick={() => setPanelOpen(false)}><X className="h-6 w-6" aria-hidden="true" /></button>
             </div>
             <Accordion title="Customization">
               <ToggleRow label="Ship to" checked={show.shipTo} onChange={(v) => setCustom({ ...show, shipTo: v })} />
               <ToggleRow label="Service date" hint checked={show.serviceDate} onChange={(v) => setCustom({ ...show, serviceDate: v })} />
               <ToggleRow label="Product/service" hint checked={show.productService} onChange={(v) => setCustom({ ...show, productService: v })} />
-              <ToggleRow label="SKU" hint checked={false} disabled title="Not available yet" />
+              <ToggleRow label="SKU" hint checked={show.sku} onChange={(v) => setCustom({ ...show, sku: v })} />
               <ToggleRow label="Total" hint checked={show.total} onChange={(v) => setCustom({ ...show, total: v })} />
               <ToggleRow label="Invoiced" hint checked={show.invoiced} onChange={(v) => setCustom({ ...show, invoiced: v })} />
               <ToggleRow label="Remaining" hint checked={show.remaining} onChange={(v) => setCustom({ ...show, remaining: v })} />
@@ -408,10 +505,17 @@ export function InvoiceFormPage() {
               <Button variant="secondary" className="w-full" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
             </Accordion>
             <Accordion title="Payment options">
-              <ToggleRow label="Deposit" checked={false} disabled title="Not available yet" />
-              <ToggleRow label="Discount" checked={false} disabled title="Not available yet" />
-              <ToggleRow label="Shipping fee" checked={false} disabled title="Not available yet" />
-              <ToggleRow label="Late fees" checked={false} disabled title="Not available yet" extra={<span className="text-[var(--color-link-action)]"> · Manage</span>} />
+              <ToggleRow label="Deposit" checked={depositOn} onChange={(v) => { setDepositOn(v); if (!v) setDeposit(NO_ADJ); }} />
+              <ToggleRow label="Discount" checked={discountOn} onChange={(v) => { setDiscountOn(v); if (!v) setDiscount(NO_ADJ); }} />
+              <ToggleRow label="Shipping fee" checked={shippingOn} onChange={(v) => { setShippingOn(v); if (!v) setShipping(""); }} />
+              <ToggleRow label="Late fees" checked={lateOn} onChange={(v) => { setLateOn(v); if (!v) setLateFee(NO_ADJ); }} />
+              {lateOn ? (
+                <div className="mb-2 mt-1 rounded border border-[var(--color-divider-tertiary)] p-3 text-base text-[var(--color-text-global)]">
+                  <p className="mb-2">Charge a late fee after the due date:</p>
+                  <AdjustmentInput label="Late fee" adj={lateFee} onChange={setLateFee} />
+                  <p className="mt-2 text-sm text-[var(--color-text-primary)]">The fee is stated on the invoice. It is not added to the balance for you.</p>
+                </div>
+              ) : null}
               <p className="mt-3 rounded bg-[#e1ecfa] px-4 py-3 text-base text-[#262a2e]">You can make changes in your default settings or customize them in Customers.</p>
             </Accordion>
             <Accordion title="Design">
@@ -421,8 +525,14 @@ export function InvoiceFormPage() {
               <label className="mt-4 flex items-center gap-3 text-lg text-[var(--color-text-global)]"><input type="radio" name="tpl" checked={template === "standard"} onChange={() => setTemplate("standard")} className="h-5 w-5 accent-[#2d6b5a]" />Standard</label>
             </Accordion>
             <Accordion title="Progress invoicing">
-              <div className="flex justify-between text-base text-[var(--color-text-global)]"><span>Send multiple, partial invoices against an estimate.</span><b>Off</b></div>
-              <span title="Settings aren't available yet" className="mt-3 block text-base text-[var(--color-link-action)] opacity-70">Manage in settings</span>
+              <ToggleRow label="Send multiple, partial invoices against an estimate." checked={progressOn} onChange={setProgressOn} />
+              {progressOn ? (
+                <div className="mt-2 space-y-3 text-base text-[var(--color-text-global)]">
+                  <Select label="Estimate" value={estimateId} onChange={setEstimateId} options={estimates.filter((e) => !customerId || e.customerId === customerId).map((e) => ({ value: e.id, label: `${e.estimateNumber ?? "Estimate"} · ${money(e.amount)}` }))} placeholder="Choose an estimate" allowCustomValue={false} />
+                  <label className="flex items-center gap-2">Invoice <span className="w-24"><NumberField aria-label="Percent of the estimate" value={percentOf} onChange={(e) => setPercentOf(e.target.value)} /></span> % of it</label>
+                  <Button variant="secondary" className="w-full" onClick={applyEstimate}>Fill in the lines</Button>
+                </div>
+              ) : null}
             </Accordion>
             <Accordion title="Scheduling">
               <p className="flex items-center gap-3 text-lg font-semibold text-[var(--color-text-global)]">Recurring payment <span className="rounded bg-[#c2338a] px-2 py-0.5 text-xs font-semibold text-white">NEW</span></p>
@@ -554,6 +664,7 @@ export function InvoiceFormPage() {
                     <tr className="border-b border-[var(--color-divider-tertiary)] text-[var(--color-text-global)]">
                       <th className="w-12 border-x border-dashed border-[var(--color-divider-tertiary)]" /><th className="w-10 border-r border-dashed border-[var(--color-divider-tertiary)] py-3 pl-2 font-semibold">#</th>
                       {show.productService ? <th className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 font-semibold">Product/service</th> : null}
+                      {show.sku ? <th className="w-28 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 font-semibold">SKU</th> : null}
                       {show.serviceDate ? <th className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 font-semibold">Service date</th> : null}
                       <th className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 font-semibold">Description</th>
                       <th className="w-24 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-3 text-right font-semibold">Qty</th>
@@ -569,6 +680,7 @@ export function InvoiceFormPage() {
                         <td className="border-x border-dashed border-[var(--color-divider-tertiary)] py-2 text-center text-[var(--color-icon-secondary)]"><GripVertical className="h-5 w-5" aria-hidden="true" /></td>
                         <td className="border-r border-dashed border-[var(--color-divider-tertiary)] py-2 pl-2 text-[var(--color-text-primary)]">{index + 1}</td>
                         {show.productService ? <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] min-w-[220px] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><Select label="" value={line.productServiceId} onChange={(v) => pickItem(line, v)} options={options} placeholder="" allowCustomValue={false} /></td> : null}
+                        {show.sku ? <td className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2 text-[var(--color-text-primary)]">{productsServices.find((p) => p.id === line.productServiceId)?.sku ?? ""}</td> : null}
                         {show.serviceDate ? <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] w-44 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><DateField value={line.serviceDate ?? ""} onChange={(v) => updateLine(line.id, { serviceDate: v })} /></td> : null}
                         <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] min-w-[240px] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><input aria-label={`Line ${index + 1} description`} className={CELL} value={line.description} onChange={(e) => updateLine(line.id, { description: e.target.value })} /></td>
                         <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><NumberField aria-label={`Line ${index + 1} quantity`} value={line.qty} onChange={(e) => updateLine(line.id, { qty: e.target.value })} /></td>
@@ -589,9 +701,9 @@ export function InvoiceFormPage() {
                     <DropdownMenu align="left" items={[{ label: "Add 5 lines", onSelect: () => { for (let i = 0; i < 5; i += 1) addLine(); } }]} trigger={(props) => <button {...props} type="button" aria-label="More add options" className={`${PILL} rounded-l-none border-l border-white`}><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
                   </div>
                   <button type="button" onClick={() => setLines([blankLine(1)])} className={PILL}>Clear all lines</button>
-                  <button type="button" disabled title="Not available yet" className={`${RT_PILL} ml-4`}>Clear Linked Lines (Keep Link)</button>
-                  <button type="button" disabled title="Not available yet" className={RT_PILL}>Run Price Rules</button>
-                  <button type="button" disabled title="Not available yet" className={RT_PILL}>Recreate Lines (Keep Link on Transaction)</button>
+                  <button type="button" disabled={linked.length === 0} title={linked.length ? "Remove the lines that were copied from another document. You can bring them back with Recreate Lines." : "Only lines copied from another document are linked."} onClick={clearLinked} className={`${RT_PILL} ml-4`}>Clear Linked Lines (Keep Link)</button>
+                  <button type="button" title="Give every line its product's current sales price again." onClick={runPriceRules} className={RT_PILL}>Run Price Rules</button>
+                  <button type="button" disabled={linked.length === 0} title={linked.length ? "Put the copied document's lines back." : "Only lines copied from another document are linked."} onClick={recreateLinked} className={RT_PILL}>Recreate Lines (Keep Link on Transaction)</button>
                 </div>
                 <button type="button" onClick={clearZero} className="mt-3 px-6 text-sm text-[var(--color-text-global)] hover:underline">Clear 0 Value Lines</button>
               </div>
@@ -614,6 +726,12 @@ export function InvoiceFormPage() {
                 </div>
                 <div className="w-[420px] max-w-full self-start text-base text-[var(--color-text-global)]">
                   <div className="flex justify-between py-2"><span>Subtotal</span><span>{money(totals.subtotal)}</span></div>
+                  {discountOn ? (
+                    <div className="flex items-center justify-between gap-3 py-2"><span>Discount</span><span className="flex items-center gap-3"><AdjustmentInput label="Discount" adj={discount} onChange={setDiscount} />-{money(totals.discount)}</span></div>
+                  ) : null}
+                  {shippingOn ? (
+                    <div className="flex items-center justify-between gap-3 py-2"><span>Shipping</span><span className="flex items-center gap-3"><span className="w-28"><NumberField aria-label="Shipping fee" currency placeholder="0.00" value={shipping} onChange={(e) => setShipping(e.target.value)} /></span>{money(totals.shipping)}</span></div>
+                  ) : null}
                   {taxVisible ? (
                     <div className="flex items-center justify-between gap-3 py-2">
                       <span className="flex items-center gap-2">
@@ -625,7 +743,13 @@ export function InvoiceFormPage() {
                   ) : null}
                   {exempt ? <p className="py-1 text-sm text-[var(--color-text-primary)]">This customer is tax exempt.</p> : null}
                   <div className="mt-6 flex justify-between py-2 font-semibold"><span>Invoice total</span><span>{money(totals.total)}</span></div>
-                  <button type="button" disabled title="Not available yet" className="block w-full cursor-not-allowed py-2 text-right text-[var(--color-link-action)]">+ Charge a deposit</button>
+                  {depositOn ? (
+                    <>
+                      <div className="flex items-center justify-between gap-3 py-2"><span>Deposit</span><span className="flex items-center gap-3"><AdjustmentInput label="Deposit" adj={deposit} onChange={setDeposit} />{money(depositDue)}</span></div>
+                      <div className="flex justify-between py-2 font-semibold"><span>Balance due after deposit</span><span>{money(totals.total - depositDue)}</span></div>
+                    </>
+                  ) : <button type="button" onClick={() => setDepositOn(true)} className="block w-full py-2 text-right text-[var(--color-link-action)] hover:underline">+ Charge a deposit</button>}
+                  {lateOn && Number(lateFee.value) > 0 ? <p className="py-1 text-sm text-[var(--color-text-primary)]">Late fee: {adjText(lateFee)} after the due date.</p> : null}
                   <button type="button" onClick={() => setShowTax((v) => !v)} className="mt-4 block w-full py-2 text-right text-[var(--color-link-action)] hover:underline">Edit totals</button>
                 </div>
               </div>
@@ -654,6 +778,8 @@ export function InvoiceFormPage() {
                       <div className="flex justify-between"><dt>Invoice</dt><dd>{number}</dd></div>
                       <div className="flex justify-between"><dt>Due date</dt><dd>{dueDate}</dd></div>
                       <div className="flex justify-between"><dt>Invoice amount</dt><dd>{money(totals.total)}</dd></div>
+                      {depositDue > 0 ? <div className="flex justify-between"><dt>Deposit due now</dt><dd>{money(depositDue)}</dd></div> : null}
+                      {lateOn && Number(lateFee.value) > 0 ? <div className="flex justify-between"><dt>Late fee after due date</dt><dd>{adjText(lateFee)}</dd></div> : null}
                     </dl>
                     <button type="button" onClick={() => setTab("edit")} className="mt-4 rounded border border-[var(--color-button-border)] px-4 py-1.5 text-sm">View invoice</button>
                   </div>
@@ -673,6 +799,30 @@ export function InvoiceFormPage() {
       </div>
       {sidePanel}
       </div>
+      <Modal open={showDefaults} onClose={() => setShowDefaults(false)} title="Default settings for new invoices" size="md" onTop>
+        <DefaultsForm
+          initial={defaults}
+          onCancel={() => setShowDefaults(false)}
+          onSave={(next) => { setDefaults(next); setShowDefaults(false); toast({ variant: "success", title: "Default settings saved", description: "New invoices start with them." }); }}
+        />
+      </Modal>
     </FullScreenFormShell>
+  );
+}
+
+function DefaultsForm({ initial, onCancel, onSave }: { initial: InvoiceDefaults; onCancel: () => void; onSave: (next: InvoiceDefaults) => void }) {
+  const [terms, setTerms] = useState(initial.terms ?? "");
+  const [instructions, setInstructions] = useState(initial.paymentInstructions ?? "");
+  const [memo, setMemo] = useState(initial.memo ?? "");
+  return (
+    <div className="space-y-4">
+      <Select label="Default terms" value={terms} onChange={setTerms} options={BILL_TERMS.map((t) => ({ value: t.value, label: t.label }))} placeholder="Use Net 30" allowCustomValue={false} />
+      <Textarea label="Default payment instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} />
+      <Textarea label="Default note to customer" value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} />
+      <div className="flex justify-end gap-3 pt-2">
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button variant="primary" onClick={() => onSave({ ...(terms ? { terms } : {}), ...(instructions.trim() ? { paymentInstructions: instructions.trim() } : {}), ...(memo.trim() ? { memo: memo.trim() } : {}) })}>Save</Button>
+      </div>
+    </div>
   );
 }

@@ -57,11 +57,20 @@ export function toDraftLines(saved: { lines?: DocumentLine[]; productServiceId?:
   }));
 }
 
-export function draftTotals(drafts: DraftLine[], taxRate: string): { subtotal: number; tax: number; total: number } {
+/** A discount (percent of the subtotal, or a fixed amount) and a shipping fee, as an invoice can carry them. */
+export type DraftAdjustments = { discount?: { type: "PERCENT" | "AMOUNT"; value: number }; shippingFee?: number };
+
+/** Works the same as the API: tax is on the taxable lines less their share of the discount. */
+export function draftTotals(drafts: DraftLine[], taxRate: string, adjustments: DraftAdjustments = {}): { subtotal: number; tax: number; total: number; discount: number; shipping: number } {
   const subtotal = drafts.reduce((sum, line) => sum + Math.max(0, cents(line.amount)), 0);
   const taxable = drafts.reduce((sum, line) => sum + (line.taxable ? Math.max(0, cents(line.amount)) : 0), 0);
-  const tax = taxCents(taxable, Number(taxRate) || 0);
-  return { subtotal: subtotal / 100, tax: tax / 100, total: (subtotal + tax) / 100 };
+  const d = adjustments.discount;
+  const wanted = d ? (d.type === "PERCENT" ? Math.round((subtotal * d.value) / 100) : Math.round(d.value * 100)) : 0;
+  const discount = Math.min(subtotal, Math.max(0, wanted));
+  const taxableAfter = subtotal > 0 ? Math.round((taxable * (subtotal - discount)) / subtotal) : 0;
+  const shipping = Math.max(0, Math.round((adjustments.shippingFee ?? 0) * 100));
+  const tax = taxCents(taxableAfter, Number(taxRate) || 0);
+  return { subtotal: subtotal / 100, tax: tax / 100, total: (subtotal - discount + shipping + tax) / 100, discount: discount / 100, shipping: shipping / 100 };
 }
 
 /** What "Copy to Invoice / Estimate" hands over from another form. */
