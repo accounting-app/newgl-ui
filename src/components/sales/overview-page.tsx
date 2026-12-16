@@ -384,6 +384,7 @@ export function SalesOverviewPage() {
           groups={actionGroups.map((g) => ({ title: g.title, actions: g.actions.map((x) => ({ id: x.id, label: x.label })) }))}
           favoriteIds={favoriteIds}
           onClose={() => setShowAllActions(false)}
+          onRun={(id) => { setShowAllActions(false); SALES_CREATE_ACTIONS.find((x) => x.id === id)?.onClick(); }}
           onSave={(next) => {
             setFavoriteIds(next);
             setShowAllActions(false);

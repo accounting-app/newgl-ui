@@ -19,6 +19,7 @@ import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-
 import type { SpendEntry } from "@/lib/expenses/spend";
 import { localTodayIso } from "@/shared/utils/date";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { useRouter } from "next/navigation";
 import { CreateActionsPanel } from "@/components/shared/create-actions-panel";
 import { CREATE_ACTIONS, CreateActionPill, DEFAULT_FAVORITE_ACTION_IDS } from "@/components/expenses-bills/create-actions-drawer";
 import { AddWidgetsDrawer } from "@/components/expenses-bills/add-widgets-drawer";
@@ -70,6 +71,7 @@ function FunnelStage({ label, help, value, href, onClick, last = false }: { labe
 // postings), same source as Expense Transactions. See
 // newgl-specs/plans/qbo-free-features/QBO_FREE_FEATURES_PLAN.md.
 export function ExpensesBillsOverviewPage() {
+  const router = useRouter();
   const { activeCompany } = useCompany();
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
@@ -303,11 +305,12 @@ export function ExpensesBillsOverviewPage() {
       {showCreateDrawer ? (
         <CreateActionsPanel
           groups={[
-            { title: "Expenses", actions: CREATE_ACTIONS.filter((a) => a.group === "top").map((a) => ({ id: a.id, label: a.label })) },
-            { title: "Vendors", actions: CREATE_ACTIONS.filter((a) => a.group === "vendors").map((a) => ({ id: a.id, label: a.label })) }
+            { title: "Expenses", actions: CREATE_ACTIONS.filter((a) => a.group === "top").map((a) => ({ id: a.id, label: a.label, disabled: Boolean(a.disabledReason) })) },
+            { title: "Vendors", actions: CREATE_ACTIONS.filter((a) => a.group === "vendors").map((a) => ({ id: a.id, label: a.label, disabled: Boolean(a.disabledReason) })) }
           ]}
           favoriteIds={favoriteIds}
           onClose={() => setShowCreateDrawer(false)}
+          onRun={(id) => { const action = CREATE_ACTIONS.find((a) => a.id === id); if (!action?.href) return; setShowCreateDrawer(false); router.push(action.href); }}
           onSave={(next) => {
             setFavoriteIds(next);
             setShowCreateDrawer(false);

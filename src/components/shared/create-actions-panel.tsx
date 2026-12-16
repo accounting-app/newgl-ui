@@ -4,10 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { GripVertical, Search, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export type CreateActionItem = { id: string; label: string };
+export type CreateActionItem = { id: string; label: string; disabled?: boolean };
 export type CreateActionGroup = { title: string; actions: CreateActionItem[] };
 
 const MAX_FAVORITES = 10;
+
+function ActionName({ action, onRun }: { action: CreateActionItem; onRun?: (id: string) => void }) {
+  if (!onRun || action.disabled) return <span className={action.disabled ? "opacity-60" : undefined}>{action.label}</span>;
+  return <button type="button" onClick={() => onRun(action.id)} className="text-left hover:underline">{action.label}</button>;
+}
 
 /**
  * The "Create actions" side panel QuickBooks opens from "Show all": search, a Favorites list that can be
@@ -17,12 +22,15 @@ export function CreateActionsPanel({
   groups,
   favoriteIds,
   onSave,
-  onClose
+  onClose,
+  onRun
 }: {
   groups: CreateActionGroup[];
   favoriteIds: string[];
   onSave: (next: string[]) => void;
   onClose: () => void;
+  /** Clicking an action's name runs it (and closes the panel); the star still pins it. */
+  onRun?: (id: string) => void;
 }) {
   const [draft, setDraft] = useState<string[]>(favoriteIds);
   const [search, setSearch] = useState("");
@@ -108,7 +116,7 @@ export function CreateActionsPanel({
                 <button type="button" onClick={() => toggle(action.id)} aria-label={`Remove ${action.label} from favorites`}>
                   <Star className="h-6 w-6 fill-[#0b6f5a] text-[#0b6f5a]" aria-hidden="true" />
                 </button>
-                {action.label}
+                <ActionName action={action} onRun={onRun} />
               </div>
             ))}
           </div>
@@ -132,7 +140,7 @@ export function CreateActionsPanel({
                       >
                         <Star className={pinned ? "h-6 w-6 fill-[#0b6f5a] text-[#0b6f5a]" : "h-6 w-6 text-[var(--color-text-primary)]"} aria-hidden="true" />
                       </button>
-                      {action.label}
+                      <ActionName action={action} onRun={onRun} />
                     </div>
                   );
                 })}
