@@ -6,6 +6,7 @@ import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { salesFunnel } from "@/lib/sales/funnel";
+import { qboDateFromIso } from "@/lib/accounting/transaction-search";
 import type { Transaction } from "@/modules/accounting/domain/models";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -279,9 +280,9 @@ export function SalesOverviewPage() {
                   </div>
                   <ChevronRight className="h-5 w-5 shrink-0 text-[var(--color-text-primary)]" aria-hidden="true" />
                 </div>
-                <FunnelStage label="Not Paid" help="Invoices from the last 30 days that still have a balance." value={formatMoney(funnel.notPaid.total)} strip={STRIPS.light} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions")} />
-                <FunnelStage label="Paid" help="Sales receipts and payments received in the last 30 days." value={formatMoney(funnel.paid.total)} strip={STRIPS.mid} badge={funnel.paid.count > 0 ? `${funnel.paid.count} paid` : undefined} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions")} />
-                <FunnelStage label="Deposited" value={formatMoney(funnel.deposited.total)} strip={STRIPS.dark} badge={funnel.deposited.count > 0 ? `${funnel.deposited.count} deposited` : undefined} onDetails={() => router.push("/all-apps/bank-transactions")} last />
+                <FunnelStage label="Not Paid" help="Invoices from the last 30 days that still have a balance." value={formatMoney(funnel.notPaid.total)} strip={STRIPS.light} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions?saleType=all&status=open&date=d-30")} />
+                <FunnelStage label="Paid" help="Sales receipts and payments received in the last 30 days." value={formatMoney(funnel.paid.total)} strip={STRIPS.mid} badge={funnel.paid.count > 0 ? `${funnel.paid.count} paid` : undefined} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions?saleType=all&status=paid&date=d-30")} />
+                <FunnelStage label="Deposited" value={formatMoney(funnel.deposited.total)} strip={STRIPS.dark} badge={funnel.deposited.count > 0 ? `${funnel.deposited.count} deposited` : undefined} onDetails={() => { const r = periodRange("last-30", today); router.push(`/fullSearch/txnSearch?TRANSACTION_TYPE=27&START_DATE=${qboDateFromIso(r.from)}&END_DATE=${qboDateFromIso(r.to)}`); }} last />
               </div>
             )}
           </div> : null}

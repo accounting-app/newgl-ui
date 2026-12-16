@@ -1,17 +1,21 @@
 "use client";
 
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
-import { useRouter } from "next/navigation";
-import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { FileText } from "lucide-react";
+import { ArrowDown, ChevronDown, Download, FileText, Printer, Settings, Sparkles, MessageSquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useCompany } from "@/lib/company/company-provider";
-import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
-import { SALES_KIND_LABEL, salesRows, type SalesKind } from "@/lib/sales/sales-transactions";
+import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
+import { SALES_KIND_LABEL, dateRangeFor, filterSales, salesRows, salesSummary, type SaleStatus, type SalesKind, type SalesRow } from "@/lib/sales/sales-transactions";
+import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Transaction } from "@/modules/accounting/domain/models";
 import { localTodayIso } from "@/shared/utils/date";
@@ -22,22 +26,52 @@ function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const TD = "border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]";
+const TYPE_PARAM: Record<string, SalesKind | "all"> = { all: "all", invoice: "INVOICE", salesreceipt: "SALES_RECEIPT", payment: "RECEIVE_PAYMENT", creditmemo: "CREDIT_MEMO", refund: "REFUND", estimate: "ESTIMATE" };
+const paramForType = (type: SalesKind | "all") => Object.entries(TYPE_PARAM).find(([, value]) => value === type)?.[0] ?? "all";
+const DATE_CHOICES = [
+  { value: "d-30", label: "Last 30 days" },
+  { value: "today", label: "Today" },
+  { value: "this-month", label: "This month" },
+  { value: "last-month", label: "Last month" },
+  { value: "this-quarter", label: "This quarter" },
+  { value: "this-year", label: "This year" },
+  { value: "last-year", label: "Last year" },
+  { value: "all", label: "All dates" }
+];
+const STATUS_LABEL: Record<SaleStatus, string> = { all: "All statuses", open: "Open", overdue: "Overdue", paid: "Paid" };
+const DELIVERY_LABEL: Record<string, string> = { "": "Delivery method", PRINT_LATER: "Print later", SEND_LATER: "Send later" };
+const PAGE_SIZE = 50;
+const HEAD = "px-3 py-4 text-left align-middle text-[15px] font-semibold text-[var(--color-text-global)]";
+const CELL = "px-3 py-5 align-middle text-[15px] text-[var(--color-text-global)]";
+const TEXT_MENU = "inline-flex items-center gap-1.5 text-[15px] text-[var(--color-text-global)] hover:underline";
 
-// The combined sales ledger -- every invoice, sales receipt, payment, credit and refund in one list,
-// mirroring how Expense Transactions is the combined view over Bills.
+// The combined sales ledger -- every invoice, estimate, sales receipt, payment, credit and refund in one list,
+// with QuickBooks' summary bar and filters. The address keeps the filters (?saleType=all&status=open&date=d-30),
+// so the funnel cards on the overview can open it already filtered.
 // Shows the reference's first-run hero until there's at least one of them.
 export function SalesTransactionsPage() {
   const { activeCompany } = useCompany();
   const { toast } = useToast();
-  const { customers, productsServices, invoices, addInvoice, addCustomer } = useSalesData();
+  const { customers, productsServices, invoices, estimates, addInvoice, addCustomer } = useSalesData();
   const router = useRouter();
+  const params = useSearchParams();
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
 
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const services = useMemo(() => getServiceContainer(), []);
   const [transactions, setTransactions] = useState<Transaction[] | null>(null);
-  const [kind, setKind] = useState<SalesKind | "">("");
+  const [type, setType] = useState<SalesKind | "all">(TYPE_PARAM[params.get("saleType") ?? "all"] ?? "all");
+  const [status, setStatus] = useState<SaleStatus>(["open", "overdue", "paid"].includes(params.get("status") ?? "") ? (params.get("status") as SaleStatus) : "all");
+  const [dateCode, setDateCode] = useState(params.get("date") ?? "d-30");
+  const [customer, setCustomer] = useState("");
+  const [delivery, setDelivery] = useState("");
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const [newestFirst, setNewestFirst] = useState(true);
+  const [showMemo, setShowMemo] = useState(true);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(0);
+  const today = localTodayIso();
+
   useEffect(() => {
     services.transactionService.listTransactions().then(setTransactions).catch(() => {
       setTransactions([]);
@@ -45,8 +79,22 @@ export function SalesTransactionsPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [services, activeCompany?.name]);
-  const rows = useMemo(() => salesRows(invoices, transactions ?? [], customerNameById, localTodayIso()), [invoices, transactions, customerNameById]);
-  const shown = kind ? rows.filter((row) => row.kind === kind) : rows;
+  // Keep the filters in the address, so the page can be shared or reloaded as it is.
+  useEffect(() => {
+    const next = new URLSearchParams({ saleType: paramForType(type), status, date: dateCode });
+    window.history.replaceState(null, "", `${window.location.pathname}?${next.toString()}`);
+    setPage(0);
+  }, [type, status, dateCode]);
+
+  const rows = useMemo(() => salesRows(invoices, transactions ?? [], customerNameById, today, estimates), [invoices, transactions, customerNameById, today, estimates]);
+  const summary = useMemo(() => salesSummary(rows, today), [rows, today]);
+  const filtered = useMemo(() => {
+    const list = filterSales(rows, { type, status, range: dateRangeFor(dateCode, today), customer, delivery, errors: errorsOnly });
+    return newestFirst ? list : [...list].reverse();
+  }, [rows, type, status, dateCode, today, customer, delivery, errorsOnly, newestFirst]);
+  const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const lastPage = Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1);
+  const total = filtered.reduce((sum, row) => sum + row.amount, 0);
 
   async function handleSaveInvoice(input: CreateInvoiceInput) {
     try {
@@ -58,11 +106,47 @@ export function SalesTransactionsPage() {
     }
   }
 
+  const openPath = (row: SalesRow) => {
+    if (row.kind === "INVOICE") return `/invoice?txnId=${encodeURIComponent(row.recordId ?? row.id)}`;
+    if (row.kind === "ESTIMATE") return "/all-apps/customer-hub/estimates";
+    const path = FULL_FORM_PATHS[row.kind as Transaction["type"]] ?? "/all-apps/sales-get-paid/invoices";
+    return `${path}?txnId=${encodeURIComponent(row.transactionId ?? row.id)}`;
+  };
+
+  async function printRow(row: SalesRow) {
+    const invoice = row.kind === "INVOICE" ? invoices.find((i) => i.id === row.recordId) : undefined;
+    const id = invoice?.postedTransactionId ?? row.transactionId;
+    if (!id) return toast({ variant: "info", title: "There is nothing to print for this row yet" });
+    try {
+      const [txn, accounts] = await Promise.all([services.transactionService.getTransactionById(id), services.accountService.listAccounts()]);
+      printHtml(transactionPrintHtml(txn, accounts, activeCompany?.label || activeCompany?.name || "", "document", new Map(productsServices.map((p) => [p.id, p.name]))));
+    } catch (err) {
+      toast({ variant: "error", title: "Could not print", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  function exportCsv(list: SalesRow[]) {
+    const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const lines = [["Date", "Type", "No.", "Customer", "Memo", "Amount", "Status"], ...list.map((r) => [formatUsDate(r.date), SALES_KIND_LABEL[r.kind], r.number, r.customer, r.memo ?? "", r.amount.toFixed(2), r.status])];
+    const url = URL.createObjectURL(new Blob([lines.map((l) => l.map(escape).join(",")).join("\n")], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sales-transactions.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  function printList(list: SalesRow[]) {
+    const esc = (v: string) => v.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+    printHtml(`<h2>Sales transactions</h2><table border="1" cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:13px"><tr><th>Date</th><th>Type</th><th>No.</th><th>Customer</th><th>Memo</th><th>Amount</th><th>Status</th></tr>${list.map((r) => `<tr><td>${formatUsDate(r.date)}</td><td>${SALES_KIND_LABEL[r.kind]}</td><td>${esc(r.number)}</td><td>${esc(r.customer)}</td><td>${esc(r.memo ?? "")}</td><td align="right">${formatMoney(r.amount)}</td><td>${r.status}</td></tr>`).join("")}</table>`);
+  }
+  const selectedRows = filtered.filter((r) => picked.has(r.id));
+  const togglePicked = (id: string) => setPicked((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+
   if (!activeCompany || transactions === null) {
     return <p className="text-sm text-[var(--color-text-primary)]">Loading…</p>;
   }
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && type === "all" && status === "all" && !params.get("status")) {
     return (
       <>
         <div className="flex flex-col gap-8 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] p-10 lg:flex-row lg:items-center lg:justify-between">
@@ -112,57 +196,157 @@ export function SalesTransactionsPage() {
     );
   }
 
+  const SEGMENTS = [
+    { key: "estimates", label: "estimates", color: "#7cecff", value: summary.estimates, grow: 1, onPick: () => { setType("ESTIMATE"); setStatus("all"); setDateCode("all"); } },
+    { key: "overdue", label: "overdue invoices", color: "#e36b1c", value: summary.overdue, grow: 1, onPick: () => { setType("all"); setStatus("overdue"); setDateCode("all"); } },
+    { key: "open", label: "open invoices and credits", color: "#d3d7dc", value: summary.open, grow: 1, onPick: () => { setType("all"); setStatus("open"); setDateCode("all"); } },
+    { key: "paid", label: "recently paid", color: "#00a84f", value: summary.paid, grow: 5, onPick: () => { setType("all"); setStatus("paid"); setDateCode("d-30"); } }
+  ];
+
   return (
     <>
-      <PageBreadcrumb section="Sales &amp; Get Paid" title="Sales transactions" />
-      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>Sales transactions</h1>
-        <Button variant="primary" onClick={() => router.push("/invoice")}>Create an invoice</Button>
+        <FeedbackButton className="flex items-center gap-2 text-lg text-[var(--color-text-global)] hover:underline"><MessageSquarePlus className="h-6 w-6" aria-hidden="true" />Give feedback</FeedbackButton>
       </div>
 
-      <label className="mb-3 flex w-fit items-center gap-2 text-sm text-[var(--color-text-primary)]">
-        Type
-        <select value={kind} onChange={(event) => setKind(event.target.value as SalesKind | "")} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-2">
-          <option value="">All transactions</option>
-          {(Object.keys(SALES_KIND_LABEL) as SalesKind[]).map((id) => <option key={id} value={id}>{SALES_KIND_LABEL[id]}</option>)}
-        </select>
-      </label>
+      <div className="flex gap-0 px-1">
+        {SEGMENTS.map((seg) => (
+          <button key={seg.key} type="button" onClick={seg.onPick} style={{ flexGrow: seg.grow, flexBasis: 0 }} className="min-w-0 pr-3 text-left" aria-label={`${seg.value.count} ${seg.label}`}>
+            <span className="block text-[26px] leading-9 text-[var(--color-text-global)]">{formatMoney(seg.value.total)}</span>
+            <span className="block text-base text-[var(--color-text-global)]">{seg.value.count} {seg.label}</span>
+            <span className="mt-3 block h-[26px] rounded-[3px]" style={{ backgroundColor: seg.color }} />
+          </button>
+        ))}
+      </div>
 
-      <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
-        <table className="w-full min-w-[900px] border-collapse text-sm">
-          <thead className="header-table text-left uppercase tracking-wide">
-            <tr>
-              <th className="px-2 pb-[5px] pt-2 text-left align-middle">Date</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Type</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">No.</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Customer</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Amount</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Status</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
+      <div className="mt-8 flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <DropdownMenu
+            align="left"
+            items={[
+              { label: "Print list", onSelect: () => printList(selectedRows), disabled: selectedRows.length === 0 },
+              { label: "Export to CSV", onSelect: () => exportCsv(selectedRows), disabled: selectedRows.length === 0 }
+            ]}
+            trigger={(props) => (
+              <button type="button" {...props} title={selectedRows.length ? undefined : "Tick the rows you want first"} className={`flex h-12 w-[185px] items-center justify-between rounded border border-[var(--color-input-border-primary)] px-4 text-lg ${selectedRows.length ? "text-[var(--color-text-global)]" : "text-[var(--color-text-primary)]"}`}>
+                Batch actions <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          />
+          <div className="w-[235px]">
+            <Select label="Type" value={type} onChange={(v) => setType(v as SalesKind | "all")} options={[{ value: "all", label: "All transactions" }, ...(Object.keys(SALES_KIND_LABEL) as SalesKind[]).map((id) => ({ value: id, label: SALES_KIND_LABEL[id] }))]} placeholder="" allowCustomValue={false} />
+          </div>
+          <div className="w-[235px]">
+            <Select label="Date" value={dateCode} onChange={setDateCode} options={DATE_CHOICES} placeholder="" allowCustomValue={false} />
+          </div>
+          <div className="w-[275px]">
+            <Select label="Customer" value={customer} onChange={setCustomer} options={[{ value: "", label: "All customers" }, ...customers.map((c) => ({ value: c.name, label: c.name }))]} placeholder="Search" allowCustomValue={false} />
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button variant="secondary" onClick={() => router.push("/invoice")} className="!h-12 !border-[#0b7a6a] !text-lg">
+            <Sparkles className="mr-2 h-5 w-5" aria-hidden="true" />Create invoice <span className="ml-2 rounded bg-[#0b7a6a] px-2 py-0.5 text-xs font-semibold text-white">BETA</span>
+          </Button>
+          <DropdownMenu
+            items={[
+              { label: "Invoice", onSelect: () => router.push("/invoice") },
+              { label: "Receive payment", onSelect: () => router.push("/recvpayment") },
+              { label: "Estimate", onSelect: () => router.push("/all-apps/customer-hub/estimates?new=1") },
+              { label: "Sales receipt", onSelect: () => router.push("/salesreceipt") },
+              { label: "Credit memo", onSelect: () => router.push("/creditmemo") },
+              { label: "Refund receipt", onSelect: () => router.push("/refundreceipt") }
+            ]}
+            trigger={(props) => (
+              <button type="button" {...props} className="flex h-12 items-center gap-3 rounded bg-[#0b5d4b] px-5 text-lg text-white hover:bg-[#094c3d]">New transaction <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
+            )}
+          />
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-8 pl-[205px]">
+        <DropdownMenu align="left" items={(Object.keys(STATUS_LABEL) as SaleStatus[]).map((id) => ({ label: STATUS_LABEL[id], onSelect: () => setStatus(id) }))} trigger={(props) => <button type="button" {...props} className={TEXT_MENU}>{STATUS_LABEL[status]}<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
+        <DropdownMenu align="left" items={Object.keys(DELIVERY_LABEL).map((id) => ({ label: id === "" ? "All delivery methods" : DELIVERY_LABEL[id], onSelect: () => setDelivery(id) }))} trigger={(props) => <button type="button" {...props} className={TEXT_MENU}>{DELIVERY_LABEL[delivery]}<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
+        <DropdownMenu align="left" items={[{ label: "All", onSelect: () => setErrorsOnly(false) }, { label: "Unapplied payments", onSelect: () => setErrorsOnly(true) }]} trigger={(props) => <button type="button" {...props} className={TEXT_MENU}>{errorsOnly ? "Errors: unapplied" : "Errors"}<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
+      </div>
+
+      <div className="mt-10 overflow-x-auto">
+        <table className="w-full min-w-[1000px] border-collapse">
+          <thead>
+            <tr className="border-b-2 border-[var(--color-divider-tertiary)]">
+              <th className={`${HEAD} w-10`}><input type="checkbox" aria-label="Select all" checked={pageRows.length > 0 && pageRows.every((r) => picked.has(r.id))} onChange={(e) => setPicked(e.target.checked ? new Set(pageRows.map((r) => r.id)) : new Set())} className="h-5 w-5" /></th>
+              <th className={HEAD}><button type="button" onClick={() => setNewestFirst((v) => !v)} className="inline-flex items-center gap-1">Date <ArrowDown className={`h-4 w-4 transition-transform ${newestFirst ? "" : "rotate-180"}`} aria-hidden="true" /></button></th>
+              <th className={HEAD}>Type</th>
+              <th className={HEAD}>No.</th>
+              <th className={HEAD}>Customer</th>
+              {showMemo ? <th className={HEAD}>Memo</th> : null}
+              <th className={`${HEAD} text-right`}>Amount</th>
+              <th className={HEAD}>Status</th>
+              <th className={`${HEAD} text-right`}>
+                <span className="inline-flex items-center gap-3">
+                  Action
+                  <button type="button" aria-label="Print list" title="Print list" onClick={() => printList(filtered)}><Printer className="h-5 w-5" aria-hidden="true" /></button>
+                  <button type="button" aria-label="Export to CSV" title="Export to CSV" onClick={() => exportCsv(filtered)}><Download className="h-5 w-5" aria-hidden="true" /></button>
+                  <button type="button" aria-label={showMemo ? "Hide the Memo column" : "Show the Memo column"} title={showMemo ? "Hide the Memo column" : "Show the Memo column"} onClick={() => setShowMemo((v) => !v)}><Settings className="h-5 w-5" aria-hidden="true" /></button>
+                </span>
+              </th>
             </tr>
           </thead>
-          <tbody className="content-table">
-            {shown.length === 0 ? <tr><td colSpan={7} className="py-10 text-center text-[var(--color-text-primary)]">Nothing of this type yet.</td></tr> : null}
-            {shown.map((row) => {
-              const path = row.transactionId ? FULL_FORM_PATHS[row.kind as Transaction["type"]] : "/all-apps/sales-get-paid/invoices";
+          <tbody>
+            {pageRows.length === 0 ? <tr><td colSpan={9} className="py-14 text-center text-lg text-[var(--color-text-global)]">No matching sales transactions found.</td></tr> : null}
+            {pageRows.map((row) => {
+              const copy = row.transactionId ? copyFormHref(row.kind as Transaction["type"], row.transactionId) : null;
+              const printable = row.kind === "INVOICE" || row.kind === "SALES_RECEIPT";
               return (
-                <tr key={row.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                  <td className="p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(row.date)}</td>
-                  <td className={TD}>{SALES_KIND_LABEL[row.kind]}</td>
-                  <td className={TD}>{row.number || "--"}</td>
-                  <td className={`${TD} font-medium !text-[var(--color-text-global)]`}>{row.customer || "--"}</td>
-                  <td className={`${TD} text-right`}>{formatMoney(row.amount)}</td>
-                  <td className={TD}>{row.status}</td>
-                  <td className={`${TD} text-right`}>
-                    <Link href={row.transactionId ? `${path}?txnId=${encodeURIComponent(row.transactionId)}` : (path as string)} className="font-medium text-[var(--color-link-action)] hover:underline">
-                      {row.transactionId ? "View/Edit" : "Open invoices"}
-                    </Link>
+                <tr key={row.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
+                  <td className={CELL}><input type="checkbox" aria-label={`Select ${SALES_KIND_LABEL[row.kind]} ${row.number}`} checked={picked.has(row.id)} onChange={() => togglePicked(row.id)} className="h-5 w-5" /></td>
+                  <td className={CELL}>{formatUsDate(row.date).replace(/(\d{2})\/(\d{2})\/\d{2}(\d{2})/, "$1/$2/$3")}</td>
+                  <td className={CELL}>{SALES_KIND_LABEL[row.kind]}</td>
+                  <td className={CELL}>{row.number}</td>
+                  <td className={CELL}>{row.customer}</td>
+                  {showMemo ? <td className={`${CELL} max-w-[260px] truncate`}>{row.memo}</td> : null}
+                  <td className={`${CELL} text-right`}>{formatMoney(row.amount)}</td>
+                  <td className={CELL}>
+                    {row.status === "Paid" ? <span className="inline-flex items-center gap-3"><span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0b6f5a] text-white">✓</span>Paid</span> : row.status}
+                  </td>
+                  <td className={`${CELL} text-right`}>
+                    <span className="inline-flex items-center gap-3 text-[var(--color-link-action)]">
+                      <Link href={openPath(row)} className="hover:underline">View/Edit</Link>
+                      {printable ? <><span className="h-5 w-px bg-[var(--color-divider-tertiary)]" /><button type="button" onClick={() => void printRow(row)} className="hover:underline">Print</button></> : null}
+                      {copy || printable ? (
+                        <DropdownMenu
+                          items={[
+                            ...(copy ? [{ label: "Copy", onSelect: () => router.push(copy) }] : []),
+                            ...(printable ? [{ label: "Print", onSelect: () => void printRow(row) }] : [])
+                          ]}
+                          trigger={(props) => <button type="button" {...props} aria-label="More actions" className="text-[#0b6f5a]">▾</button>}
+                        />
+                      ) : null}
+                    </span>
                   </td>
                 </tr>
               );
             })}
+            {pageRows.length > 0 ? (
+              <tr className="border-t-2 border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)]">
+                <td className={CELL} /><td className={CELL} />
+                <td className={`${CELL} font-semibold`}>Total</td>
+                <td className={CELL} /><td className={CELL} />
+                {showMemo ? <td className={CELL} /> : null}
+                <td className={`${CELL} text-right font-semibold`}>{formatMoney(total)}</td>
+                <td className={CELL} /><td className={CELL} />
+              </tr>
+            ) : null}
           </tbody>
         </table>
+      </div>
+
+      <div className="mt-8 flex items-center justify-end gap-8 pr-6 text-base">
+        <button type="button" disabled={page === 0} onClick={() => setPage(0)} className="font-semibold text-[var(--color-link-action)] disabled:text-[var(--color-icon-secondary)]">First</button>
+        <button type="button" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="font-semibold text-[var(--color-link-action)] disabled:text-[var(--color-icon-secondary)]">Previous</button>
+        <span className="text-[var(--color-text-global)]">{filtered.length === 0 ? "0 of 0" : `${page * PAGE_SIZE + 1}–${Math.min(filtered.length, (page + 1) * PAGE_SIZE)} of ${filtered.length}`}</span>
+        <button type="button" disabled={page >= lastPage} onClick={() => setPage((p) => p + 1)} className="font-semibold text-[var(--color-link-action)] disabled:text-[var(--color-icon-secondary)]">Next</button>
+        <button type="button" disabled={page >= lastPage} onClick={() => setPage(lastPage)} className="font-semibold text-[var(--color-link-action)] disabled:text-[var(--color-icon-secondary)]">Last</button>
       </div>
 
       {showInvoiceDrawer ? (
