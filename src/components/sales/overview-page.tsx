@@ -40,19 +40,19 @@ const STRIPS = { grey: "var(--color-container-background-accent)", light: "#2ecc
 function FunnelStage({ label, value, help, strip, badge, onDetails, last = false }: { label: string; value: string; help?: string; strip: string; badge?: string; onDetails?: () => void; last?: boolean }) {
   return (
     <div className="flex min-w-[160px] flex-1 items-center gap-1">
-      <div className="group relative h-full min-h-[240px] flex-1 rounded-lg border border-t-[8px] border-[var(--color-divider-tertiary)] p-5 transition-colors hover:bg-[var(--color-container-background-accent)] focus-within:bg-[var(--color-container-background-accent)]" style={{ borderTopColor: strip }}>
-        <p className="flex items-center gap-2 text-lg text-[var(--color-text-primary)]">
+      <div className="group relative h-full min-h-[170px] flex-1 rounded-lg border border-t-[6px] border-[var(--color-divider-tertiary)] p-4 transition-colors hover:bg-[var(--color-container-background-accent)] focus-within:bg-[var(--color-container-background-accent)]" style={{ borderTopColor: strip }}>
+        <p className="flex items-center gap-2 text-base text-[var(--color-text-primary)]">
           {label}
           {help ? <span title={help} aria-label={help} className="inline-flex"><HelpCircle className="h-[18px] w-[18px]" aria-hidden="true" /></span> : null}
         </p>
-        <p className="mt-2 text-[28px] font-semibold text-[var(--color-text-global)]">{value}</p>
+        <p className="mt-1 text-2xl font-semibold text-[var(--color-text-global)]">{value}</p>
         {badge ? (
-          <span className="mt-2 inline-flex items-center gap-1.5 rounded bg-[#c9f2d3] px-2 py-0.5 text-sm font-medium text-[#0a5c24]">
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded bg-[#c9f2d3] px-2 py-0.5 text-xs font-medium text-[#0a5c24]">
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             {badge}
           </span>
         ) : null}
-        {onDetails ? <button type="button" onClick={onDetails} className="absolute bottom-5 left-5 text-base font-semibold text-[var(--color-link-action)] opacity-0 hover:underline focus:opacity-100 group-hover:opacity-100">View details</button> : null}
+        {onDetails ? <button type="button" onClick={onDetails} className="absolute bottom-4 left-4 text-sm font-semibold text-[var(--color-link-action)] opacity-0 hover:underline focus:opacity-100 group-hover:opacity-100">View details</button> : null}
       </div>
       {!last ? <ChevronRight className="h-5 w-5 shrink-0 text-[var(--color-text-primary)]" aria-hidden="true" /> : null}
     </div>
@@ -250,18 +250,18 @@ export function SalesOverviewPage() {
               />
             </div>
             {loading ? (
-              <Skeleton className="h-[240px] w-full rounded-lg" />
+              <Skeleton className="h-[170px] w-full rounded-lg" />
             ) : (
               <div className="flex items-stretch gap-1 overflow-x-auto">
                 <div className="flex min-w-[220px] flex-1 items-center gap-1">
-                  <div className="h-full min-h-[240px] flex-1 rounded-lg border border-t-[8px] border-[var(--color-divider-tertiary)] p-5" style={{ borderTopColor: STRIPS.grey }}>
-                    <p className="text-lg font-semibold text-[var(--color-text-global)]">Create a new payment request</p>
-                    <p className="mt-2 text-base text-[var(--color-text-primary)]">Start getting paid faster</p>
+                  <div className="h-full min-h-[170px] flex-1 rounded-lg border border-t-[6px] border-[var(--color-divider-tertiary)] p-4" style={{ borderTopColor: STRIPS.grey }}>
+                    <p className="text-base font-semibold text-[var(--color-text-global)]">Create a new payment request</p>
+                    <p className="mt-1 text-sm text-[var(--color-text-primary)]">Start getting paid faster</p>
                     <Link href="/paymentsactivation?p_prioritycode=getpaidonline" className="mt-1 inline-flex items-center gap-2 text-base text-[var(--color-link-action)] hover:underline">
                       <Gem className="h-4 w-4" aria-hidden="true" />
                       Activate payments
                     </Link>
-                    <div className="mt-8">
+                    <div className="mt-5">
                       <DropdownMenu
                         align="left"
                         items={[
