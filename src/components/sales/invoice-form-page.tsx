@@ -32,25 +32,25 @@ import type { Invoice, InvoiceAdjustment, InvoiceDetails } from "@/lib/services/
 import type { Transaction } from "@/modules/accounting/domain/models";
 import { localTodayIso } from "@/shared/utils/date";
 
-const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const LABEL = "mb-1 block text-base text-[var(--color-text-global)]";
-const RT_LINK = "block text-left text-base text-[var(--color-link-action)] hover:underline";
-const RT_PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:underline disabled:cursor-not-allowed";
-const PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
-const CELL = `${INPUT_BASE_CLASSES} h-10 rounded border-transparent bg-transparent px-2 text-base shadow-none`;
+export const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+export const LABEL = "mb-1 block text-base text-[var(--color-text-global)]";
+export const RT_LINK = "block text-left text-base text-[var(--color-link-action)] hover:underline";
+export const RT_PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:underline disabled:cursor-not-allowed";
+export const PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+export const CELL = `${INPUT_BASE_CLASSES} h-10 rounded border-transparent bg-transparent px-2 text-base shadow-none`;
 type CustomizationKey = "shipTo" | "serviceDate" | "productService" | "sku" | "total" | "invoiced" | "remaining";
 const DEFAULT_CUSTOMIZATION: Record<CustomizationKey, boolean> = { shipTo: false, serviceDate: false, productService: true, sku: false, total: true, invoiced: true, remaining: true };
 
-type Adj = { type: "PERCENT" | "AMOUNT"; value: string };
-const NO_ADJ: Adj = { type: "PERCENT", value: "" };
-const adjToSaved = (adj: Adj): InvoiceAdjustment | undefined => (Number(adj.value) > 0 ? { type: adj.type, value: Number(adj.value) } : undefined);
-const adjFromSaved = (saved?: InvoiceAdjustment): Adj => (saved ? { type: saved.type, value: String(saved.value) } : NO_ADJ);
+export type Adj = { type: "PERCENT" | "AMOUNT"; value: string };
+export const NO_ADJ: Adj = { type: "PERCENT", value: "" };
+export const adjToSaved = (adj: Adj): InvoiceAdjustment | undefined => (Number(adj.value) > 0 ? { type: adj.type, value: Number(adj.value) } : undefined);
+export const adjFromSaved = (saved?: InvoiceAdjustment): Adj => (saved ? { type: saved.type, value: String(saved.value) } : NO_ADJ);
 const adjText = (adj: Adj) => (adj.type === "PERCENT" ? `${adj.value}%` : money(Number(adj.value) || 0));
 /** The company's defaults for a new invoice, set from "Edit default settings". */
 type InvoiceDefaults = { terms?: string; paymentInstructions?: string; memo?: string };
 
 /** A "% or $" switch next to a number box, for discounts, deposits and late fees. */
-function AdjustmentInput({ label, adj, onChange }: { label: string; adj: Adj; onChange: (next: Adj) => void }) {
+export function AdjustmentInput({ label, adj, onChange }: { label: string; adj: Adj; onChange: (next: Adj) => void }) {
   return (
     <span className="flex items-center gap-2">
       <select aria-label={`${label} type`} value={adj.type} onChange={(e) => onChange({ ...adj, type: e.target.value as Adj["type"] })} className="h-10 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2 text-base">
@@ -70,7 +70,7 @@ function Toggle({ checked, onChange, disabled = false, label, title }: { checked
   );
 }
 
-function Accordion({ title, children }: { title: string; children: ReactNode }) {
+export function Accordion({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] shadow-[0_2px_6px_rgba(0,0,0,0.18)]">
@@ -83,7 +83,7 @@ function Accordion({ title, children }: { title: string; children: ReactNode }) 
   );
 }
 
-function ToggleRow({ label, hint, checked, onChange, disabled, title, extra }: { label: string; hint?: boolean; checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean; title?: string; extra?: ReactNode }) {
+export function ToggleRow({ label, hint, checked, onChange, disabled, title, extra }: { label: string; hint?: boolean; checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean; title?: string; extra?: ReactNode }) {
   return (
     <div className="flex items-center justify-between py-2.5 text-base text-[var(--color-text-global)]">
       <span className={hint ? "underline decoration-dotted underline-offset-4" : ""}>{label}{extra}</span>

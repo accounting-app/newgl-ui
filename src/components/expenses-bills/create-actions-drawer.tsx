@@ -170,7 +170,7 @@ export function CreateActionPill({ action }: { action: CreateAction }) {
         type="button"
         disabled
         title={action.disabledReason}
-        className="cursor-not-allowed whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
+        className="shrink-0 cursor-not-allowed whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
       >
         {action.label}
       </button>
@@ -179,7 +179,7 @@ export function CreateActionPill({ action }: { action: CreateAction }) {
   return (
     <Link
       href={action.href ?? "#"}
-      className="whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)] hover:text-[var(--color-text-global)]"
+      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)] hover:text-[var(--color-text-global)]"
     >
       {action.label}
     </Link>

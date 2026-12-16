@@ -19,6 +19,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import type { Invoice } from "@/lib/services/invoices-service";
+import { PillCarousel } from "@/components/shared/pill-carousel";
 import { CreateActionsPanel, type CreateActionGroup } from "@/components/shared/create-actions-panel";
 import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
 import { useSalesData } from "@/components/sales/use-sales-data";
@@ -135,7 +136,7 @@ export function SalesOverviewPage() {
     { id: "create-sales-receipt", label: "Create sales receipt", onClick: () => router.push("/salesreceipt") },
     { id: "record-payment", label: "Record payment", onClick: () => router.push("/recvpayment") },
     { id: "add-customer", label: "Add customer", onClick: () => router.push("/all-apps/customer-hub/customers?new=1") },
-    { id: "create-estimate", label: "Create estimate", onClick: () => router.push("/all-apps/customer-hub/estimates?new=1") },
+    { id: "create-estimate", label: "Create estimate", onClick: () => router.push("/estimate") },
     {
       id: "create-statement",
       label: "Create statement",
@@ -185,8 +186,9 @@ export function SalesOverviewPage() {
         <IconButton icon={Maximize} label="Full screen" size="sm" onClick={toggleFullScreen} />
       </div>
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-base font-semibold text-[var(--color-text-global)]">Create actions</span>
+      <div className="mb-6 flex items-center gap-3">
+        <span className="mr-1 shrink-0 text-base font-semibold text-[var(--color-text-global)]">Create actions</span>
+        <PillCarousel>
         {favoriteActions.map((action) =>
           action.disabledReason ? (
             <button
@@ -194,7 +196,7 @@ export function SalesOverviewPage() {
               type="button"
               disabled
               title={action.disabledReason}
-              className="cursor-not-allowed whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
+              className="shrink-0 cursor-not-allowed whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-disabled)]"
             >
               {action.label}
             </button>
@@ -203,13 +205,14 @@ export function SalesOverviewPage() {
               key={action.label}
               type="button"
               onClick={action.onClick}
-              className="whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)] hover:text-[var(--color-text-global)]"
+              className="shrink-0 whitespace-nowrap rounded-full border border-[var(--color-button-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)] hover:text-[var(--color-text-global)]"
             >
               {action.label}
             </button>
           )
         )}
-        <button type="button" onClick={() => setShowAllActions(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
+        </PillCarousel>
+        <button type="button" onClick={() => setShowAllActions(true)} className="shrink-0 text-sm font-medium text-[var(--color-link-action)] hover:underline">
           Show all
         </button>
       </div>

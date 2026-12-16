@@ -20,6 +20,7 @@ import type { SpendEntry } from "@/lib/expenses/spend";
 import { localTodayIso } from "@/shared/utils/date";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
 import { useRouter } from "next/navigation";
+import { PillCarousel } from "@/components/shared/pill-carousel";
 import { CreateActionsPanel } from "@/components/shared/create-actions-panel";
 import { CREATE_ACTIONS, CreateActionPill, DEFAULT_FAVORITE_ACTION_IDS } from "@/components/expenses-bills/create-actions-drawer";
 import { AddWidgetsDrawer } from "@/components/expenses-bills/add-widgets-drawer";
@@ -180,12 +181,14 @@ export function ExpensesBillsOverviewPage() {
         <IconButton icon={Maximize} label="Full screen" size="sm" onClick={toggleFullScreen} />
       </div>
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-base font-semibold text-[var(--color-text-global)]">Create actions</span>
-        {favoriteActions.map((action) => (
-          <CreateActionPill key={action.id} action={action} />
-        ))}
-        <button type="button" onClick={() => setShowCreateDrawer(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
+      <div className="mb-6 flex items-center gap-3">
+        <span className="mr-1 shrink-0 text-base font-semibold text-[var(--color-text-global)]">Create actions</span>
+        <PillCarousel>
+          {favoriteActions.map((action) => (
+            <CreateActionPill key={action.id} action={action} />
+          ))}
+        </PillCarousel>
+        <button type="button" onClick={() => setShowCreateDrawer(true)} className="shrink-0 text-sm font-medium text-[var(--color-link-action)] hover:underline">
           Show all
         </button>
       </div>

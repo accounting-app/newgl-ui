@@ -252,7 +252,7 @@ export function SalesTransactionsPage() {
             items={[
               { label: "Invoice", onSelect: () => router.push("/invoice") },
               { label: "Receive payment", onSelect: () => router.push("/recvpayment") },
-              { label: "Estimate", onSelect: () => router.push("/all-apps/customer-hub/estimates?new=1") },
+              { label: "Estimate", onSelect: () => router.push("/estimate") },
               { label: "Sales receipt", onSelect: () => router.push("/salesreceipt") },
               { label: "Credit memo", onSelect: () => router.push("/creditmemo") },
               { label: "Refund receipt", onSelect: () => router.push("/refundreceipt") }
