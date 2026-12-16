@@ -32,8 +32,8 @@ import { localTodayIso } from "@/shared/utils/date";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const LABEL = "mb-1 block text-base text-[var(--color-text-global)]";
-const RT_LINK = "block text-left text-base text-[#8a1c1c] hover:underline";
-const RT_PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[#8a1c1c] hover:underline disabled:cursor-not-allowed";
+const RT_LINK = "block text-left text-base text-[var(--color-link-action)] hover:underline";
+const RT_PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:underline disabled:cursor-not-allowed";
 const PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const CELL = `${INPUT_BASE_CLASSES} h-10 rounded border-transparent bg-transparent px-2 text-base shadow-none`;
 /** The card and wallet marks QuickBooks shows next to "Online payments", drawn in markup. */
@@ -593,7 +593,7 @@ export function InvoiceFormPage() {
                   <button type="button" disabled title="Not available yet" className={RT_PILL}>Run Price Rules</button>
                   <button type="button" disabled title="Not available yet" className={RT_PILL}>Recreate Lines (Keep Link on Transaction)</button>
                 </div>
-                <button type="button" onClick={clearZero} className="mt-3 px-6 text-sm text-[#8a1c1c] hover:underline">Clear 0 Value Lines</button>
+                <button type="button" onClick={clearZero} className="mt-3 px-6 text-sm text-[var(--color-text-global)] hover:underline">Clear 0 Value Lines</button>
               </div>
 
               <div className="mt-8 flex flex-wrap justify-between gap-10">

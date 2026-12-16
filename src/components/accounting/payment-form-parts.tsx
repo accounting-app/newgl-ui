@@ -12,7 +12,7 @@ import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-
 // Pieces shared by QBO's Receive Payment and Bill Payment screens.
 
 export const SECTION_TITLE = "text-2xl font-bold text-[var(--color-text-global)]";
-export const RT_BUTTON = "rounded-lg border border-[var(--color-negative)] px-3 py-2 text-xs font-bold text-[var(--color-negative)] hover:bg-[var(--color-action-passive-subtle-hover)] disabled:cursor-not-allowed disabled:opacity-60";
+export const RT_BUTTON = "rounded-lg border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-2 text-xs font-bold text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)] disabled:cursor-not-allowed disabled:opacity-60";
 export const TH = "border-l border-[var(--color-divider-tertiary)] px-3 py-3";
 export const TD = "border-l border-[var(--color-divider-tertiary)] px-3 py-3";
 export const CHECKBOX = "h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)] disabled:cursor-not-allowed";
