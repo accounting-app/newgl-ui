@@ -281,7 +281,7 @@ export function SalesOverviewPage() {
                 </div>
                 <FunnelStage label="Not Paid" help="Invoices from the last 30 days that still have a balance." value={formatMoney(funnel.notPaid.total)} strip={STRIPS.light} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions")} />
                 <FunnelStage label="Paid" help="Sales receipts and payments received in the last 30 days." value={formatMoney(funnel.paid.total)} strip={STRIPS.mid} badge={funnel.paid.count > 0 ? `${funnel.paid.count} paid` : undefined} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions")} />
-                <FunnelStage label="Deposited" value={formatMoney(funnel.deposited.total)} strip={STRIPS.dark} badge={funnel.deposited.count > 0 ? `${funnel.deposited.count} deposited` : undefined} last />
+                <FunnelStage label="Deposited" value={formatMoney(funnel.deposited.total)} strip={STRIPS.dark} badge={funnel.deposited.count > 0 ? `${funnel.deposited.count} deposited` : undefined} onDetails={() => router.push("/all-apps/bank-transactions")} last />
               </div>
             )}
           </div> : null}
