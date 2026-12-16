@@ -4,9 +4,12 @@ import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getServiceContainer } from "@/lib/services/service-container-v2";
+import { salesFunnel } from "@/lib/sales/funnel";
+import type { Transaction } from "@/modules/accounting/domain/models";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, Gem, Info, Maximize, SlidersHorizontal, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, Gem, HelpCircle, Info, Maximize, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
@@ -34,11 +37,14 @@ type CreateAction = { id: string; label: string; disabledReason?: string; onClic
 
 const STRIPS = { grey: "var(--color-container-background-accent)", light: "#2ecc4f", mid: "#00b44a", dark: "#00963f" };
 
-function FunnelStage({ label, value, tooltip, strip, badge, last = false }: { label: string; value: string; tooltip?: string; strip: string; badge?: string; last?: boolean }) {
+function FunnelStage({ label, value, help, strip, badge, onDetails, last = false }: { label: string; value: string; help?: string; strip: string; badge?: string; onDetails?: () => void; last?: boolean }) {
   return (
     <div className="flex min-w-[160px] flex-1 items-center gap-1">
-      <div className="h-full min-h-[240px] flex-1 rounded-lg border border-t-[8px] border-[var(--color-divider-tertiary)] p-5" style={{ borderTopColor: strip }} title={tooltip}>
-        <p className="text-lg text-[var(--color-text-primary)]">{label}</p>
+      <div className="group relative h-full min-h-[240px] flex-1 rounded-lg border border-t-[8px] border-[var(--color-divider-tertiary)] p-5 transition-colors hover:bg-[var(--color-container-background-accent)] focus-within:bg-[var(--color-container-background-accent)]" style={{ borderTopColor: strip }}>
+        <p className="flex items-center gap-2 text-lg text-[var(--color-text-primary)]">
+          {label}
+          {help ? <span title={help} aria-label={help} className="inline-flex"><HelpCircle className="h-[18px] w-[18px]" aria-hidden="true" /></span> : null}
+        </p>
         <p className="mt-2 text-[28px] font-semibold text-[var(--color-text-global)]">{value}</p>
         {badge ? (
           <span className="mt-2 inline-flex items-center gap-1.5 rounded bg-[#c9f2d3] px-2 py-0.5 text-sm font-medium text-[#0a5c24]">
@@ -46,6 +52,7 @@ function FunnelStage({ label, value, tooltip, strip, badge, last = false }: { la
             {badge}
           </span>
         ) : null}
+        {onDetails ? <button type="button" onClick={onDetails} className="absolute bottom-5 left-5 text-base font-semibold text-[var(--color-link-action)] opacity-0 hover:underline focus:opacity-100 group-hover:opacity-100">View details</button> : null}
       </div>
       {!last ? <ChevronRight className="h-5 w-5 shrink-0 text-[var(--color-text-primary)]" aria-hidden="true" /> : null}
     </div>
@@ -93,13 +100,12 @@ export function SalesOverviewPage() {
   const [compareToPrevYear, setCompareToPrevYear] = usePersistedJSON(visibleKey, false);
 
   const today = localTodayIso();
-  const funnelInvoices = useMemo(() => {
-    const range = periodRange("last-30", today);
-    return invoices.filter((i) => i.invoiceDate >= range.from && i.invoiceDate <= range.to);
-  }, [invoices, today]);
-  const notPaidTotal = funnelInvoices.filter((i) => i.status === "OPEN").reduce((sum, i) => sum + i.openBalance, 0);
-  const paidInvoices = funnelInvoices.filter((i) => i.paidAmount > 0);
-  const paidTotal = paidInvoices.reduce((sum, i) => sum + i.paidAmount, 0);
+  const services = useMemo(() => getServiceContainer(), []);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  useEffect(() => {
+    services.transactionService.listTransactions().then(setTransactions).catch(() => setTransactions([]));
+  }, [services, activeCompany?.name]);
+  const funnel = useMemo(() => salesFunnel(invoices, transactions, periodRange("last-30", today)), [invoices, transactions, today]);
 
   // Income: what paid invoices came to, by invoice date.
   const incomeEntries = useMemo<SpendEntry[]>(
@@ -273,16 +279,9 @@ export function SalesOverviewPage() {
                   </div>
                   <ChevronRight className="h-5 w-5 shrink-0 text-[var(--color-text-primary)]" aria-hidden="true" />
                 </div>
-                <FunnelStage label="Not Paid" value={formatMoney(notPaidTotal)} strip={STRIPS.light} />
-                <FunnelStage label="Paid" value={formatMoney(paidTotal)} strip={STRIPS.mid} badge={paidInvoices.length > 0 ? `${paidInvoices.length} paid` : undefined} />
-                <FunnelStage
-                  label="Deposited"
-                  value={formatMoney(paidTotal)}
-                  strip={STRIPS.dark}
-                  badge={paidInvoices.length > 0 ? `${paidInvoices.length} deposited` : undefined}
-                  tooltip="Same as Paid -- this app doesn't track bank deposits separately yet"
-                  last
-                />
+                <FunnelStage label="Not Paid" help="Invoices from the last 30 days that still have a balance." value={formatMoney(funnel.notPaid.total)} strip={STRIPS.light} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions")} />
+                <FunnelStage label="Paid" help="Sales receipts and payments received in the last 30 days." value={formatMoney(funnel.paid.total)} strip={STRIPS.mid} badge={funnel.paid.count > 0 ? `${funnel.paid.count} paid` : undefined} onDetails={() => router.push("/all-apps/sales-get-paid/sales-transactions")} />
+                <FunnelStage label="Deposited" value={formatMoney(funnel.deposited.total)} strip={STRIPS.dark} badge={funnel.deposited.count > 0 ? `${funnel.deposited.count} deposited` : undefined} last />
               </div>
             )}
           </div> : null}
