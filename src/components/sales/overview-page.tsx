@@ -140,10 +140,7 @@ export function SalesOverviewPage() {
     {
       id: "create-statement",
       label: "Create statement",
-      onClick: () => {
-        toast({ title: "Open a customer, then choose Statements" });
-        router.push("/all-apps/customer-hub/customers");
-      }
+      onClick: () => router.push("/statements")
     },
     { id: "create-refund-receipt", label: "Create refund receipt", onClick: () => router.push("/refundreceipt") },
     { id: "add-product-or-service", label: "Add product or service", onClick: () => router.push("/all-apps/sales-get-paid/products-services?new=1") },

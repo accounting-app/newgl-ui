@@ -21,7 +21,7 @@ const LINK = "font-medium text-[var(--color-link-action)] hover:underline";
 const usDate = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
 
 /** A statement that was created: the settings only. Its lines are always worked out from today's invoices and payments. */
-type SavedStatement = { id: string; number: string; customerId: string; createdOn: string; startDate: string; endDate: string; type: StatementType };
+export type SavedStatement = { id: string; number: string; customerId: string; createdOn: string; startDate: string; endDate: string; type: StatementType };
 
 const DATE_FILTERS: { value: string; label: string; months: number | null }[] = [
   { value: "12m", label: "Last 12 months", months: 12 },
@@ -36,7 +36,7 @@ function monthsAgoIso(months: number): string {
 }
 
 /** The customer's invoices with the date each payment was received, for the statement maths. */
-function toStatementInvoices(invoices: Invoice[], txns: Transaction[]): StatementInvoice[] {
+export function toStatementInvoices(invoices: Invoice[], txns: Transaction[]): StatementInvoice[] {
   const dates = new Map(txns.map((t) => [t.id, t.transactionDate]));
   return invoices
     .filter((i) => i.status !== "DRAFT")
