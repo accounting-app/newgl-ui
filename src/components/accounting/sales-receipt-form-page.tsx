@@ -24,7 +24,9 @@ import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
 import { Modal } from "@/components/ui/modal";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { useFormAttachments } from "@/lib/hooks/use-form-attachments";
+import { BrandLogos } from "@/components/sales/brand-logos";
 import { Select } from "@/components/ui/select";
+import { useCustomFields } from "@/lib/hooks/use-contact-records";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { nextAccountCode } from "@/lib/accounting/next-account-code";
 import { SALES_TAX_ACCOUNT_NAME, parsePercent, taxCents, type SalesTaxRate } from "@/lib/accounting/sales-tax";
@@ -34,12 +36,12 @@ import { useProductsServices } from "@/lib/hooks/use-products-services";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-type Line = { id: string; productId: string; description: string; qty: string; rate: string; amount: string; locked: boolean; accountId?: string; className: string };
+type Line = { id: string; productId: string; description: string; qty: string; rate: string; amount: string; serviceDate: string; locked: boolean; accountId?: string; className: string };
 
 let lineCounter = 0;
 const blankLine = (): Line => {
   lineCounter += 1;
-  return { id: `receipt-line-${lineCounter}`, productId: "", description: "", qty: "", rate: "", amount: "", className: "", locked: false };
+  return { id: `receipt-line-${lineCounter}`, productId: "", description: "", qty: "", rate: "", amount: "", serviceDate: "", className: "", locked: false };
 };
 const startingLines = () => [blankLine(), blankLine()];
 
@@ -113,6 +115,8 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
   const [location, setLocation] = useState("");
   const usedDetails = useUsedDetails();
   const [lines, setLines] = useState<Line[]>(startingLines);
+  const { fields: customFields } = useCustomFields("CUSTOMER");
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [statement, setStatement] = useState("");
   // Customize (footer): which optional parts of the form show, remembered per company. Hidden fields keep their values.
@@ -238,6 +242,7 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
     setSendLater(d.sendLater === "1");
     setNumber(d.number ?? txn.referenceNumber ?? "");
     setRefNo(d.refNo ?? "");
+    setFieldValues(Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith("cf_")).map(([k, v]) => [k.slice(3), v])));
     setMethod(txn.paymentMethod ?? "");
     // The register memo is the statement message. (Receipts saved earlier kept it the other way round.)
     setStatement(d.statement ?? txn.memo ?? "");
@@ -253,6 +258,7 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
         qty: keepRate ? p.details?.qty ?? "" : "",
         rate: keepRate ? p.details?.rate ?? "" : "",
         amount: p.amount.toFixed(2),
+        serviceDate: p.details?.serviceDate ?? "",
         className: p.details?.class ?? ""
       };
     });
@@ -372,7 +378,7 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
       if (txnId && !loaded) throw new Error(loadError ?? "This transaction is still loading.");
       const body = {
         paymentMethod: method || undefined,
-        details: formDetails({ email, cc, bcc, billing, message, number, refNo, location: location.trim(), sendLater: sendLater ? "1" : "", ...(owed > 0 && tax ? { taxName: tax.name, taxRate: String(tax.percent), taxAmount: (owed / 100).toFixed(2) } : {}) }),
+        details: formDetails({ email, cc, bcc, billing, message, number, refNo, location: location.trim(), sendLater: sendLater ? "1" : "", ...Object.fromEntries(Object.entries(fieldValues).map(([id, v]) => [`cf_${id}`, v])), ...(owed > 0 && tax ? { taxName: tax.name, taxRate: String(tax.percent), taxAmount: (owed / 100).toFixed(2) } : {}) }),
         transactionDate: date,
         referenceNumber: refNo.trim() || number,
         memo: statement.trim() || undefined,
@@ -386,7 +392,7 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
             type: lineSide,
             amount: lineAmount(line) / 100,
             description: line.description.trim() || undefined,
-            details: formDetails({ productId: line.productId, qty: line.qty, rate: line.rate, class: line.className.trim() })
+            details: formDetails({ productId: line.productId, qty: line.qty, rate: line.rate, serviceDate: line.serviceDate, class: line.className.trim() })
           })),
           ...(owed > 0 ? [{ accountId: taxAccountId, type: lineSide, amount: owed / 100, description: `${tax?.name} (${tax?.percent}%)`, details: { salesTax: "1" } }] : [])
         ]
@@ -577,7 +583,8 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
         </div>
 
         <div className="mt-6 flex flex-wrap items-start gap-6">
-          <section className={`${CARD} w-[870px] max-w-full`}>
+          <div className="flex w-[870px] max-w-full flex-col gap-6">
+          <section className={`${CARD} w-full`}>
             <h2 className={CARD_TITLE}>
               {refund ? "Refund" : "Record or charge"}
             </h2>
@@ -592,9 +599,7 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
                   <span>
                     <span className="flex items-center gap-2 text-lg text-[var(--color-text-global)]">Charge new payment <CircleHelp className="h-5 w-5 text-[var(--color-icon-secondary)]" aria-hidden="true" /></span>
                     <span className="text-base">Process a card or ACH bank transfer</span>
-                    <span className="mt-3 flex gap-1.5 text-[10px] font-bold">
-                      {["VISA", "MC", "DISCOVER", "BANK"].map((b) => <span key={b} className="rounded border border-[var(--color-divider-tertiary)] px-1.5 py-1">{b}</span>)}
-                    </span>
+                    <span className="mt-3 block"><BrandLogos small /></span>
                   </span>
                 </label>
               </div>
@@ -602,7 +607,7 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
                 <div className="flex-1 rounded-xl bg-[var(--color-container-background-accent)] p-8" style={{ minWidth: 420 }}>
                   <h3 className="text-xl font-semibold text-[var(--color-text-global)]">Process payments on open invoices</h3>
                   <p className="mt-3 max-w-xl text-lg">Charge debit and credit cards or process ACH bank payments. Your books update automatically when you get paid through QuickBooks. <a href="https://quickbooks.intuit.com/payments/" target="_blank" rel="noreferrer" className="text-[var(--color-link-action)] hover:underline">Find out more</a></p>
-                  <button type="button" disabled title="Payments aren't available yet" className="mt-6 cursor-not-allowed rounded-md border-2 border-[var(--color-ui-primary)] px-5 py-2.5 text-xl text-[var(--color-ui-primary)] opacity-70">Activate payments</button>
+                  <button type="button" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")} className="mt-6 rounded-md border-2 border-[var(--color-ui-primary)] px-5 py-2.5 text-xl text-[var(--color-ui-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]">Activate payments</button>
                 </div>
               ) : (
               <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3" style={{ minWidth: 520 }}>
@@ -628,6 +633,21 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
               )}
             </div>
           </section>
+          {customFields.length > 0 && !refund ? (
+            <section className={`${CARD} w-full`}>
+              <h2 className={CARD_TITLE}>Additional fields</h2>
+              <div className="space-y-4 px-5 py-5">
+                {customFields.map((field) => (
+                  <div key={field.id}>
+                    <label htmlFor={`receipt-cf-${field.id}`} className={LABEL}>{field.name}</label>
+                    <InputField id={`receipt-cf-${field.id}`} value={fieldValues[field.id] ?? ""} maxLength={200} onChange={(e) => setFieldValues((current) => ({ ...current, [field.id]: e.target.value }))} />
+                    <p className="mt-1 text-sm italic text-[var(--color-text-primary)]">Not printed on form</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          </div>
           {!detailsHidden && show("addresses") ? (
             <section className={`${CARD} w-[595px] max-w-full`}>
               <h2 className={CARD_TITLE}>Addresses</h2>
@@ -645,7 +665,8 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
           <colgroup>
             <col className="w-6" />
             <col className="w-10" />
-            <col className="w-[27%]" />
+            <col className="w-[13%]" />
+            <col className="w-[20%]" />
             <col />
             <col className="w-[10%]" />
             <col className="w-[12%]" />
@@ -657,7 +678,8 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
             <tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left text-xs font-semibold uppercase text-[var(--color-text-global)]">
               <th aria-hidden="true" />
               <th className="px-2 py-3 text-center">#</th>
-              <th className="px-2 py-3">Product/Service</th>
+              <th className="px-2 py-3">Service date</th>
+              <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3">Product/Service</th>
               <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3">Description</th>
               <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3 text-right">Qty</th>
               <th className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-3 text-right">Rate</th>
@@ -681,6 +703,9 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
                   </span>
                 </td>
                 <td className="px-2 py-2">
+                  {activeLineId === line.id ? <DateField value={line.serviceDate} onChange={(v) => updateLine(line.id, { serviceDate: v })} disabled={line.locked} /> : <button type="button" aria-label={`Line ${index + 1} service date`} onClick={() => setActiveLineId(line.id)} className="block min-h-9 w-full truncate px-3 text-left">{line.serviceDate ? `${line.serviceDate.slice(5, 7)}/${line.serviceDate.slice(8, 10)}/${line.serviceDate.slice(0, 4)}` : ""}</button>}
+                </td>
+                <td className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-2">
                   {activeLineId === line.id ? <Select value={line.productId} onChange={(v) => pickProduct(line, v)} options={productOptions} placeholder="" allowCustomValue={false} disabled={line.locked} onAddNew={() => setAddProductForLine(line.id)} addNewLabel="+ Add new" /> : <button type="button" aria-label={`Line ${index + 1} product`} onClick={() => setActiveLineId(line.id)} className="block min-h-9 w-full truncate px-3 text-left">{products.find((p) => p.id === line.productId)?.name ?? accounts.find((a) => a.id === line.accountId)?.name}</button>}
                 </td>
                 <td className="border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-2">
