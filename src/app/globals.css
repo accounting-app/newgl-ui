@@ -51,3 +51,10 @@ body {
 [data-hidden-until-wired] {
   display: none !important;
 }
+
+/* QuickBooks draws its icons with a thinner line than Lucide's default 2. */
+svg.lucide {
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
