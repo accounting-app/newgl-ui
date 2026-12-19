@@ -143,9 +143,9 @@ export function SalesOverviewPage() {
       onClick: () => router.push("/statements")
     },
     { id: "create-refund-receipt", label: "Create refund receipt", onClick: () => router.push("/refundreceipt") },
-    { id: "add-product-or-service", label: "Add product or service", onClick: () => router.push("/all-apps/sales-get-paid/products-services?new=1") },
-    { id: "add-bank-deposit", label: "Add bank deposit", onClick: () => router.push("/deposit") },
-    { id: "add-inventory-item", label: "Add product or service", onClick: () => router.push("/all-apps/sales-get-paid/products-services?new=1&type=product") }
+    { id: "add-product-or-service", label: "Add product or service", onClick: () => router.push("/items?jobId=sales-payments&itemId=new&itemType=SERVICE") },
+    { id: "add-bank-deposit", label: "Add bank deposit", disabledReason: "Not available from here yet" },
+    { id: "add-inventory-item", label: "Add product or service", onClick: () => router.push("/items?jobId=sales-payments&itemId=new&itemType=NON_INVENTORY") }
   ];
   const pick = (ids: string[]) => ids.map((id) => SALES_CREATE_ACTIONS.find((a) => a.id === id)).filter((a): a is CreateAction => Boolean(a));
   const actionGroups: CreateActionGroup[] = [
@@ -381,7 +381,7 @@ export function SalesOverviewPage() {
 
       {showAllActions ? (
         <CreateActionsPanel
-          groups={actionGroups.map((g) => ({ title: g.title, actions: g.actions.map((x) => ({ id: x.id, label: x.label })) }))}
+          groups={actionGroups.map((g) => ({ title: g.title, actions: g.actions.map((x) => ({ id: x.id, label: x.label, disabled: Boolean(SALES_CREATE_ACTIONS.find((a) => a.id === x.id)?.disabledReason) })) }))}
           favoriteIds={favoriteIds}
           onClose={() => setShowAllActions(false)}
           onRun={(id) => { setShowAllActions(false); SALES_CREATE_ACTIONS.find((x) => x.id === id)?.onClick?.(); }}

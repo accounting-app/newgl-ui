@@ -1,18 +1,15 @@
 "use client";
 
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { InputField } from "@/components/ui/input-field";
-import { NumberField } from "@/components/ui/number-field";
-import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
+import type { CreateProductInput } from "@/lib/services/products-services-service";
 import { useCompany } from "@/lib/company/company-provider";
-import type { ProductServiceType } from "@/lib/services/products-services-service";
+import { ItemFormPanel, type ItemKind } from "@/components/sales/item-form-panel";
 import { useSalesData } from "@/components/sales/use-sales-data";
-import { ImportProductsServicesModal } from "@/components/sales/import-products-services-modal";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -26,48 +23,22 @@ export function ProductsServicesPage() {
   const { toast } = useToast();
   const { productsServices, addProductOrService, updateProductOrService, removeProduct } = useSalesData();
 
+  const router = useRouter();
   const [showForm, setShowForm] = useState(false);
-  // "Add product or service" from Create actions opens the form straight away.
+  const [kind, setKind] = useState<ItemKind>("SERVICE");
+  // QBO's address (/items?jobId=sales-payments&itemId=new&itemType=SERVICE) and "Add product or service" open the form straight away.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("new") !== "1") return;
+    if (params.get("new") !== "1" && params.get("itemId") !== "new") return;
+    setKind(params.get("itemType") === "NON_INVENTORY" || params.get("type") === "product" ? "NON_INVENTORY" : "SERVICE");
     setShowForm(true);
-    if (params.get("type") === "product") setType("PRODUCT");
-    window.history.replaceState(null, "", window.location.pathname);
   }, []);
-  const [showImport, setShowImport] = useState(false);
-  const [name, setName] = useState("");
-  const [type, setType] = useState<ProductServiceType>("SERVICE");
-  const [salesPrice, setSalesPrice] = useState("");
-  const [description, setDescription] = useState("");
-  const [sku, setSku] = useState("");
+  const openForm = (next: ItemKind = "SERVICE") => { setKind(next); setShowForm(true); };
+  const importItems = () => router.push("/create-items");
 
-  function resetForm() {
-    setName("");
-    setType("SERVICE");
-    setSalesPrice("");
-    setDescription("");
-    setSku("");
-    setShowForm(false);
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    const parsedPrice = Number(salesPrice);
-    try {
-      await addProductOrService({
-        name: name.trim(),
-        type,
-        salesPrice: salesPrice.trim() && Number.isFinite(parsedPrice) ? parsedPrice : undefined,
-        description: description.trim() || undefined,
-        sku: sku.trim() || undefined
-      });
-      toast({ variant: "success", title: "Item created" });
-      resetForm();
-    } catch (err) {
-      toast({ variant: "error", title: "Could not create this item", description: err instanceof Error ? err.message : undefined });
-    }
+  async function saveItem(input: CreateProductInput) {
+    await addProductOrService(input);
+    toast({ variant: "success", title: "Item created" });
   }
 
   async function handleTaxable(id: string, taxable: boolean) {
@@ -91,8 +62,9 @@ export function ProductsServicesPage() {
     return <p className="text-sm text-[var(--color-text-primary)]">Loading…</p>;
   }
 
-  if (productsServices.length === 0 && !showForm) {
+  if (productsServices.length === 0) {
     return (
+      <>
       <div className="flex flex-col gap-8 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] p-10 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-xl">
           <h2 className="text-4xl font-semibold leading-tight text-[var(--color-text-global)]">Get started with products and services</h2>
@@ -108,17 +80,16 @@ export function ProductsServicesPage() {
             </li>
           </ul>
           <div className="mt-6 flex gap-3">
-            <Button variant="primary" onClick={() => setShowForm(true)}>Create items</Button>
-            <Button variant="secondary" onClick={() => setShowImport(true)}>
+            <Button variant="primary" onClick={() => openForm()}>Create items</Button>
+            <Button variant="secondary" onClick={importItems}>
               Import items
             </Button>
           </div>
         </div>
         <Package className="hidden h-28 w-28 shrink-0 text-[var(--color-positive)] lg:block" aria-hidden="true" />
-        {showImport ? (
-          <ImportProductsServicesModal onClose={() => setShowImport(false)} onCreateProduct={addProductOrService} />
-        ) : null}
       </div>
+      <ItemFormPanel open={showForm} initialKind={kind} onClose={() => setShowForm(false)} onSave={saveItem} />
+      </>
     );
   }
 
@@ -128,48 +99,14 @@ export function ProductsServicesPage() {
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>Products &amp; Services</h1>
         <div className="flex items-center gap-2">
-          <Button variant={showForm ? "secondary" : "primary"} onClick={() => setShowForm((v) => !v)}>{showForm ? "Cancel" : "Create items"}</Button>
-          <Button variant="secondary" onClick={() => setShowImport(true)}>
+          <Button variant="primary" onClick={() => openForm()}>Create items</Button>
+          <Button variant="secondary" onClick={importItems}>
             Import items
           </Button>
         </div>
       </div>
-      {showImport ? <ImportProductsServicesModal onClose={() => setShowImport(false)} onCreateProduct={addProductOrService} /> : null}
 
-      {showForm ? (
-        <Card title="Add a product or service" className="mb-4">
-          <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[180px] flex-1">
-              <InputField label="Name" placeholder="e.g. Consulting hour" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="w-40">
-              <Select
-                label="Type"
-                value={type}
-                onChange={(v) => setType(v as ProductServiceType)}
-                options={[
-                  { value: "SERVICE", label: "Service" },
-                  { value: "PRODUCT", label: "Product" }
-                ]}
-                placeholder="Type"
-                allowCustomValue={false}
-              />
-            </div>
-            <div className="w-36">
-              <NumberField label="Sales price (optional)" currency placeholder="0.00" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
-            </div>
-            <div className="w-36">
-              <InputField label="SKU (optional)" value={sku} onChange={(e) => setSku(e.target.value)} />
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <InputField label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
-            </div>
-            <Button variant="primary" type="submit" disabled={name.trim() === ""}>
-              Add item
-            </Button>
-          </form>
-        </Card>
-      ) : null}
+      <ItemFormPanel open={showForm} initialKind={kind} onClose={() => setShowForm(false)} onSave={saveItem} />
 
       <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
         <table className="w-full min-w-[700px] border-collapse text-sm">
