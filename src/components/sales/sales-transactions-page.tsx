@@ -203,8 +203,9 @@ export function SalesTransactionsPage() {
     { key: "paid", label: "recently paid", color: "#00a84f", value: summary.paid, fixed: false, grow: 1, onPick: () => { setType("all"); setStatus("paid"); setDateCode("d-30"); } }
   ];
 
+  // QuickBooks draws this page about 12% smaller than our usual sizes (same title, filters and rows at 0.88).
   return (
-    <>
+    <div style={{ zoom: 0.88 }}>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>Sales transactions</h1>
         <FeedbackButton className="flex items-center gap-2 text-lg text-[var(--color-text-global)] hover:underline"><MessageSquarePlus className="h-6 w-6" aria-hidden="true" />Give feedback</FeedbackButton>
@@ -353,6 +354,6 @@ export function SalesTransactionsPage() {
       {showInvoiceDrawer ? (
         <InvoiceFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
       ) : null}
-    </>
+    </div>
   );
 }
