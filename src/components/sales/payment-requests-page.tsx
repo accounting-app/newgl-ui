@@ -33,9 +33,9 @@ export function PaymentRequestsPage() {
           <div className="max-w-[690px]">
             <h1 className="text-[56px] font-normal leading-[1.15]">Sit back and send a payment link</h1>
             <p className="mt-8 text-xl leading-8">Send a link, get paid anywhere. Need help getting set up? Reach out to support from the Help menu.</p>
-            <button type="button" disabled title="The video isn't available yet" className="mt-5 flex cursor-not-allowed items-center gap-2 text-xl text-[var(--color-link-action)] opacity-80">
+            <a href="https://youtu.be/KiCbY2Krauc" target="_blank" rel="noreferrer" className="mt-5 flex w-fit items-center gap-2 text-xl text-[var(--color-link-action)] hover:underline">
               <Play className="h-5 w-5 rounded-full border-2 border-current p-0.5" aria-hidden="true" />See how it works <span className="text-base text-[var(--color-text-primary)]">(3:31s)</span>
-            </button>
+            </a>
             <ol className="mt-8 space-y-6">
               {STEPS.map((step, index) => (
                 <li key={step.title} className="flex gap-5">

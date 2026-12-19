@@ -1,4 +1,4 @@
-import { Banknote, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, ScrollText, ShoppingCart, Sparkles, Users, Wallet } from "lucide-react";
+import { Banknote, Link2, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, ScrollText, ShoppingCart, Sparkles, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type AppNavItem = {
@@ -75,8 +75,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
     label: "Sales & Get Paid",
     icon: ShoppingCart,
     items: [
-      // Payment links and Sales channels stay out entirely (QBO's own
-      // premium items in this category) -- see QBO_FREE_FEATURES_PLAN.md.
+      // Payment links is listed like QBO but switched off until Stripe is connected; Sales channels stay out
+      // entirely (QBO's own premium item) -- see QBO_FREE_FEATURES_PLAN.md.
       { label: "Overview", href: "/all-apps/sales-get-paid", icon: LayoutGrid },
       { label: "Sales Transactions", href: "/all-apps/sales-get-paid/sales-transactions", icon: Receipt },
       { label: "Invoices", href: "/all-apps/sales-get-paid/invoices", icon: FileText },
@@ -84,7 +84,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       // product, not something we can brand as ours (same reasoning as
       // "Find an Expert" standing in for "Intuit Experts").
       { label: "Payouts", href: "/all-apps/sales-get-paid/payouts", icon: Wallet },
-      { label: "Products & Services", href: "/all-apps/sales-get-paid/products-services", icon: Package }
+      { label: "Products & Services", href: "/all-apps/sales-get-paid/products-services", icon: Package },
+      { label: "Payment Links", href: "/paymentrequests", icon: Link2, disabled: true }
     ]
   },
   {
