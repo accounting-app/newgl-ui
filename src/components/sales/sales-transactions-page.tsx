@@ -6,6 +6,7 @@ import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { InvoiceAssistantModal } from "@/components/sales/invoice-assistant-modal";
 import { ArrowDown, ChevronDown, FileText, MoreVertical, Printer, Settings, Sparkles, MessageSquarePlus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
@@ -56,6 +57,7 @@ export function SalesTransactionsPage() {
   const router = useRouter();
   const params = useSearchParams();
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
+  const [showAssistant, setShowAssistant] = useState(false);
 
   const customerNameById = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const services = useMemo(() => getServiceContainer(), []);
@@ -246,7 +248,7 @@ export function SalesTransactionsPage() {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="secondary" onClick={() => router.push("/invoice")} className="!h-10 !border-[#0b7a6a] !text-base">
+          <Button variant="secondary" disabled title="The invoice assistant needs an AI service. Coming later." onClick={() => setShowAssistant(true)} className="!h-10 !border-[#0b7a6a] !text-base">
             <Sparkles className="mr-2 h-5 w-5" aria-hidden="true" />Create invoice <span className="ml-2 rounded bg-[#0b7a6a] px-2 py-0.5 text-xs font-semibold text-white">BETA</span>
           </Button>
           <DropdownMenu
@@ -351,6 +353,7 @@ export function SalesTransactionsPage() {
         <button type="button" disabled={page >= lastPage} onClick={() => setPage(lastPage)} className="font-semibold text-[var(--color-link-action)] disabled:text-[var(--color-icon-secondary)]">Last</button>
       </div>
 
+      {showAssistant ? <InvoiceAssistantModal onClose={() => setShowAssistant(false)} /> : null}
       {showInvoiceDrawer ? (
         <InvoiceFormDrawer customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
       ) : null}
