@@ -6,7 +6,7 @@ import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { formatUsDate } from "@/shared/utils/date";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ChevronDown, Download, FileText, Printer, Settings, Sparkles, MessageSquarePlus } from "lucide-react";
+import { ArrowDown, ChevronDown, FileText, MoreVertical, Printer, Settings, Sparkles, MessageSquarePlus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
@@ -42,8 +42,8 @@ const STATUS_LABEL: Record<SaleStatus, string> = { all: "All statuses", open: "O
 const DELIVERY_LABEL: Record<string, string> = { "": "Delivery method", PRINT_LATER: "Print later", SEND_LATER: "Send later" };
 const PAGE_SIZE = 50;
 const HEAD = "px-3 py-4 text-left align-middle text-[15px] font-semibold text-[var(--color-text-global)]";
-const CELL = "px-3 py-5 align-middle text-[15px] text-[var(--color-text-global)]";
-const TEXT_MENU = "inline-flex items-center gap-1.5 text-[15px] text-[var(--color-text-global)] hover:underline";
+const CELL = "px-3 py-[17px] align-middle text-[15px] text-[var(--color-text-global)]";
+const TEXT_MENU = "inline-flex items-center gap-1.5 text-[14px] text-[var(--color-text-global)] hover:underline";
 
 // The combined sales ledger -- every invoice, estimate, sales receipt, payment, credit and refund in one list,
 // with QuickBooks' summary bar and filters. The address keeps the filters (?saleType=all&status=open&date=d-30),
@@ -197,10 +197,10 @@ export function SalesTransactionsPage() {
   }
 
   const SEGMENTS = [
-    { key: "estimates", label: "estimates", color: "#7cecff", value: summary.estimates, grow: 1, onPick: () => { setType("ESTIMATE"); setStatus("all"); setDateCode("all"); } },
-    { key: "overdue", label: "overdue invoices", color: "#e36b1c", value: summary.overdue, grow: 1, onPick: () => { setType("all"); setStatus("overdue"); setDateCode("all"); } },
-    { key: "open", label: "open invoices and credits", color: "#d3d7dc", value: summary.open, grow: 1, onPick: () => { setType("all"); setStatus("open"); setDateCode("all"); } },
-    { key: "paid", label: "recently paid", color: "#00a84f", value: summary.paid, grow: 5, onPick: () => { setType("all"); setStatus("paid"); setDateCode("d-30"); } }
+    { key: "estimates", label: "estimates", color: "#7cecff", value: summary.estimates, fixed: true, grow: 1, onPick: () => { setType("ESTIMATE"); setStatus("all"); setDateCode("all"); } },
+    { key: "overdue", label: "overdue invoices", color: "#e36b1c", value: summary.overdue, fixed: true, grow: 1, onPick: () => { setType("all"); setStatus("overdue"); setDateCode("all"); } },
+    { key: "open", label: "open invoices and credits", color: "#d3d7dc", value: summary.open, fixed: true, grow: 1, onPick: () => { setType("all"); setStatus("open"); setDateCode("all"); } },
+    { key: "paid", label: "recently paid", color: "#00a84f", value: summary.paid, fixed: false, grow: 1, onPick: () => { setType("all"); setStatus("paid"); setDateCode("d-30"); } }
   ];
 
   return (
@@ -212,10 +212,10 @@ export function SalesTransactionsPage() {
 
       <div className="flex gap-0 px-1">
         {SEGMENTS.map((seg) => (
-          <button key={seg.key} type="button" onClick={seg.onPick} style={{ flexGrow: seg.grow, flexBasis: 0 }} className="min-w-0 pr-3 text-left" aria-label={`${seg.value.count} ${seg.label}`}>
+          <button key={seg.key} type="button" onClick={seg.onPick} style={seg.fixed ? { flex: "0 0 266px" } : { flex: "1 1 0" }} className="min-w-0 pr-0.5 text-left" aria-label={`${seg.value.count} ${seg.label}`}>
             <span className="block text-[26px] leading-9 text-[var(--color-text-global)]">{formatMoney(seg.value.total)}</span>
-            <span className="block text-base text-[var(--color-text-global)]">{seg.value.count} {seg.label}</span>
-            <span className="mt-3 block h-[26px] rounded-[3px]" style={{ backgroundColor: seg.color }} />
+            <span className="block whitespace-nowrap text-base text-[var(--color-text-global)]">{seg.value.count} {seg.label}</span>
+            <span className="mt-3 block h-[30px] rounded-[3px]" style={{ backgroundColor: seg.color }} />
           </button>
         ))}
       </div>
@@ -234,13 +234,13 @@ export function SalesTransactionsPage() {
               </button>
             )}
           />
-          <div className="w-[235px]">
+          <div className="[&_label]:!text-lg [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-12 [&_input]:!text-xl w-[235px]">
             <Select label="Type" value={type} onChange={(v) => setType(v as SalesKind | "all")} options={[{ value: "all", label: "All transactions" }, ...(Object.keys(SALES_KIND_LABEL) as SalesKind[]).map((id) => ({ value: id, label: SALES_KIND_LABEL[id] }))]} placeholder="" allowCustomValue={false} />
           </div>
-          <div className="w-[235px]">
+          <div className="[&_label]:!text-lg [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-12 [&_input]:!text-xl w-[235px]">
             <Select label="Date" value={dateCode} onChange={setDateCode} options={DATE_CHOICES} placeholder="" allowCustomValue={false} />
           </div>
-          <div className="w-[275px]">
+          <div className="[&_label]:!text-lg [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-12 [&_input]:!text-xl w-[275px]">
             <Select label="Customer" value={customer} onChange={setCustomer} options={[{ value: "", label: "All customers" }, ...customers.map((c) => ({ value: c.name, label: c.name }))]} placeholder="Search" allowCustomValue={false} />
           </div>
         </div>
@@ -264,7 +264,7 @@ export function SalesTransactionsPage() {
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-8 pl-[205px]">
+      <div className="mt-3 flex flex-wrap items-center gap-6 pl-[225px]">
         <DropdownMenu align="left" items={(Object.keys(STATUS_LABEL) as SaleStatus[]).map((id) => ({ label: STATUS_LABEL[id], onSelect: () => setStatus(id) }))} trigger={(props) => <button type="button" {...props} className={TEXT_MENU}>{STATUS_LABEL[status]}<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
         <DropdownMenu align="left" items={Object.keys(DELIVERY_LABEL).map((id) => ({ label: id === "" ? "All delivery methods" : DELIVERY_LABEL[id], onSelect: () => setDelivery(id) }))} trigger={(props) => <button type="button" {...props} className={TEXT_MENU}>{DELIVERY_LABEL[delivery]}<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
         <DropdownMenu align="left" items={[{ label: "All", onSelect: () => setErrorsOnly(false) }, { label: "Unapplied payments", onSelect: () => setErrorsOnly(true) }]} trigger={(props) => <button type="button" {...props} className={TEXT_MENU}>{errorsOnly ? "Errors: unapplied" : "Errors"}<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>} />
@@ -286,7 +286,8 @@ export function SalesTransactionsPage() {
                 <span className="inline-flex items-center gap-3">
                   Action
                   <button type="button" aria-label="Print list" title="Print list" onClick={() => printList(filtered)}><Printer className="h-5 w-5" aria-hidden="true" /></button>
-                  <button type="button" aria-label="Export to CSV" title="Export to CSV" onClick={() => exportCsv(filtered)}><Download className="h-5 w-5" aria-hidden="true" /></button>
+                  <button type="button" aria-label="Export to CSV" title="Export to CSV" onClick={() => exportCsv(filtered)}><Upload className="h-5 w-5" aria-hidden="true" /></button>
+                  <DropdownMenu align="right" items={[{ label: "Print list", onSelect: () => printList(filtered) }, { label: "Export to CSV", onSelect: () => exportCsv(filtered) }]} trigger={(props) => <button type="button" {...props} aria-label="More list actions" title="More"><MoreVertical className="h-5 w-5" aria-hidden="true" /></button>} />
                   <button type="button" aria-label={showMemo ? "Hide the Memo column" : "Show the Memo column"} title={showMemo ? "Hide the Memo column" : "Show the Memo column"} onClick={() => setShowMemo((v) => !v)}><Settings className="h-5 w-5" aria-hidden="true" /></button>
                 </span>
               </th>
@@ -307,7 +308,7 @@ export function SalesTransactionsPage() {
                   {showMemo ? <td className={`${CELL} max-w-[260px] truncate`}>{row.memo}</td> : null}
                   <td className={`${CELL} text-right`}>{formatMoney(row.amount)}</td>
                   <td className={CELL}>
-                    {row.status === "Paid" ? <span className="inline-flex items-center gap-3"><span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0b6f5a] text-white">✓</span>Paid</span> : row.status}
+                    {row.status === "Paid" ? <span className="inline-flex items-center gap-3"><span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0b6f5a] text-sm text-white">✓</span>Paid</span> : row.status}
                   </td>
                   <td className={`${CELL} text-right`}>
                     <span className="inline-flex items-center gap-3 text-[var(--color-link-action)]">
