@@ -67,7 +67,7 @@ export function TopHeader() {
     <header className="top-header relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] pr-4">
       <div className="flex h-full min-w-0 items-center gap-2">
         <Link href="/" className="flex h-full w-[72px] shrink-0 items-center justify-center border-r border-[var(--color-divider-tertiary)]" aria-label="Go to home">
-          <Image src="/logo.svg" alt="Quickslike logo" width={26} height={26} priority />
+          <Image src="/logo.svg" alt="newgl logo" width={26} height={26} priority />
         </Link>
         <CompanyPicker />
       </div>

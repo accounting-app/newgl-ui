@@ -24,7 +24,7 @@ export default function PrivacyPage() {
             className="hidden dark:block"
             style={{ height: "auto", width: "auto" }}
             src="/logo-simple-white.png"
-            alt="New GL"
+            alt="newgl"
             width={120}
             height={39}
           />
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
             className="block dark:hidden"
             style={{ height: "auto", width: "auto" }}
             src="/logo-simple-green.png"
-            alt="New GL"
+            alt="newgl"
             width={120}
             height={39}
           /> */}
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
         <p className="mt-2 text-sm">Last updated: {LAST_UPDATED}</p>
 
         <p className="mt-6">
-          New GL (&ldquo;we&rdquo;, &ldquo;us&rdquo;) runs the accounting workspace at thenewgl.com. Your books are your
+          newgl (&ldquo;we&rdquo;, &ldquo;us&rdquo;) runs the accounting workspace at thenewgl.com. Your books are your
           business. This page explains what we collect, why we collect it, and what control you have over it.
         </p>
 
@@ -69,7 +69,7 @@ export default function PrivacyPage() {
 
         <Section title="How we use it">
           <p>
-            We use your data only to run New GL: signing you in, storing and showing your books, generating reports,
+            We use your data only to run newgl: signing you in, storing and showing your books, generating reports,
             and powering the features you turn on. We do not sell your data, we do not use it for advertising, and we
             do not use your ledger data to train AI models.
           </p>
@@ -97,7 +97,7 @@ export default function PrivacyPage() {
         <Section title="Your data, your control">
           <p>
             Your ledger is a plain-text Beancount file. You can download it any time from Settings &rarr; Ledger and
-            use it outside New GL. To correct your information or delete your account and everything in it, email us
+            use it outside newgl. To correct your information or delete your account and everything in it, email us
             at the address below.
           </p>
         </Section>

@@ -136,7 +136,7 @@ export default function AiSettingsPage() {
         {toggleError ? <p className="mt-2 text-sm text-[var(--color-negative)]">{toggleError}</p> : null}
       </Card>
 
-      <Card title="AI key" description="Bring your own Anthropic key, or use New GL's free-plan key." className="mb-6">
+      <Card title="AI key" description="Bring your own Anthropic key, or use newgl's free-plan key." className="mb-6">
         {status?.keySource === "byok" ? (
           <div className="flex items-center justify-between">
             <div>
@@ -153,7 +153,7 @@ export default function AiSettingsPage() {
         ) : (
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-[var(--color-text-global)]">Using New GL&apos;s key (free plan)</p>
+              <p className="text-sm text-[var(--color-text-global)]">Using newgl&apos;s key (free plan)</p>
               <p className="text-xs text-[var(--color-text-primary)]">Model: {status?.model}</p>
             </div>
             <Button variant="secondary" onClick={() => setShowKeyForm((value) => !value)}>
@@ -211,8 +211,8 @@ export default function AiSettingsPage() {
         description="When AI suggestions run, only the fields needed for that suggestion are sent -- payee, memo, amount, and date for categorization, for example. We never send account balances or your full ledger."
       >
         <p className="text-sm text-[var(--color-text-primary)]">
-          Requests go through New GL&apos;s AI service to Anthropic. If you&apos;ve added your own key, requests are
-          billed to your Anthropic account instead of New GL&apos;s.
+          Requests go through newgl&apos;s AI service to Anthropic. If you&apos;ve added your own key, requests are
+          billed to your Anthropic account instead of newgl&apos;s.
         </p>
       </Card>
     </>

@@ -39,7 +39,7 @@ export default function AuthGroupLayout({ children }: AuthGroupLayoutProps) {
             className="hidden dark:block"
             style={{ height: "auto", width: "auto" }}
             src="/logo-simple-white.png"
-            alt="Simple"
+            alt="newgl"
             width={120}
             height={39}
             priority
@@ -48,7 +48,7 @@ export default function AuthGroupLayout({ children }: AuthGroupLayoutProps) {
             className="block dark:hidden"
             style={{ height: "auto", width: "auto" }}
             src="/logo-simple-green.png"
-            alt="Simple"
+            alt="newgl"
             width={120}
             height={39}
             priority
