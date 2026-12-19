@@ -230,23 +230,23 @@ export function SalesTransactionsPage() {
               { label: "Export to CSV", onSelect: () => exportCsv(selectedRows), disabled: selectedRows.length === 0 }
             ]}
             trigger={(props) => (
-              <button type="button" {...props} title={selectedRows.length ? undefined : "Tick the rows you want first"} className={`flex h-12 w-[185px] items-center justify-between rounded border border-[var(--color-input-border-primary)] px-4 text-lg ${selectedRows.length ? "text-[var(--color-text-global)]" : "text-[var(--color-text-primary)]"}`}>
+              <button type="button" {...props} title={selectedRows.length ? undefined : "Tick the rows you want first"} className={`flex h-10 w-[170px] items-center justify-between rounded border border-[var(--color-input-border-primary)] px-3 text-base ${selectedRows.length ? "text-[var(--color-text-global)]" : "text-[var(--color-text-primary)]"}`}>
                 Batch actions <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
           />
-          <div className="[&_label]:!text-lg [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-12 [&_input]:!text-xl w-[235px]">
+          <div className="[&_label]:!text-base [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-10 [&_input]:!text-base w-[235px]">
             <Select label="Type" value={type} onChange={(v) => setType(v as SalesKind | "all")} options={[{ value: "all", label: "All transactions" }, ...(Object.keys(SALES_KIND_LABEL) as SalesKind[]).map((id) => ({ value: id, label: SALES_KIND_LABEL[id] }))]} placeholder="" allowCustomValue={false} />
           </div>
-          <div className="[&_label]:!text-lg [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-12 [&_input]:!text-xl w-[235px]">
+          <div className="[&_label]:!text-base [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-10 [&_input]:!text-base w-[235px]">
             <Select label="Date" value={dateCode} onChange={setDateCode} options={DATE_CHOICES} placeholder="" allowCustomValue={false} />
           </div>
-          <div className="[&_label]:!text-lg [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-12 [&_input]:!text-xl w-[275px]">
+          <div className="[&_label]:!text-base [&_label]:!text-[var(--color-text-primary)] [&_input]:!h-10 [&_input]:!text-base w-[275px]">
             <Select label="Customer" value={customer} onChange={setCustomer} options={[{ value: "", label: "All customers" }, ...customers.map((c) => ({ value: c.name, label: c.name }))]} placeholder="Search" allowCustomValue={false} />
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="secondary" onClick={() => router.push("/invoice")} className="!h-12 !border-[#0b7a6a] !text-lg">
+          <Button variant="secondary" onClick={() => router.push("/invoice")} className="!h-10 !border-[#0b7a6a] !text-base">
             <Sparkles className="mr-2 h-5 w-5" aria-hidden="true" />Create invoice <span className="ml-2 rounded bg-[#0b7a6a] px-2 py-0.5 text-xs font-semibold text-white">BETA</span>
           </Button>
           <DropdownMenu
@@ -259,7 +259,7 @@ export function SalesTransactionsPage() {
               { label: "Refund receipt", onSelect: () => router.push("/refundreceipt") }
             ]}
             trigger={(props) => (
-              <button type="button" {...props} className="flex h-12 items-center gap-3 rounded bg-[#0b5d4b] px-5 text-lg text-white hover:bg-[#094c3d]">New transaction <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
+              <button type="button" {...props} className="flex h-10 items-center gap-3 rounded bg-[#0b5d4b] px-4 text-base text-white hover:bg-[#094c3d]">New transaction <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
             )}
           />
         </div>

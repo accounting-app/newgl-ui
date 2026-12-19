@@ -26,12 +26,12 @@ export const INPUT_BASE_CLASSES =
   "disabled:bg-[var(--color-input-disabled-background)] disabled:text-[var(--color-input-disabled-text)]";
 
 export const INPUT_SIZE_CLASSES: Record<InputFieldSize, string> = {
-  sm: "h-8 rounded-[var(--radius-x-small)] px-3 text-[13px]",
-  md: "h-9 rounded px-3 text-sm",
+  sm: "h-7 rounded-[var(--radius-x-small)] px-2.5 text-[12px]",
+  md: "h-8 rounded px-3 text-[13px]",
   // Substantial-feeling fields for standalone forms (auth pages, wizards)
   // where the default md height reads as too thin next to a full-width
   // primary button -- same tokens, just more breathing room.
-  lg: "h-12 rounded-lg px-4 text-base"
+  lg: "h-11 rounded-lg px-4 text-[15px]"
 };
 
 const BASE_CLASSES = INPUT_BASE_CLASSES;
