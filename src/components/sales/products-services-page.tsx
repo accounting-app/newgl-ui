@@ -453,7 +453,7 @@ export function ProductsServicesPage() {
                         <DropdownMenu
                           trigger={(p) => <button type="button" aria-label={`More actions for ${item.name}`} {...p} className="border-l border-[var(--color-divider-tertiary)] pl-2 text-[var(--color-text-global)]"><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
                           items={[
-                            { label: "Run report", onSelect: () => router.push("/reports") },
+                            { label: "Run report", onSelect: () => router.push(`/report/builder?token=ITEM_SALES&type=temp&item=${item.id}`) },
                             ...(item.type === "INVENTORY" ? [{ label: "Adjust quantity", onSelect: () => setAdjusting(item) }] : []),
                             { label: "Duplicate", onSelect: () => void duplicate(item) },
                             { label: "View audit log", onSelect: () => setAuditFor(item) },

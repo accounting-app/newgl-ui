@@ -8,7 +8,7 @@ import { listProductsServices, type ProductOrService } from "@/lib/services/prod
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-const TYPE_LABEL: Record<string, string> = { SERVICE: "Service", PRODUCT: "Non-Inventory", NON_INVENTORY: "Non-Inventory" };
+const TYPE_LABEL: Record<string, string> = { SERVICE: "Service", PRODUCT: "Non-Inventory", NON_INVENTORY: "Non-Inventory", INVENTORY: "Inventory" };
 
 /** QuickBooks' "Product/Service List" report (token=ITEM_PRICE): name, type, description and sales price, with more columns to add in Customize. */
 export function ProductServiceListReport() {
@@ -24,7 +24,7 @@ export function ProductServiceListReport() {
   const columns = useMemo<ListColumn<ProductOrService>[]>(() => {
     const account = (id?: string) => accounts.find((a) => a.id === id)?.name ?? "";
     return [
-      { key: "name", label: "Product/Service full name", get: (i) => i.name, filter: { kind: "item", options: items.map((i) => i.name).sort((a, b) => a.localeCompare(b)) } },
+      { key: "name", label: "Product/Service full name", get: (i) => (i.parentId ? `${items.find((p) => p.id === i.parentId)?.name ?? ""}:${i.name}` : i.name), filter: { kind: "item", options: items.map((i) => i.name).sort((a, b) => a.localeCompare(b)) } },
       { key: "type", label: "Type", get: (i) => TYPE_LABEL[i.type] ?? i.type },
       { key: "description", label: "Memo/Description", get: (i) => i.description ?? "" },
       { key: "salesPrice", label: "Sales price", numeric: true, get: (i) => i.salesPrice ?? "" },
@@ -35,6 +35,11 @@ export function ProductServiceListReport() {
       { key: "incomeAccount", label: "Sales account full name", get: (i) => account(i.incomeAccountId) },
       { key: "expenseAccount", label: "Purchase account full name", get: (i) => account(i.expenseAccountId) },
       { key: "vendor", label: "Preferred vendor name", get: (i) => vendors.find((v) => v.id === i.preferredVendorId)?.name ?? "" },
+      { key: "quantity", label: "Quantity on hand", numeric: true, get: (i) => (i.type === "INVENTORY" ? i.quantityOnHand ?? 0 : "") },
+      { key: "reorderPoint", label: "Reorder point", numeric: true, get: (i) => i.reorderPoint ?? "" },
+      { key: "assetAccount", label: "Inventory asset account", get: (i) => (i.type === "INVENTORY" ? account(i.inventoryAssetAccountId) : "") },
+      { key: "className", label: "Class", get: (i) => i.className ?? "", filter: { kind: "item", options: [...new Set(items.map((i) => i.className).filter((c): c is string => Boolean(c)))].sort() } },
+      { key: "locationName", label: "Location", get: (i) => i.locationName ?? "" },
       { key: "taxable", label: "Taxable", get: (i) => (i.taxable ? "Yes" : "No") },
       { key: "createdOn", label: "Created on", get: (i) => i.createdAt.slice(0, 10), filter: { kind: "date" } },
       { key: "modifiedOn", label: "Modified on", get: (i) => (i.updatedAt ?? i.createdAt).slice(0, 10), filter: { kind: "date" } },
