@@ -21,6 +21,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Modal } from "@/components/ui/modal";
+import { BatchMergeModal } from "@/components/accounting/batch-merge-modal";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { printHtml } from "@/lib/print/transaction-print";
 import { useToast } from "@/components/ui/toast/toast-context";
@@ -61,7 +62,7 @@ export function VendorsPage() {
   const { toast } = useToast();
   const router = useRouter();
   const services = useMemo(() => getServiceContainer(), []);
-  const { items: vendors, hydrated, add, update } = useVendors();
+  const { items: vendors, hydrated, add, update, merge: mergeVendor } = useVendors();
   const { items: bills } = useBills();
 
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -260,9 +261,12 @@ export function VendorsPage() {
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchTracking, setBatchTracking] = useState("");
   const [batchCategory, setBatchCategory] = useState("");
+  const [batchTerms, setBatchTerms] = useState("");
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [batchSaving, setBatchSaving] = useState(false);
   async function applyBatchEdit() {
-    const patch: { is1099Contractor?: boolean; defaultExpenseAccountId?: string } = {};
+    const patch: { is1099Contractor?: boolean; defaultExpenseAccountId?: string; terms?: "RECEIPT" | "NET_15" | "NET_30" | "NET_60" } = {};
+    if (batchTerms) patch.terms = batchTerms as "RECEIPT" | "NET_15" | "NET_30" | "NET_60";
     if (batchTracking === "track") patch.is1099Contractor = true;
     if (batchTracking === "untrack") patch.is1099Contractor = false;
     if (batchCategory) patch.defaultExpenseAccountId = batchCategory;
@@ -281,6 +285,7 @@ export function VendorsPage() {
     setBatchOpen(false);
     setBatchTracking("");
     setBatchCategory("");
+    setBatchTerms("");
     setSelected(new Set());
     toast(done === selectedVendors.length ? { variant: "success", title: `${done} ${done === 1 ? "vendor" : "vendors"} updated` } : { variant: "error", title: `Updated ${done} of ${selectedVendors.length} vendors` });
   }
@@ -452,6 +457,9 @@ export function VendorsPage() {
           <span className="font-medium">{selected.size} selected</span>
           <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(false)}>
             Make inactive
+          </Button>
+          <Button size="sm" variant="secondary" disabled={selected.size < 2} title={selected.size < 2 ? "Tick two or more vendors" : undefined} onClick={() => setMergeOpen(true)}>
+            Merge
           </Button>
           {listSettings.includeInactive ? (
             <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(true)}>
@@ -638,6 +646,9 @@ export function VendorsPage() {
               />
             </div>
             <div className="mb-4">
+              <Select label="Terms" value={batchTerms} onChange={setBatchTerms} options={[{ value: "", label: "No change" }, { value: "RECEIPT", label: "Due on receipt" }, { value: "NET_15", label: "Net 15" }, { value: "NET_30", label: "Net 30" }, { value: "NET_60", label: "Net 60" }]} placeholder="No change" allowCustomValue={false} />
+            </div>
+            <div className="mb-4">
               <Select label="Default expense category" value={batchCategory} onChange={setBatchCategory} options={[{ value: "", label: "No change" }, ...expenseAccountOptions]} placeholder="No change" allowCustomValue={false} />
             </div>
           </>
@@ -646,12 +657,13 @@ export function VendorsPage() {
           <Button variant="secondary" onClick={() => setBatchOpen(false)}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void applyBatchEdit()} disabled={selectedVendors.length === 0 || batchSaving || (batchTracking === "" && batchCategory === "")}>
+          <Button variant="primary" onClick={() => void applyBatchEdit()} disabled={selectedVendors.length === 0 || batchSaving || (batchTracking === "" && batchCategory === "" && !batchTerms)}>
             {batchSaving ? "Saving..." : "Apply"}
           </Button>
         </div>
       </Modal>
 
+      {mergeOpen ? <BatchMergeModal noun="vendor" contacts={selectedVendors} onMerge={mergeVendor} onClose={() => setMergeOpen(false)} onDone={(n) => { setMergeOpen(false); setSelected(new Set()); toast({ variant: "success", title: `${n} ${n === 1 ? "vendor" : "vendors"} merged` }); }} /> : null}
       {showImportModal ? <ImportVendorsModal onClose={() => setShowImportModal(false)} onCreateVendor={add} /> : null}
       <SendEmailDialog request={paymentInfoEmail} onClose={() => setPaymentInfoEmail(null)} />
     </>
