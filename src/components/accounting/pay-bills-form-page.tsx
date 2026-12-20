@@ -32,9 +32,10 @@ const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const display = (isoDate: string) => new Date(`${isoDate}T00:00:00`).toLocaleDateString("en-US");
 
 // Columns the Customize list can hide (Payee, Due date, Open balance, Payment and Action always show).
-type OptionalColumn = "ref" | "status" | "approval" | "credit" | "total";
+type OptionalColumn = "ref" | "billDate" | "status" | "approval" | "credit" | "total";
 const OPTIONAL_COLUMN_LABELS: Record<OptionalColumn, string> = {
   ref: "Ref no.",
+  billDate: "Bill date",
   status: "Status",
   approval: "Bill approval",
   credit: "Credit applied",
@@ -74,6 +75,9 @@ export function PayBillsFormPage() {
   const [printLater, setPrintLater] = useState(false);
   const [range, setRange] = useState("12m");
   const [payeeFilter, setPayeeFilter] = useState("");
+  // RightTool Pay Bills enhancements: filter by open balance.
+  const [minAmount, setMinAmount] = useState("");
+  const [maxAmount, setMaxAmount] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -132,8 +136,8 @@ export function PayBillsFormPage() {
   const today = iso(new Date());
   const { from, to } = dueRange(range);
   const rows = useMemo(
-    () => bills.filter((b) => b.status === "OPEN" && (!from || b.dueDate >= from) && (!to || b.dueDate <= to) && (!payeeFilter || b.vendorId === payeeFilter)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
-    [bills, from, to, payeeFilter]
+    () => bills.filter((b) => b.status === "OPEN" && (!from || b.dueDate >= from) && (!to || b.dueDate <= to) && (!payeeFilter || b.vendorId === payeeFilter) && (!minAmount || b.openBalance >= Number(minAmount)) && (!maxAmount || b.openBalance <= Number(maxAmount))).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+    [bills, from, to, payeeFilter, minAmount, maxAmount]
   );
   const chosen = rows.filter((b) => picked.has(b.id));
   const totalCents = chosen.reduce((sum, b) => sum + cents(b.openBalance), 0);
@@ -242,6 +246,11 @@ export function PayBillsFormPage() {
                 <div className="absolute left-0 top-full z-20 mt-2 w-[280px] rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
                   <span className={LABEL}>Payee</span>
                   <Select value={payeeFilter} onChange={setPayeeFilter} options={payeeOptions} placeholder="All payees" allowCustomValue={false} />
+                  <span className={`${LABEL} mt-3`}>Open balance between</span>
+                  <div className="flex items-center gap-2">
+                    <input aria-label="Smallest open balance" inputMode="decimal" placeholder="min" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} className="h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" />
+                    <input aria-label="Largest open balance" inputMode="decimal" placeholder="max" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} className="h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" />
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -279,6 +288,7 @@ export function PayBillsFormPage() {
               <th className="w-12 px-3 py-4"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.filter((b) => ready(b.id)).map((b) => b.id)))} aria-label="Select all bills" className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></th>
               <th className={TH}>Payee</th>
               {show("ref") ? <th className={`${TH} w-[9%]`}>Ref no.</th> : null}
+              {show("billDate") ? <th className={`${TH} w-[11%]`}>Bill date</th> : null}
               <th className={`${TH} w-[11%]`}>Due date ↑</th>
               {show("status") ? <th className={`${TH} w-[15%]`}>Status</th> : null}
               {show("approval") ? <th className={`${TH} w-[10%] text-right`}>Bill approval</th> : null}
@@ -291,12 +301,13 @@ export function PayBillsFormPage() {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={11 - hiddenColumns.length} className="py-14 text-center"><p className="text-2xl font-semibold text-[var(--color-text-global)]">No results found</p><p className="mt-1">Remove some filters or try a different search</p></td></tr>
+              <tr><td colSpan={12 - hiddenColumns.length} className="py-14 text-center"><p className="text-2xl font-semibold text-[var(--color-text-global)]">No results found</p><p className="mt-1">Remove some filters or try a different search</p></td></tr>
             ) : rows.map((b) => (
               <tr key={b.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                 <td className="px-3 py-3"><input type="checkbox" checked={picked.has(b.id)} onChange={() => toggle(b.id)} aria-label={`Pay ${vendorName(b.vendorId)} bill ${b.billNumber ?? ""}`} className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></td>
                 <td className="truncate px-3 py-3">{vendorName(b.vendorId)}</td>
                 {show("ref") ? <td className="truncate px-3 py-3">{b.billNumber ?? ""}</td> : null}
+                {show("billDate") ? <td className="px-3 py-3">{display(b.billDate)}</td> : null}
                 <td className="px-3 py-3">{display(b.dueDate)}</td>
                 {show("status") ? <td className={`px-3 py-3 ${b.dueDate < today ? "text-[var(--color-negative)]" : ""}`}>{status(b)}</td> : null}
                 {show("approval") ? <td className="px-3 py-3 text-right">{approvalLabel(approvals.settings, approvals.state, b.id) || "—"}</td> : null}
@@ -315,7 +326,7 @@ export function PayBillsFormPage() {
             ))}
             <tr className="border-y-2 border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-secondary)] font-semibold text-[var(--color-text-global)]">
               <td />
-              <td colSpan={2 + (show("ref") ? 1 : 0) + (show("status") ? 1 : 0) + (show("approval") ? 1 : 0)} className="px-3 py-3">Total payment</td>
+              <td colSpan={2 + (show("ref") ? 1 : 0) + (show("billDate") ? 1 : 0) + (show("status") ? 1 : 0) + (show("approval") ? 1 : 0)} className="px-3 py-3">Total payment</td>
               <td className="px-3 py-3 text-right">{money(openTotal)}</td>
               {show("credit") ? <td className="px-3 py-3 text-right">{money(0)}</td> : null}
               <td className="px-3 py-3 text-right">{money(totalCents / 100)}</td>
