@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Filter, Printer, Settings, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Download, Filter, Printer, Settings, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
@@ -12,7 +12,11 @@ import { InputField } from "@/components/ui/input-field";
 import { Modal } from "@/components/ui/modal";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
+import { MatchingPairsModal, ReferenceMatchModal, StatementHelperModal } from "@/components/accounting/reconcile-tools-modals";
+import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { amountMatchIds, changedTransactionIds, progressCounts } from "@/lib/accounting/reconcile-tools";
+import { downloadCsv } from "@/lib/export/list-export";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import {
   finishReconciliation,
@@ -67,6 +71,9 @@ const OPTIONAL_COLUMNS: Array<{ key: OptionalColumn; label: string }> = [
 ];
 const COLUMNS_STORAGE_KEY = "newgl:reconcile:columns";
 const ALL_COLUMNS = new Set<OptionalColumn>(OPTIONAL_COLUMNS.map((column) => column.key));
+
+const paymentColumnLabelFor = (creditNormal: boolean) => (creditNormal ? "Charge" : "Payment");
+const depositColumnLabelFor = (creditNormal: boolean) => (creditNormal ? "Payment" : "Deposit");
 
 function prettifyType(type: string): string {
   return type
@@ -143,6 +150,17 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pendingCleared, setPendingCleared] = useState<Set<string>>(new Set());
+  // RightTool's reconcile tools: search for an amount, progress, edited rows, the active row, shift-click ranges, helper windows.
+  const [amountText, setAmountText] = useState("");
+  const [amountIndex, setAmountIndex] = useState(0);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [editedIds, setEditedIds] = useState<Set<string>>(new Set());
+  const [showEdited, setShowEdited] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [tool, setTool] = useState<"pairs" | "refs" | "helper" | null>(null);
+  const initialEntries = useRef<RegisterEntry[] | null>(null);
+  const lastToggled = useRef<string | null>(null);
+  const shiftHeld = useRef(false);
 
   const [tab, setTab] = useState<EntryTab>("all");
   const [sortDescending, setSortDescending] = useState(false);
@@ -225,6 +243,7 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
 
         setAccount(loadedAccount);
         setEntries(loadedEntries);
+        initialEntries.current = loadedEntries;
         setBeginningBalance(setup.beginningBalance);
         setPendingCleared(new Set(seeded));
         setAdjustmentDate(effective.endingDate);
@@ -250,6 +269,10 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
       try {
         const fresh = await loadEntries();
         setEntries(fresh);
+        if (initialEntries.current) {
+          const changed = changedTransactionIds(initialEntries.current, fresh);
+          if (changed.length) setEditedIds((current) => new Set([...current, ...changed]));
+        }
         const existing = new Set(fresh.map((entry) => entry.transactionId));
         setPendingCleared((current) => new Set([...current].filter((id) => existing.has(id))));
       } catch {
@@ -326,13 +349,97 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
 
   function toggleEntry(entry: RegisterEntry) {
     if (!selectable(entry)) return;
+    const range = shiftHeld.current && lastToggled.current && lastToggled.current !== entry.transactionId ? visibleEntries.filter(selectable) : null;
     setPendingCleared((current) => {
       const next = new Set(current);
-      if (next.has(entry.transactionId)) next.delete(entry.transactionId);
-      else next.add(entry.transactionId);
+      const turnOn = !next.has(entry.transactionId);
+      // Shift-click ticks (or unticks) every row between the last one clicked and this one.
+      let ids = [entry.transactionId];
+      if (range) {
+        const a = range.findIndex((r) => r.transactionId === lastToggled.current);
+        const b = range.findIndex((r) => r.transactionId === entry.transactionId);
+        if (a >= 0 && b >= 0) ids = range.slice(Math.min(a, b), Math.max(a, b) + 1).map((r) => r.transactionId);
+      }
+      for (const id of ids) { if (turnOn) next.add(id); else next.delete(id); }
       return next;
     });
+    lastToggled.current = entry.transactionId;
+    setActiveId(entry.transactionId);
   }
+
+  const applyChecked = (ids: string[]) => {
+    const allowed = new Set(entries.filter(selectable).map((entry) => entry.transactionId));
+    const usable = ids.filter((id) => allowed.has(id));
+    setPendingCleared((current) => new Set([...current, ...usable]));
+    toast({ variant: "success", title: usable.length ? `Checked ${usable.length} transaction${usable.length === 1 ? "" : "s"}` : "Nothing to check" });
+  };
+
+  // Search for amount: the rows shown whose amount equals the typed one; Enter steps to the next match.
+  const amountIds = amountMatchIds(visibleEntries, amountText);
+  const currentAmountId = amountIds.length ? amountIds[amountIndex % amountIds.length] : null;
+  function stepAmount() {
+    if (!amountIds.length) return;
+    const next = (amountIndex + 1) % amountIds.length;
+    setAmountIndex(next);
+    document.getElementById(`rec-row-${amountIds[next]}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  // Typing an amount jumps to the first match.
+  useEffect(() => {
+    if (amountText.trim() && amountIds.length) document.getElementById(`rec-row-${amountIds[0]}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amountText]);
+
+  const progress = progressCounts(visibleEntries, pendingCleared);
+
+  function exportList() {
+    downloadCsv(
+      {
+        title: `Reconcile ${account?.name ?? ""}`,
+        columns: ["Date", "Type", "Ref No.", "Payee", "Memo", paymentColumnLabelFor(creditNormal), depositColumnLabelFor(creditNormal), "Cleared"],
+        rows: visibleEntries.map((e) => [e.date, prettifyType(e.transactionType), e.refNumber ?? "", e.payee ?? "", e.memo ?? "", e.payment ? e.payment.toFixed(2) : "", e.deposit ? e.deposit.toFixed(2) : "", pendingCleared.has(e.transactionId) ? "Yes" : "No"])
+      },
+      `Reconcile_${(account?.name ?? "account").replace(/[^A-Za-z0-9]+/g, "_")}_${endingDate}`
+    );
+  }
+
+  // Delete or void the row you last clicked, straight from the reconcile list (RightTool's buttons and shortcuts).
+  async function reloadAfterChange() {
+    const fresh = await loadEntries();
+    setEntries(fresh);
+    const existing = new Set(fresh.map((entry) => entry.transactionId));
+    setPendingCleared((current) => new Set([...current].filter((id) => existing.has(id))));
+    setActiveId(null);
+  }
+  async function removeActive(mode: "delete" | "void", confirm: boolean) {
+    const entry = entries.find((e) => e.transactionId === activeId);
+    if (!entry) return toast({ variant: "error", title: "Click a transaction row first" });
+    if (confirm) {
+      const ok = await requestConfirmation({ title: mode === "delete" ? "Delete this transaction?" : "Void this transaction?", message: `${entry.date} ${entry.payee ?? entry.memo ?? ""}, ${formatMoney(amountOf(entry))}. ${mode === "delete" ? "It is removed from the books." : "It stays on file with no effect on the balance."}`, confirmLabel: mode === "delete" ? "Delete" : "Void", cancelLabel: "Cancel", warning: true });
+      if (!ok) return;
+    }
+    try {
+      if (mode === "delete") await services.registerService.batchDeleteRegisterEntries([entry.id]);
+      else await services.transactionService.voidTransaction(entry.transactionId);
+      await reloadAfterChange();
+      toast({ variant: "success", title: mode === "delete" ? "Transaction deleted" : "Transaction voided" });
+    } catch (error) {
+      toast({ variant: "error", title: error instanceof Error ? error.message : `Couldn't ${mode} this transaction` });
+    }
+  }
+  const removeActiveRef = useRef(removeActive);
+  removeActiveRef.current = removeActive;
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!event.shiftKey || !(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === "d") { event.preventDefault(); void removeActiveRef.current("delete", true); }
+      else if (key === "|" || key === "\\") { event.preventDefault(); void removeActiveRef.current("delete", false); }
+      else if (key === "v") { event.preventDefault(); void removeActiveRef.current("void", true); }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function toggleAllVisible() {
     setPendingCleared((current) => {
@@ -539,6 +646,38 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
           <Link href={registerLink} target="_blank" className="text-sm text-[var(--color-link-action)] hover:underline">
             Add or fix a transaction in the register
           </Link>
+          <input
+            aria-label="Search for amount"
+            placeholder="Search for amount"
+            value={amountText}
+            onChange={(e) => { setAmountText(e.target.value); setAmountIndex(0); }}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); stepAmount(); } }}
+            className="h-9 w-44 rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-3 text-sm text-[var(--color-input-text)]"
+          />
+          {amountText.trim() ? <span className="text-xs text-[var(--color-text-primary)]">{amountIds.length ? `${(amountIndex % amountIds.length) + 1} of ${amountIds.length}` : "No match"}</span> : null}
+          <div className="relative">
+            <Button variant="secondary" onClick={() => setProgressOpen((v) => !v)} aria-expanded={progressOpen}>Progress</Button>
+            {progressOpen ? (
+              <div className="absolute right-0 z-30 mt-1 w-56 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-3 text-sm text-[var(--color-text-global)] shadow-md">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-primary)]">In the list below</p>
+                <p className="flex justify-between"><span>Cleared</span><b>{progress.cleared}</b></p>
+                <p className="flex justify-between"><span>Not cleared</span><b>{progress.uncleared}</b></p>
+                <p className="flex justify-between border-t border-[var(--color-divider-tertiary)] pt-1"><span>Total</span><b>{progress.total}</b></p>
+              </div>
+            ) : null}
+          </div>
+          <DropdownMenu
+            trigger={(p) => <Button variant="secondary" {...p}>Reconcile tools <ChevronDown className="ml-1 inline h-4 w-4" aria-hidden="true" /></Button>}
+            items={[
+              { label: "Check matching payments and deposits", onSelect: () => setTool("pairs") },
+              { label: "Match from reference numbers", onSelect: () => setTool("refs") },
+              { label: "Reconciliation helper (bank statement)", onSelect: () => setTool("helper") },
+              { label: showEdited ? "Stop highlighting edited transactions" : "Highlight edited transactions", onSelect: () => setShowEdited((v) => !v) },
+              { label: "Delete the selected row (Ctrl+Shift+D)", onSelect: () => void removeActive("delete", true), disabled: !activeId },
+              { label: "Void the selected row (Ctrl+Shift+V)", onSelect: () => void removeActive("void", true), disabled: !activeId }
+            ]}
+          />
+          <IconButton icon={Download} label="Export this list to CSV" variant="outline" onClick={exportList} />
           <IconButton icon={Printer} label="Print this list" variant="outline" onClick={() => window.print()} />
           <div className="relative">
             <IconButton icon={Settings} label="Choose columns" variant="outline" onClick={() => setColumnsOpen((open) => !open)} />
@@ -684,7 +823,12 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
                 const canCheck = selectable(entry);
                 const cell = "border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]";
                 return (
-                  <tr key={entry.id} className={`border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${canCheck ? "" : "opacity-60"}`}>
+                  <tr
+                    key={entry.id}
+                    id={`rec-row-${entry.transactionId}`}
+                    onClick={() => setActiveId(entry.transactionId)}
+                    className={`border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${canCheck ? "" : "opacity-60"} ${currentAmountId === entry.transactionId ? "bg-yellow-200/70" : amountIds.includes(entry.transactionId) ? "bg-yellow-100/60" : showEdited && editedIds.has(entry.transactionId) ? "bg-orange-100/70" : ""} ${activeId === entry.transactionId ? "outline outline-2 -outline-offset-2 outline-[var(--color-link-action)]" : ""}`}
+                  >
                     <td className="p-2 align-top text-[13px] text-[var(--color-text-primary)]">
                       <Link href={`${registerLink}&tx=${entry.transactionId}`} target="_blank" className="hover:text-[var(--color-link-action)] hover:underline" title="Open this transaction in the register">
                         {entry.date}
@@ -698,7 +842,7 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
                     {visibleColumns.has("memo") ? <td className={`${cell} text-[var(--color-text-primary)]`}>{entry.memo ?? ""}</td> : null}
                     <td className={`${cell} text-right text-[var(--color-text-global)]`}>{entry.payment ? formatMoney(entry.payment) : ""}</td>
                     <td className={`${cell} text-right text-[var(--color-text-global)]`}>{entry.deposit ? formatMoney(entry.deposit) : ""}</td>
-                    <td className={`${cell} text-center`}>
+                    <td className={`${cell} text-center`} onClickCapture={(event) => { shiftHeld.current = event.shiftKey; }}>
                       <Checkbox
                         checked={checked}
                         disabled={!canCheck}
@@ -714,6 +858,10 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
           </tbody>
         </table>
       </div>
+
+      <MatchingPairsModal open={tool === "pairs"} onClose={() => setTool(null)} rows={visibleEntries.filter(selectable)} cleared={pendingCleared} onApply={applyChecked} />
+      <ReferenceMatchModal open={tool === "refs"} onClose={() => setTool(null)} rows={visibleEntries.filter(selectable)} onApply={applyChecked} />
+      <StatementHelperModal open={tool === "helper"} onClose={() => setTool(null)} rows={visibleEntries.filter(selectable)} cleared={pendingCleared} creditNormal={creditNormal} onApply={applyChecked} />
 
       <Modal open={editInfoOpen} onClose={() => setEditInfoOpen(false)} title="Edit the information from your statement*" size="md">
         <div className="mb-6 flex flex-wrap items-start gap-6">
