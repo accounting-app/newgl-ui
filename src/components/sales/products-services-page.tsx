@@ -19,7 +19,8 @@ import { useVendors } from "@/lib/hooks/use-vendors";
 import { CategoryFormPanel } from "@/components/sales/category-form-panel";
 import { ManageCategoriesModal } from "@/components/sales/manage-categories-modal";
 import { useProductCategories } from "@/lib/hooks/use-product-categories";
-import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { listPrintHtml, type ListData } from "@/lib/export/list-export";
+import { downloadItemsCsv, itemsExportFileName, itemsToCsv } from "@/lib/export/items-export";
 import { printHtml } from "@/lib/print/transaction-print";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
@@ -345,7 +346,7 @@ export function ProductsServicesPage() {
             <IconButton icon={Maximize2} label="Full screen" size="sm" onClick={() => void document.documentElement.requestFullscreen?.()} />
             <IconButton icon={RefreshCw} label="Refresh" size="sm" onClick={() => void refreshList()} />
             <IconButton icon={Printer} label="Print" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
-            <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => downloadCsv(listData(), "products-and-services")} />
+            <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && downloadItemsCsv(itemsToCsv(filtered, accountName, vendorName), itemsExportFileName(activeCompany.label || activeCompany.name))} />
           </div>
           <div className="flex items-center gap-5 text-base">
             <button type="button" disabled={selectedItems.length === 0} onClick={() => setShowBatch(true)} title={selectedItems.length === 0 ? "Tick the items to change first" : undefined} className="text-[#8c1c13] hover:underline disabled:cursor-not-allowed disabled:opacity-60 disabled:no-underline">Batch Change Accounts</button>
