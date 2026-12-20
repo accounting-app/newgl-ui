@@ -9,6 +9,8 @@ import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { getServiceContainer } from "@/lib/services/service-container-v2";
+import { updateBody } from "@/lib/accounting/find-replace";
 import { downloadCsv } from "@/lib/export/list-export";
 import { createTrackingItem, deleteTrackingItem, listTrackingItems, updateTrackingItem, type TrackingItem, type TrackingKind } from "@/lib/services/tracking-lists-service";
 
@@ -28,6 +30,7 @@ export function TrackingListPage({ kind }: { kind: TrackingKind }) {
   const [editing, setEditing] = useState<"new" | TrackingItem | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -73,6 +76,7 @@ export function TrackingListPage({ kind }: { kind: TrackingKind }) {
         <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm">
           <span className="font-medium">{picked.length} selected</span>
           <Button size="sm" variant="secondary" onClick={() => setBatchOpen(true)}>Batch edit</Button>
+          <Button size="sm" variant="secondary" onClick={() => setMergeOpen(true)}>Merge into...</Button>
           <Button size="sm" variant="secondary" onClick={() => void setActive(picked, false)}>Make inactive</Button>
           {showInactive ? <Button size="sm" variant="secondary" onClick={() => void setActive(picked, true)}>Make active</Button> : null}
           <button type="button" onClick={() => setSelected(new Set())} className="text-[var(--color-link-action)] hover:underline">Clear</button>
@@ -104,6 +108,7 @@ export function TrackingListPage({ kind }: { kind: TrackingKind }) {
         </tbody>
       </table>
       {editing ? <ItemModal kind={kind} items={items} item={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await refresh(); }} /> : null}
+      {mergeOpen ? <MergeModal kind={kind} items={items} picked={picked} onClose={() => setMergeOpen(false)} onDone={async () => { setMergeOpen(false); setSelected(new Set()); await refresh(); }} /> : null}
       {batchOpen ? <BatchModal kind={kind} items={items} picked={picked} onClose={() => setBatchOpen(false)} onDone={async () => { setBatchOpen(false); setSelected(new Set()); await refresh(); }} /> : null}
       {importOpen ? <ImportModal kind={kind} onClose={() => setImportOpen(false)} onDone={async (n) => { setImportOpen(false); await refresh(); toast({ variant: "success", title: `${n} ${n === 1 ? word.one : word.one + "s"} added` }); }} /> : null}
     </>
@@ -203,6 +208,50 @@ function ImportModal({ kind, onClose, onDone }: { kind: TrackingKind; onClose: (
       <p className="mt-2 text-sm text-[var(--color-text-primary)]">Use Parent:Child for nested ones. Names that already exist are skipped.</p>
       {error ? <p role="alert" className="mt-3 text-sm text-[var(--color-negative)]">{error}</p> : null}
       <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!text.trim() || busy} onClick={() => void run()}>{busy ? "Importing..." : "Import"}</Button></div>
+    </Modal>
+  );
+}
+
+/** Merge: every transaction that uses a ticked name is changed to the target's name (text on the lines only, never amounts), then the ticked items are removed from the list. */
+function MergeModal({ kind, items, picked, onClose, onDone }: { kind: TrackingKind; items: TrackingItem[]; picked: TrackingItem[]; onClose: () => void; onDone: () => Promise<void> }) {
+  const { toast } = useToast();
+  const [target, setTarget] = useState("");
+  const [busy, setBusy] = useState(false);
+  const options = items.filter((i) => i.active && !picked.some((p) => p.id === i.id)).map((i) => ({ value: i.id, label: i.name }));
+  async function run() {
+    const to = items.find((i) => i.id === target);
+    if (!to) return;
+    const ok = await requestConfirmation({ title: `Merge ${picked.length} into "${to.name}"?`, message: `Transactions using ${picked.map((p) => `"${p.name}"`).join(", ")} are changed to "${to.name}", and the merged ${picked.length === 1 ? "item is" : "items are"} removed. This can't be undone.`, confirmLabel: "Merge", cancelLabel: "Cancel", warning: true });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const names = new Set(picked.map((p) => p.name));
+      const svc = getServiceContainer().transactionService;
+      const txns = await svc.listTransactions({ status: "POSTED" });
+      let changed = 0;
+      for (const t of txns) {
+        if (t.reversedAt) continue;
+        const swap = (d?: Record<string, string>) => (d && names.has(d[kind] ?? "") ? { ...d, [kind]: to.name } : d);
+        const hit = swap(t.details) !== t.details || t.postings.some((p) => swap(p.details) !== p.details);
+        if (!hit) continue;
+        const body = updateBody(t, []);
+        await svc.updateTransaction(t.id, { ...body, details: swap(t.details), postings: t.postings.map((p) => ({ ...p, details: swap(p.details) })) } as never);
+        changed += 1;
+      }
+      for (const p of picked) await deleteTrackingItem(kind, p.id);
+      toast({ variant: "success", title: `Merged. ${changed} transaction${changed === 1 ? "" : "s"} updated` });
+      await onDone();
+    } catch (err) {
+      toast({ variant: "error", title: "Could not merge", description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open onClose={onClose} title={`Merge ${picked.length} selected`} size="md">
+      <p className="mb-3 text-sm text-[var(--color-text-primary)]">Everything that uses the ticked names will use the one you pick instead.</p>
+      <Select label="Merge into" value={target} onChange={setTarget} options={options} placeholder="Choose one" allowCustomValue={false} menuInPortal />
+      <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!target || busy} onClick={() => void run()}>{busy ? "Merging..." : "Merge"}</Button></div>
     </Modal>
   );
 }
