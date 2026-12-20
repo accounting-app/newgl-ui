@@ -5,8 +5,13 @@ export type DisplayOptions = {
   highContrast: boolean; // black text
   skipDeleteConfirm: boolean; // RT 187
   landscapePrint: boolean; // reports print landscape by default
+  sidebarWidth: number; // left rail width in px
+  accent: string; // "" = default, else a #rrggbb colour for buttons and highlights
+  blackWhite: boolean; // black and white buttons
+  defaultYear: number; // 0 = current year, used when a date is typed without a year
+  favorites: string[]; // menu page links shown in the right-click menu
 };
-export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false };
+export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, favorites: [] };
 const KEY = "newgl:display-options:v1";
 export const OPTIONS_EVENT = "newgl:display-options";
 
@@ -15,7 +20,7 @@ export function loadOptions(): DisplayOptions {
   try {
     const raw = JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Partial<DisplayOptions>;
     const size = Number(raw.fontSize);
-    return { ...DEFAULT_OPTIONS, ...raw, fontSize: Number.isFinite(size) ? Math.min(150, Math.max(80, size)) : 100 };
+    return { ...DEFAULT_OPTIONS, ...raw, fontSize: Number.isFinite(size) ? Math.min(150, Math.max(80, size)) : 100, favorites: Array.isArray(raw.favorites) ? raw.favorites : [] };
   } catch {
     return DEFAULT_OPTIONS;
   }
@@ -29,6 +34,11 @@ export function applyOptions(o: DisplayOptions) {
   root.style.fontSize = o.fontSize === 100 ? "" : `${o.fontSize}%`;
   root.toggleAttribute("data-cb-negatives", o.colorBlindNegatives);
   root.toggleAttribute("data-high-contrast", o.highContrast);
+  root.style.setProperty("--rail-width", `${o.sidebarWidth}px`);
+  const colour = /^#[0-9a-f]{6}$/i.test(o.accent) ? o.accent : o.blackWhite ? "#000000" : "";
+  for (const v of ["--color-qbo-green", "--color-qbo-green-hover", "--color-qbo-green-text", "--color-qbo-green-border", "--color-link-action"]) {
+    if (colour) root.style.setProperty(v, colour); else root.style.removeProperty(v);
+  }
   document.getElementById("newgl-landscape")?.remove();
   if (o.landscapePrint) {
     const style = document.createElement("style");

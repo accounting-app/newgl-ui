@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { ALL_APPS_CATEGORIES } from "@/constants/apps";
 import { DEFAULT_OPTIONS, loadOptions, saveOptions, type DisplayOptions } from "@/lib/display-options";
 
 const SHORTCUTS: [string, string][] = [
@@ -34,11 +35,33 @@ export function OptionsPage() {
         <label className="mb-1 block font-medium text-[var(--color-text-global)]">Text size: {o.fontSize}%</label>
         <input type="range" min={80} max={150} step={5} value={o.fontSize} onChange={(e) => set({ fontSize: Number(e.target.value) })} className="w-64" aria-label="Text size" />
       </div>
+      <div className="border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
+        <label className="mb-1 block font-medium text-[var(--color-text-global)]">Left menu width: {o.sidebarWidth}px</label>
+        <input type="range" min={72} max={120} step={4} value={o.sidebarWidth} onChange={(e) => set({ sidebarWidth: Number(e.target.value) })} className="w-64" aria-label="Left menu width" />
+      </div>
+      <div className="flex flex-wrap items-center gap-4 border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
+        <span className="font-medium text-[var(--color-text-global)]">Button and link colour</span>
+        <input type="color" aria-label="Custom colour" value={o.accent || "#003e30"} onChange={(e) => set({ accent: e.target.value })} />
+        <button type="button" onClick={() => set({ accent: "" })} className="text-[var(--color-link-action)] hover:underline">Use default</button>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={o.blackWhite} onChange={(e) => set({ blackWhite: e.target.checked })} />Black and white (a custom colour wins over this)</label>
+      </div>
       {toggle("colorBlindNegatives", "Colour-blind friendly negatives", "Negative amounts and errors show in orange instead of red.")}
       {toggle("highContrast", "Black text", "Darkens grey text for easier reading.")}
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Behaviour</h2>
       {toggle("skipDeleteConfirm", "Skip the confirmation on Delete", "Delete buttons act at once, without asking. Posting, voiding and other confirmations still ask.")}
       {toggle("landscapePrint", "Print landscape by default", "Every print uses landscape pages.")}
+      <div className="border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
+        <label className="mb-1 block font-medium text-[var(--color-text-global)]">Default year for dates typed without a year</label>
+        <input aria-label="Default year" inputMode="numeric" placeholder="this year" value={o.defaultYear || ""} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "").slice(0, 4)); set({ defaultYear: n >= 1900 ? n : 0 }); }} className="h-9 w-28 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" />
+        <span className="ml-3 text-[var(--color-text-primary)]">For example, 3/5 becomes 3/5 of this year. Leave empty for the current year.</span>
+      </div>
+      <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Favourite pages</h2>
+      <p className="mb-2 text-sm text-[var(--color-text-primary)]">Right-click on empty space in any page to jump to these. Tick the pages you want.</p>
+      <div className="mb-6 grid max-h-72 grid-cols-2 gap-x-6 overflow-auto rounded border border-[var(--color-divider-tertiary)] p-3 text-sm">
+        {ALL_APPS_CATEGORIES.flatMap((c) => c.items).filter((i) => !i.locked).map((i) => (
+          <label key={i.href} className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={o.favorites.includes(i.href)} onChange={(e) => set({ favorites: e.target.checked ? [...o.favorites, i.href] : o.favorites.filter((h) => h !== i.href) })} />{i.label}</label>
+        ))}
+      </div>
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Keyboard shortcuts</h2>
       <table className="mb-6 w-full text-sm"><tbody>{SHORTCUTS.map(([k, d]) => <tr key={k} className="border-b border-[var(--color-divider-tertiary)]"><td className="w-64 py-2 font-medium text-[var(--color-text-global)]">{k}</td><td className="py-2">{d}</td></tr>)}</tbody></table>
       <Button variant="secondary" onClick={() => set(DEFAULT_OPTIONS)}>Reset all options</Button>
