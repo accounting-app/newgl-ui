@@ -1,9 +1,9 @@
 "use client";
 
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Image as ImageIcon, Package, Printer, Search } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Image as ImageIcon, Maximize2, Package, Pencil, Printer, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { requestConfirmation } from "@/components/ui/confirm-dialog";
@@ -13,6 +13,9 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { COLUMN_LABEL, DEFAULT_ITEMS_VIEW, ItemsCustomizePanel, normalizeView, type ItemColumnKey, type ItemsView } from "@/components/sales/items-customize-panel";
+import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { useVendors } from "@/lib/hooks/use-vendors";
 import { ManageCategoriesModal } from "@/components/sales/manage-categories-modal";
 import { useProductCategories } from "@/lib/hooks/use-product-categories";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
@@ -23,8 +26,6 @@ import type { CreateProductInput, ProductOrService } from "@/lib/services/produc
 import { useCompany } from "@/lib/company/company-provider";
 import { ItemFormPanel, type ItemKind } from "@/components/sales/item-form-panel";
 import { useSalesData } from "@/components/sales/use-sales-data";
-
-const PAGE_SIZE = 50;
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -48,8 +49,11 @@ export function ProductsServicesPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [status, setStatus] = useState("active");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [showFilters, setShowFilters] = useState(false);
-  const [sortAsc, setSortAsc] = useState(true);
+  const [rawView, setView] = usePersistedJSON<ItemsView>(activeCompany ? companyScopedKey(activeCompany.name, "items-list-view") : "newgl:phase1:pending:items-list-view", DEFAULT_ITEMS_VIEW);
+  const view = normalizeView(rawView);
+  const [showCustomize, setShowCustomize] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState(() => Date.now());
+  const { items: vendors } = useVendors();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBatch, setShowBatch] = useState(false);
@@ -66,6 +70,7 @@ export function ProductsServicesPage() {
   }, []);
   const openForm = (next: ItemKind = "SERVICE") => { setKind(next); setShowForm(true); };
   const importItems = () => router.push("/create-items");
+  const refreshList = async () => { await refreshItems(); setUpdatedAt(Date.now()); };
 
   async function saveItem(input: CreateProductInput) {
     await addProductOrService(input);
@@ -124,6 +129,14 @@ export function ProductsServicesPage() {
     );
   }
 
+  const vendorName = (id?: string) => vendors.find((v) => v.id === id)?.name ?? "";
+  const accountName = (id?: string) => accounts.find((a) => a.id === id)?.name ?? "";
+  const cellText: Record<ItemColumnKey, (i: ProductOrService) => string> = {
+    name: (i) => i.name, description: (i) => i.description ?? "", category: (i) => i.category ?? "Uncategorized", sku: (i) => i.sku ?? "",
+    type: (i) => (i.type === "SERVICE" ? "Service" : "Non-Inventory"), price: (i) => (i.salesPrice != null ? formatMoney(i.salesPrice) : ""), cost: (i) => (i.purchaseCost != null ? formatMoney(i.purchaseCost) : ""),
+    taxable: (i) => (i.taxable ? "Yes" : "No"), income: (i) => accountName(i.incomeAccountId), expense: (i) => accountName(i.expenseAccountId), purchaseDescription: (i) => i.purchaseDescription ?? "", vendor: (i) => vendorName(i.preferredVendorId)
+  };
+  const sortValue = (i: ProductOrService, key: ItemColumnKey): string | number => (key === "price" ? i.salesPrice ?? -1 : key === "cost" ? i.purchaseCost ?? -1 : cellText[key](i).toLowerCase());
   const filtered = productsServices
     .filter((item) => (status === "all" ? true : status === "active" ? item.status === "ACTIVE" : item.status === "ARCHIVED"))
     .filter((item) => (typeFilter === "all" ? true : item.type === typeFilter))
@@ -132,7 +145,16 @@ export function ProductsServicesPage() {
       const q = search.trim().toLowerCase();
       return !q || [item.name, item.sku, item.category, item.description].some((v) => v?.toLowerCase().includes(q));
     })
-    .sort((a, b) => a.name.localeCompare(b.name) * (sortAsc ? 1 : -1));
+    .sort((a, b) => {
+      for (const sort of view.sorts) {
+        const x = sortValue(a, sort.key), y = sortValue(b, sort.key);
+        const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+        if (c !== 0) return c * (sort.dir === "asc" ? 1 : -1);
+      }
+      return 0;
+    })
+    .sort((a, b) => (view.groupByCategory ? (a.category ?? "~").localeCompare(b.category ?? "~") : 0));
+  const PAGE_SIZE = view.pageSize;
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const shown = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -140,13 +162,11 @@ export function ProductsServicesPage() {
   const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.id));
   const itemCounts = new Map<string, number>();
   for (const item of productsServices) if (item.category) itemCounts.set(item.category, (itemCounts.get(item.category) ?? 0) + 1);
-  const accountName = (id?: string) => accounts.find((a) => a.id === id)?.name ?? "";
-  const listData = (): ListData => ({
-    title: "Products & services",
-    columns: ["Name", "Sales description", "Category", "SKU", "Type", "Price", "Cost"],
-    rows: filtered.map((i) => [i.name, i.description ?? "", i.category ?? "Uncategorized", i.sku ?? "", i.type === "SERVICE" ? "Service" : "Non-inventory", i.salesPrice != null ? formatMoney(i.salesPrice) : "", i.purchaseCost != null ? formatMoney(i.purchaseCost) : ""])
-  });
+  const visibleColumns = view.columns.filter((c) => c.on).map((c) => c.key);
+  const listData = (): ListData => ({ title: "Products & services", columns: visibleColumns.map((k) => COLUMN_LABEL[k]), rows: filtered.map((i) => visibleColumns.map((k) => cellText[k](i))) });
   const toggle = (id: string) => setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const ROW_PAD = { roomy: "py-6", comfortable: "py-4", cozy: "py-2.5", compact: "py-1" }[view.rowHeight];
+  const THUMB = view.rowHeight === "compact" ? "h-7 w-7" : view.rowHeight === "cozy" ? "h-9 w-9" : "h-12 w-12";
 
   async function setStatus_(ids: string[], next: "ACTIVE" | "ARCHIVED") {
     try {
@@ -187,72 +207,108 @@ export function ProductsServicesPage() {
     await updateProductOrService(editing.id, { ...input, sku: input.sku ?? null, category: input.category ?? null, purchaseDescription: input.purchaseDescription ?? null, purchaseCost: input.purchaseCost ?? null, expenseAccountId: input.expenseAccountId ?? null, preferredVendorId: input.preferredVendorId ?? null });
     toast({ variant: "success", title: "Item updated" });
   }
+  // Inline editing: a cell saves when it loses focus with a changed value.
+  async function saveCell(item: ProductOrService, key: ItemColumnKey, value: string) {
+    const text = value.trim();
+    if (text === cellText[key](item).replace(/^\$/, "").replace(/,/g, "")) return;
+    const number = text === "" ? null : Number(text.replace(/[$,]/g, ""));
+    if ((key === "price" || key === "cost") && number !== null && !Number.isFinite(number)) return toast({ variant: "error", title: "Enter a number" });
+    if (key === "name" && !text) return toast({ variant: "error", title: "A name is required" });
+    try {
+      await updateProductOrService(item.id, key === "name" ? { name: text } : key === "description" ? { description: text || undefined } : key === "sku" ? { sku: text || null } : key === "price" ? { salesPrice: number ?? undefined } : { purchaseCost: number });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not save the change", description: err instanceof Error ? err.message : undefined });
+    }
+  }
   const incomeOptions = accounts.filter((a) => a.status === "ACTIVE" && (a.category === "INCOME" || a.category === "OTHER_INCOME")).map((a) => ({ value: a.id, label: a.name }));
   const expenseOptions = accounts.filter((a) => a.status === "ACTIVE" && (a.category === "EXPENSE" || a.category === "OTHER_EXPENSE")).map((a) => ({ value: a.id, label: a.name }));
-  const TH = "px-3 py-3 text-left text-sm font-semibold uppercase tracking-wide text-[var(--color-text-global)]";
-  const TD = "px-3 py-4 align-middle text-sm text-[var(--color-text-primary)]";
+  const TH = "px-3 py-4 text-left text-sm font-semibold uppercase tracking-wide text-[var(--color-text-global)]";
+  const TD = `px-3 ${ROW_PAD} align-middle text-sm text-[var(--color-text-primary)]`;
+  const RIGHT = (k: ItemColumnKey) => (k === "price" || k === "cost" ? " text-right" : k === "taxable" ? " text-center" : "");
+  const updatedText = (() => { const minutes = Math.floor((Date.now() - updatedAt) / 60000); return minutes < 1 ? "Updated less than a minute ago" : `Updated ${minutes} minute${minutes === 1 ? "" : "s"} ago`; })();
+  const filterControls: Record<string, React.ReactNode> = {
+    search: (
+      <div key="search" className="w-[380px]">
+        <label className="mb-1 block text-sm text-[var(--color-text-primary)]" htmlFor="items-search">Search</label>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-icon-secondary)]" aria-hidden="true" />
+          <input id="items-search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search by name, SKU or category" className="h-[38px] w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] pl-9 pr-3 text-sm text-[var(--color-input-text)]" />
+        </div>
+      </div>
+    ),
+    type: (
+      <div key="type" className="w-[200px]">
+        <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Type</span>
+        <FilterSelect label="Type" value={typeFilter} onChange={(v) => { setTypeFilter(v); setPage(1); }}>
+          <option value="all">All</option><option value="PRODUCT">Non-Inventory</option><option value="SERVICE">Service</option>
+        </FilterSelect>
+      </div>
+    ),
+    status: (
+      <div key="status" className="w-[200px]">
+        <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Status</span>
+        <FilterSelect label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }}>
+          <option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option>
+        </FilterSelect>
+      </div>
+    ),
+    category: (
+      <div key="category" className="w-[220px]">
+        <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Category</span>
+        <FilterSelect label="Category" value={categoryFilter} onChange={(v) => { setCategoryFilter(v); setPage(1); }}>
+          <option value="all">All</option><option value="none">Uncategorized</option>
+          {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+        </FilterSelect>
+      </div>
+    )
+  };
+  const colSpan = visibleColumns.length + 3;
+  let lastGroup: string | null = null;
 
   return (
     <>
       <PageBreadcrumb section="Sales &amp; Get Paid" title="Products &amp; Services" />
       <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>Products &amp; services</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-5">
           <DropdownMenu
-            trigger={(p) => <Button variant="secondary" {...p}>More <ChevronDown className="ml-1 inline h-4 w-4" aria-hidden="true" /></Button>}
-            items={[{ label: "Import items", onSelect: importItems }, { label: "Manage categories", onSelect: () => setShowCategories(true) }, { label: "Export to CSV", onSelect: () => downloadCsv(listData(), "products-and-services") }]}
+            trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded border border-[#1f4437] px-4 text-base text-[#1f4437] dark:border-[var(--color-divider-tertiary)] dark:text-[var(--color-text-global)]">More <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
+            items={[{ label: "Manage categories", onSelect: () => setShowCategories(true) }, { label: "Run reports", onSelect: () => router.push("/reports") }]}
           />
           <DropdownMenu
-            trigger={(p) => <Button variant="primary" {...p}>New product/service <ChevronDown className="ml-1 inline h-4 w-4" aria-hidden="true" /></Button>}
-            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory", onSelect: () => openForm("NON_INVENTORY") }]}
+            trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded bg-[#2d5a4b] px-4 text-base text-white">New product/service <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
+            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory item", onSelect: () => openForm("NON_INVENTORY") }, { label: "Batch import", onSelect: importItems }, { label: "Import from sales channel", disabled: true, onSelect: () => undefined }]}
           />
         </div>
       </div>
 
+      <p className="mb-2 text-right text-sm text-[var(--color-text-primary)]">{updatedText}</p>
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <div className="w-[300px]">
-          <label className="mb-1 block text-sm text-[var(--color-text-primary)]" htmlFor="items-search">Search</label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-icon-secondary)]" aria-hidden="true" />
-            <input id="items-search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search by name, SKU or category" className="h-[38px] w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] pl-9 pr-3 text-sm text-[var(--color-input-text)]" />
+        {view.filters.filter((f) => f.on).map((f) => filterControls[f.key])}
+        <button type="button" onClick={() => setShowCustomize(true)} className="flex h-[38px] items-center gap-2 px-2 text-base text-[var(--color-text-global)]"><Filter className="h-5 w-5" aria-hidden="true" />Filters</button>
+        <div className="ml-auto flex flex-col items-end gap-3">
+          <div className="flex items-center gap-4 text-[var(--color-text-global)]">
+            <IconButton icon={Pencil} label="Customize the list" size="sm" onClick={() => setShowCustomize(true)} />
+            <IconButton icon={Maximize2} label="Full screen" size="sm" onClick={() => void document.documentElement.requestFullscreen?.()} />
+            <IconButton icon={RefreshCw} label="Refresh" size="sm" onClick={() => void refreshList()} />
+            <IconButton icon={Printer} label="Print" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
+            <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => downloadCsv(listData(), "products-and-services")} />
           </div>
-        </div>
-        <div className="w-[160px]">
-          <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Type</span>
-          <FilterSelect label="Type" value={typeFilter} onChange={(v) => { setTypeFilter(v); setPage(1); }}>
-            <option value="all">All</option><option value="SERVICE">Service</option><option value="PRODUCT">Non-inventory</option>
-          </FilterSelect>
-        </div>
-        <div className="w-[160px]">
-          <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Status</span>
-          <FilterSelect label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }}>
-            <option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option>
-          </FilterSelect>
-        </div>
-        <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className="flex h-[38px] items-center gap-2 px-2 text-sm text-[var(--color-text-global)]"><Filter className="h-5 w-5" aria-hidden="true" />Filters</button>
-        {showFilters ? (
-          <div className="w-[220px]">
-            <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Category</span>
-            <FilterSelect label="Category" value={categoryFilter} onChange={(v) => { setCategoryFilter(v); setPage(1); }}>
-              <option value="all">All</option><option value="none">Uncategorized</option>
-              {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
-            </FilterSelect>
+          <div className="flex items-center gap-5 text-base">
+            {selectedItems.length > 0 ? (
+              <DropdownMenu
+                trigger={(p) => <Button variant="secondary" {...p}>Batch actions <ChevronDown className="ml-1 inline h-4 w-4" aria-hidden="true" /></Button>}
+                items={[{ label: "Make inactive", onSelect: () => void setStatus_(selectedItems.map((i) => i.id), "ARCHIVED") }, { label: "Make active", onSelect: () => void setStatus_(selectedItems.map((i) => i.id), "ACTIVE") }, { label: "Delete", onSelect: () => void deleteMany(selectedItems.map((i) => i.id)) }]}
+              />
+            ) : null}
+            <button type="button" disabled={selectedItems.length === 0} onClick={() => setShowBatch(true)} title={selectedItems.length === 0 ? "Tick the items to change first" : undefined} className="text-[#8c1c13] hover:underline disabled:cursor-not-allowed disabled:opacity-60 disabled:no-underline">Batch Change Accounts</button>
+            <button type="button" onClick={() => setShowCustomize(true)} className="flex items-center gap-2 text-[var(--color-text-global)]"><SlidersHorizontal className="h-5 w-5" aria-hidden="true" />Customize</button>
           </div>
-        ) : null}
-        <div className="ml-auto flex items-center gap-4 text-sm">
-          <button type="button" disabled={selectedItems.length === 0} onClick={() => setShowBatch(true)} className="text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)] disabled:no-underline">Batch change accounts</button>
-          {selectedItems.length > 0 ? (
-            <DropdownMenu
-              trigger={(p) => <Button variant="secondary" {...p}>Batch actions <ChevronDown className="ml-1 inline h-4 w-4" aria-hidden="true" /></Button>}
-              items={[{ label: "Make inactive", onSelect: () => void setStatus_(selectedItems.map((i) => i.id), "ARCHIVED") }, { label: "Make active", onSelect: () => void setStatus_(selectedItems.map((i) => i.id), "ACTIVE") }, { label: "Delete", onSelect: () => void deleteMany(selectedItems.map((i) => i.id)) }]}
-            />
-          ) : null}
-          <IconButton icon={Printer} label="Print" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
-          <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => downloadCsv(listData(), "products-and-services")} />
         </div>
       </div>
 
       <ItemFormPanel open={showForm} initialKind={kind} item={editing} onClose={() => { setShowForm(false); setEditing(null); }} onSave={saveEditedOrNew} />
+      {showCustomize ? <ItemsCustomizePanel view={view} onChange={(next) => { setView(next); setPage(1); }} onClose={() => setShowCustomize(false)} /> : null}
       <ManageCategoriesModal open={showCategories} categories={categories} itemCounts={itemCounts} onClose={() => setShowCategories(false)} onChanged={async () => { await refreshCategories(); await refreshItems(); }} />
       <Modal open={showBatch} onClose={() => setShowBatch(false)} title="Batch change accounts" size="sm">
         <p className="mb-4 text-sm text-[var(--color-text-primary)]">Change the accounts on {selectedItems.length} selected item{selectedItems.length === 1 ? "" : "s"}. Leave a field empty to keep what each item has.</p>
@@ -267,52 +323,74 @@ export function ProductsServicesPage() {
         <table className="w-full min-w-[900px] border-collapse">
           <thead className="border-b-2 border-[var(--color-divider-tertiary)]">
             <tr>
-              <th className="w-10 px-3 py-3"><Checkbox aria-label="Select all items" checked={allShownSelected} indeterminate={!allShownSelected && shown.some((i) => selected.has(i.id))} onChange={(e) => setSelected((cur) => { const next = new Set(cur); for (const i of shown) { if (e.target.checked) next.add(i.id); else next.delete(i.id); } return next; })} /></th>
-              <th className={TH}><button type="button" onClick={() => setSortAsc((v) => !v)} className="flex items-center gap-1 font-semibold uppercase">Name {sortAsc ? <ArrowUp className="h-4 w-4" aria-hidden="true" /> : <ArrowDown className="h-4 w-4" aria-hidden="true" />}</button></th>
-              <th className={TH}>Sales descri...</th>
-              <th className={TH}>Category</th>
-              <th className={TH}>SKU</th>
-              <th className={TH}>Type</th>
-              <th className={`${TH} text-right`}>Price</th>
-              <th className={`${TH} text-right`}>Cost</th>
-              <th className={`${TH} text-center`}>Taxable</th>
-              <th className={`${TH} text-right`}>Actions</th>
+              <th className="w-10 px-3 py-4"><Checkbox aria-label="Select all items" checked={allShownSelected} indeterminate={!allShownSelected && shown.some((i) => selected.has(i.id))} onChange={(e) => setSelected((cur) => { const next = new Set(cur); for (const i of shown) { if (e.target.checked) next.add(i.id); else next.delete(i.id); } return next; })} /></th>
+              {visibleColumns.map((key) => {
+                const sort = view.sorts.find((s) => s.key === key);
+                return (
+                  <th key={key} className={`${TH}${RIGHT(key)}`}>
+                    <button type="button" onClick={() => setView({ ...view, sorts: [{ key, dir: sort?.dir === "asc" && view.sorts.length === 1 ? "desc" : "asc" }] })} className="inline-flex items-center gap-2 font-semibold uppercase">
+                      {key === "description" ? "Sales descri..." : COLUMN_LABEL[key]}{sort ? <span aria-hidden="true">{sort.dir === "asc" ? "↑" : "↓"}</span> : null}
+                    </button>
+                  </th>
+                );
+              })}
+              <th className={`${TH} sticky right-0 bg-[var(--color-container-background-primary)] text-right shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]`}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {shown.length === 0 ? (
-              <tr><td colSpan={10} className="px-3 py-10 text-center text-sm text-[var(--color-text-disabled)]">No items match.</td></tr>
-            ) : shown.map((item) => (
-              <tr key={item.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                <td className="px-3"><Checkbox aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} /></td>
-                <td className={TD}>
-                  <button type="button" onClick={() => { setEditing(item); setShowForm(true); }} className="flex items-center gap-3 text-left text-[var(--color-link-action)] hover:underline">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-[var(--color-divider-tertiary)] text-[var(--color-icon-secondary)]"><ImageIcon className="h-6 w-6" aria-hidden="true" /></span>
-                    {item.name}{item.status === "ARCHIVED" ? <span className="rounded bg-[var(--color-container-background-accent)] px-1.5 text-xs text-[var(--color-text-primary)]">Inactive</span> : null}
-                  </button>
-                </td>
-                <td className={`${TD} max-w-[180px] truncate`}>{item.description ?? ""}</td>
-                <td className={TD}>{item.category ?? "Uncategorized"}</td>
-                <td className={TD}>{item.sku ?? ""}</td>
-                <td className={TD}>{item.type === "SERVICE" ? "Service" : "Non-inventory"}</td>
-                <td className={`${TD} text-right`}>{item.salesPrice != null ? formatMoney(item.salesPrice) : ""}</td>
-                <td className={`${TD} text-right`} title={accountName(item.expenseAccountId)}>{item.purchaseCost != null ? formatMoney(item.purchaseCost) : ""}</td>
-                <td className={`${TD} text-center`}><input type="checkbox" aria-label={`${item.name} is taxable`} checked={Boolean(item.taxable)} onChange={(event) => void handleTaxable(item.id, event.target.checked)} className="h-4 w-4 accent-[var(--color-positive)]" /></td>
-                <td className={`${TD} text-right`}>
-                  <span className="inline-flex items-center gap-2">
-                    <button type="button" onClick={() => { setEditing(item); setShowForm(true); }} className="text-[var(--color-link-action)] hover:underline">Edit</button>
-                    <DropdownMenu
-                      trigger={(p) => <button type="button" aria-label={`More actions for ${item.name}`} {...p} className="border-l border-[var(--color-divider-tertiary)] pl-2 text-[var(--color-text-global)]"><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
-                      items={[
-                        { label: item.status === "ARCHIVED" ? "Make active" : "Make inactive", onSelect: () => void setStatus_([item.id], item.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED") },
-                        { label: "Duplicate", onSelect: () => void duplicate(item) },
-                        { label: "Delete", onSelect: () => void deleteMany([item.id]) }
-                      ]}
-                    />
-                  </span>
-                </td>
-              </tr>
-            ))}
+              <tr><td colSpan={colSpan} className="px-3 py-10 text-center text-sm text-[var(--color-text-disabled)]">No items match.</td></tr>
+            ) : shown.map((item, index) => {
+              const group = view.groupByCategory ? item.category ?? "Uncategorized" : null;
+              const showGroup = group !== null && group !== lastGroup;
+              lastGroup = group;
+              return (
+                <Fragment key={item.id}>
+                  {showGroup ? <tr className="bg-[var(--color-container-background-accent)]"><td colSpan={colSpan} className="px-3 py-2 text-sm font-semibold text-[var(--color-text-global)]">{group}</td></tr> : null}
+                  <tr className={`border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${view.alternate && index % 2 === 1 ? "bg-[var(--color-container-background-accent)]" : ""}`}>
+                    <td className="px-3"><Checkbox aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} /></td>
+                    {visibleColumns.map((key) => {
+                      const editable = view.inlineEditing && ["name", "description", "sku", "price", "cost"].includes(key);
+                      if (key === "taxable") return <td key={key} className={`${TD} text-center`}><input type="checkbox" aria-label={`${item.name} is taxable`} checked={Boolean(item.taxable)} onChange={(event) => void handleTaxable(item.id, event.target.checked)} className="h-4 w-4 accent-[var(--color-positive)]" /></td>;
+                      const thumb = key === "name" ? <span className={`flex ${THUMB} shrink-0 items-center justify-center rounded border border-[var(--color-divider-tertiary)] text-[var(--color-icon-secondary)]`}><ImageIcon className="h-1/2 w-1/2" aria-hidden="true" /></span> : null;
+                      if (editable) {
+                        const raw = key === "price" ? item.salesPrice : key === "cost" ? item.purchaseCost : key === "name" ? item.name : key === "description" ? item.description : item.sku;
+                        return (
+                          <td key={key} className={`${TD}${RIGHT(key)}`}>
+                            <span className="flex items-center gap-3">{thumb}<input key={`${item.id}-${key}-${raw ?? ""}`} defaultValue={raw ?? ""} aria-label={`${COLUMN_LABEL[key]} of ${item.name}`} onBlur={(e) => void saveCell(item, key, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className={`h-9 w-full min-w-[90px] rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-2 text-sm text-[var(--color-input-text)]${key === "price" || key === "cost" ? " text-right" : ""}`} /></span>
+                          </td>
+                        );
+                      }
+                      if (key === "name") {
+                        return (
+                          <td key={key} className={TD}>
+                            <button type="button" onClick={() => { setEditing(item); setShowForm(true); }} className="flex items-center gap-3 text-left text-[var(--color-link-action)] hover:underline">
+                              {thumb}{item.name}{item.status === "ARCHIVED" ? <span className="rounded bg-[var(--color-container-background-accent)] px-1.5 text-xs text-[var(--color-text-primary)]">Inactive</span> : null}
+                            </button>
+                          </td>
+                        );
+                      }
+                      return <td key={key} className={`${TD}${RIGHT(key)}${key === "description" || key === "purchaseDescription" ? " max-w-[180px] truncate" : ""}`}>{cellText[key](item)}</td>;
+                    })}
+                    <td className={`${TD} sticky right-0 bg-[var(--color-container-background-primary)] text-right shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]`}>
+                      <span className="inline-flex items-center gap-2">
+                        <button type="button" onClick={() => { setEditing(item); setShowForm(true); }} className="text-[var(--color-link-action)] hover:underline">Edit</button>
+                        <DropdownMenu
+                          trigger={(p) => <button type="button" aria-label={`More actions for ${item.name}`} {...p} className="border-l border-[var(--color-divider-tertiary)] pl-2 text-[var(--color-text-global)]"><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
+                          items={[
+                            { label: "Run report", onSelect: () => router.push("/reports") },
+                            { label: "Duplicate", onSelect: () => void duplicate(item) },
+                            { label: "View audit log", disabled: true, onSelect: () => undefined },
+                            { label: item.status === "ARCHIVED" ? "Make active" : "Make inactive", onSelect: () => void setStatus_([item.id], item.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED") },
+                            { label: "Delete", onSelect: () => void deleteMany([item.id]) }
+                          ]}
+                        />
+                      </span>
+                    </td>
+                  </tr>
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
