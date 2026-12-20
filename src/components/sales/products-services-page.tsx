@@ -3,7 +3,7 @@
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Image as ImageIcon, Maximize2, Package, Pencil, Printer, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Image as ImageIcon, Maximize2, X, Package, Pencil, Printer, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { requestConfirmation } from "@/components/ui/confirm-dialog";
@@ -16,13 +16,14 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { COLUMN_LABEL, DEFAULT_ITEMS_VIEW, ItemsCustomizePanel, normalizeView, type ItemColumnKey, type ItemsView } from "@/components/sales/items-customize-panel";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useVendors } from "@/lib/hooks/use-vendors";
+import { CategoryFormPanel } from "@/components/sales/category-form-panel";
 import { ManageCategoriesModal } from "@/components/sales/manage-categories-modal";
 import { useProductCategories } from "@/lib/hooks/use-product-categories";
 import { downloadCsv, listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { printHtml } from "@/lib/print/transaction-print";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
-import type { CreateProductInput, ProductOrService } from "@/lib/services/products-services-service";
+import type { CreateProductInput, ProductOrService, UpdateProductInput } from "@/lib/services/products-services-service";
 import { useCompany } from "@/lib/company/company-provider";
 import { ItemFormPanel, type ItemKind } from "@/components/sales/item-form-panel";
 import { useSalesData } from "@/components/sales/use-sales-data";
@@ -40,7 +41,12 @@ export function ProductsServicesPage() {
   const { productsServices, addProductOrService, updateProductOrService, removeProduct, refreshProductsServices: refreshItems } = useSalesData();
 
   const router = useRouter();
-  const { categories, refresh: refreshCategories } = useProductCategories();
+  const { categories, add: addCategory, refresh: refreshCategories } = useProductCategories();
+  const [quickEdit, setQuickEdit] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, Partial<Record<ItemColumnKey, string>>>>({});
+  const [showAssign, setShowAssign] = useState(false);
+  const [assignCategory, setAssignCategory] = useState("");
+  const [showNewCategory, setShowNewCategory] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   useEffect(() => { void getServiceContainer().accountService.listAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
   const [showForm, setShowForm] = useState(false);
@@ -207,17 +213,51 @@ export function ProductsServicesPage() {
     await updateProductOrService(editing.id, { ...input, sku: input.sku ?? null, category: input.category ?? null, purchaseDescription: input.purchaseDescription ?? null, purchaseCost: input.purchaseCost ?? null, expenseAccountId: input.expenseAccountId ?? null, preferredVendorId: input.preferredVendorId ?? null });
     toast({ variant: "success", title: "Item updated" });
   }
-  // Inline editing: a cell saves when it loses focus with a changed value.
-  async function saveCell(item: ProductOrService, key: ItemColumnKey, value: string) {
-    const text = value.trim();
-    if (text === cellText[key](item).replace(/^\$/, "").replace(/,/g, "")) return;
-    const number = text === "" ? null : Number(text.replace(/[$,]/g, ""));
-    if ((key === "price" || key === "cost") && number !== null && !Number.isFinite(number)) return toast({ variant: "error", title: "Enter a number" });
-    if (key === "name" && !text) return toast({ variant: "error", title: "A name is required" });
+  // Quick edit: changes are held as drafts until Save; Cancel throws them away.
+  const editing_ = quickEdit || view.inlineEditing;
+  const draftOf = (item: ProductOrService, key: ItemColumnKey) => drafts[item.id]?.[key];
+  const setDraft = (id: string, key: ItemColumnKey, value: string) => setDrafts((cur) => ({ ...cur, [id]: { ...cur[id], [key]: value } }));
+  const dirty = Object.keys(drafts).length > 0;
+  function cancelQuickEdit() { setDrafts({}); setQuickEdit(false); }
+  async function saveQuickEdit() {
+    const patches: Array<[string, UpdateProductInput]> = [];
+    for (const [id, d] of Object.entries(drafts)) {
+      const patch: UpdateProductInput = {};
+      const num = (text: string) => (text.trim() === "" ? null : Number(text.replace(/[$,]/g, "")));
+      if (d.description !== undefined && d.description.trim()) patch.description = d.description.trim();
+      if (d.category !== undefined) patch.category = d.category || null;
+      if (d.sku !== undefined) patch.sku = d.sku.trim() || null;
+      if (d.purchaseDescription !== undefined) patch.purchaseDescription = d.purchaseDescription.trim() || null;
+      if (d.income) patch.incomeAccountId = d.income;
+      if (d.expense !== undefined) patch.expenseAccountId = d.expense || null;
+      if (d.price !== undefined) { const n = num(d.price); if (n !== null && !Number.isFinite(n)) return toast({ variant: "error", title: "Enter a valid price" }); if (n !== null) patch.salesPrice = n; }
+      if (d.cost !== undefined) { const n = num(d.cost); if (n !== null && !Number.isFinite(n)) return toast({ variant: "error", title: "Enter a valid cost" }); patch.purchaseCost = n; }
+      if (Object.keys(patch).length) patches.push([id, patch]);
+    }
     try {
-      await updateProductOrService(item.id, key === "name" ? { name: text } : key === "description" ? { description: text || undefined } : key === "sku" ? { sku: text || null } : key === "price" ? { salesPrice: number ?? undefined } : { purchaseCost: number });
+      for (const [id, patch] of patches) await updateProductOrService(id, patch);
+      toast({ variant: "success", title: patches.length ? `Saved ${patches.length} item${patches.length === 1 ? "" : "s"}` : "Nothing changed" });
+      cancelQuickEdit();
     } catch (err) {
-      toast({ variant: "error", title: "Could not save the change", description: err instanceof Error ? err.message : undefined });
+      toast({ variant: "error", title: "Could not save the changes", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  async function assignCategoryToSelected() {
+    try {
+      for (const item of selectedItems) await updateProductOrService(item.id, { category: assignCategory || null });
+      toast({ variant: "success", title: `Category updated on ${selectedItems.length} item${selectedItems.length === 1 ? "" : "s"}` });
+      setShowAssign(false); setAssignCategory(""); setSelected(new Set());
+    } catch (err) {
+      toast({ variant: "error", title: "Could not assign the category", description: err instanceof Error ? err.message : undefined });
+    }
+  }
+  async function makeNonInventory() {
+    try {
+      for (const item of selectedItems) if (item.type === "SERVICE") await updateProductOrService(item.id, { type: "PRODUCT" });
+      toast({ variant: "success", title: "Changed to non-inventory" });
+      setSelected(new Set());
+    } catch (err) {
+      toast({ variant: "error", title: "Could not change the type", description: err instanceof Error ? err.message : undefined });
     }
   }
   const incomeOptions = accounts.filter((a) => a.status === "ACTIVE" && (a.category === "INCOME" || a.category === "OTHER_INCOME")).map((a) => ({ value: a.id, label: a.name }));
@@ -288,19 +328,26 @@ export function ProductsServicesPage() {
         <button type="button" onClick={() => setShowCustomize(true)} className="flex h-[38px] items-center gap-2 px-2 text-base text-[var(--color-text-global)]"><Filter className="h-5 w-5" aria-hidden="true" />Filters</button>
         <div className="ml-auto flex flex-col items-end gap-3">
           <div className="flex items-center gap-4 text-[var(--color-text-global)]">
-            <IconButton icon={Pencil} label="Customize the list" size="sm" onClick={() => setShowCustomize(true)} />
+            {editing_ ? (
+              <span className="flex items-center gap-3">
+                <button type="button" onClick={cancelQuickEdit} className="h-9 rounded border border-[#1f4437] px-5 text-base text-[#1f4437] dark:border-[var(--color-divider-tertiary)] dark:text-[var(--color-text-global)]">Cancel</button>
+                <Button variant="primary" disabled={!dirty} onClick={() => void saveQuickEdit()}>Save</Button>
+              </span>
+            ) : (
+              <span className="group relative">
+                <IconButton icon={Pencil} label="Make quick edits" size="sm" onClick={() => setQuickEdit(true)} />
+                <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-30 mt-3 hidden w-[300px] rounded-lg bg-[#262a2e] p-4 text-left text-white shadow-lg group-hover:block">
+                  <span className="block text-base font-semibold">Make quick edits to your items</span>
+                  <span className="mt-1 block text-sm">Update details like cost, description, SKU, accounts, and more across multiple items at once.</span>
+                </span>
+              </span>
+            )}
             <IconButton icon={Maximize2} label="Full screen" size="sm" onClick={() => void document.documentElement.requestFullscreen?.()} />
             <IconButton icon={RefreshCw} label="Refresh" size="sm" onClick={() => void refreshList()} />
             <IconButton icon={Printer} label="Print" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
             <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => downloadCsv(listData(), "products-and-services")} />
           </div>
           <div className="flex items-center gap-5 text-base">
-            {selectedItems.length > 0 ? (
-              <DropdownMenu
-                trigger={(p) => <Button variant="secondary" {...p}>Batch actions <ChevronDown className="ml-1 inline h-4 w-4" aria-hidden="true" /></Button>}
-                items={[{ label: "Make inactive", onSelect: () => void setStatus_(selectedItems.map((i) => i.id), "ARCHIVED") }, { label: "Make active", onSelect: () => void setStatus_(selectedItems.map((i) => i.id), "ACTIVE") }, { label: "Delete", onSelect: () => void deleteMany(selectedItems.map((i) => i.id)) }]}
-              />
-            ) : null}
             <button type="button" disabled={selectedItems.length === 0} onClick={() => setShowBatch(true)} title={selectedItems.length === 0 ? "Tick the items to change first" : undefined} className="text-[#8c1c13] hover:underline disabled:cursor-not-allowed disabled:opacity-60 disabled:no-underline">Batch Change Accounts</button>
             <button type="button" onClick={() => setShowCustomize(true)} className="flex items-center gap-2 text-[var(--color-text-global)]"><SlidersHorizontal className="h-5 w-5" aria-hidden="true" />Customize</button>
           </div>
@@ -308,6 +355,11 @@ export function ProductsServicesPage() {
       </div>
 
       <ItemFormPanel open={showForm} initialKind={kind} item={editing} onClose={() => { setShowForm(false); setEditing(null); }} onSave={saveEditedOrNew} />
+      <Modal open={showAssign} onClose={() => setShowAssign(false)} title="Assign category" size="sm">
+        <Select label="Category" value={assignCategory} onChange={setAssignCategory} options={categories.map((c) => ({ value: c.name, label: c.name }))} placeholder="Select a category" allowCustomValue={false} menuInPortal onAddNew={() => setShowNewCategory(true)} addNewLabel="Add new" />
+        <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setShowAssign(false)}>Cancel</Button><Button variant="primary" disabled={!assignCategory} onClick={() => void assignCategoryToSelected()}>Apply</Button></div>
+      </Modal>
+      {showNewCategory ? <CategoryFormPanel categories={categories} onClose={() => setShowNewCategory(false)} onSave={async (name) => { const created = await addCategory(name); setAssignCategory(created.name); setShowNewCategory(false); }} /> : null}
       {showCustomize ? <ItemsCustomizePanel view={view} onChange={(next) => { setView(next); setPage(1); }} onClose={() => setShowCustomize(false)} /> : null}
       <ManageCategoriesModal open={showCategories} categories={categories} itemCounts={itemCounts} onClose={() => setShowCategories(false)} onChanged={async () => { await refreshCategories(); await refreshItems(); }} />
       <Modal open={showBatch} onClose={() => setShowBatch(false)} title="Batch change accounts" size="sm">
@@ -319,6 +371,23 @@ export function ProductsServicesPage() {
         <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setShowBatch(false)}>Cancel</Button><Button variant="primary" disabled={!batchIncome && !batchExpense} onClick={() => void batchChangeAccounts()}>Apply</Button></div>
       </Modal>
 
+      <div className="relative">
+      {selectedItems.length > 0 ? (
+        <div className="absolute bottom-full left-0 z-20 mb-2 flex items-center gap-4 rounded-lg bg-[#262a2e] px-6 py-4 text-white shadow-lg">
+          <span className="text-base">{selectedItems.length} item{selectedItems.length === 1 ? "" : "s"} selected</span>
+          {[
+            { label: selectedItems.every((i) => i.status === "ARCHIVED") ? "Make active" : "Make inactive", run: () => void setStatus_(selectedItems.map((i) => i.id), selectedItems.every((i) => i.status === "ARCHIVED") ? "ACTIVE" : "ARCHIVED") },
+            { label: "Assign category", run: () => setShowAssign(true) },
+            ...(selectedItems.some((i) => i.type === "SERVICE") ? [{ label: "Make non-inventory", run: () => void makeNonInventory() }] : []),
+            { label: "Add to sales order", run: () => undefined, disabled: true },
+            { label: "Delete", run: () => void deleteMany(selectedItems.map((i) => i.id)) }
+          ].map((a) => (
+            <button key={a.label} type="button" disabled={a.disabled} title={a.disabled ? "Sales orders aren't available yet" : undefined} onClick={a.run} className="rounded border border-white px-4 py-1.5 text-base hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50">{a.label}</button>
+          ))}
+          <button type="button" aria-label="Clear selection" onClick={() => setSelected(new Set())}><X className="h-6 w-6" aria-hidden="true" /></button>
+          <span className="absolute -bottom-2 left-6 h-4 w-4 rotate-45 bg-[#262a2e]" aria-hidden="true" />
+        </div>
+      ) : null}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] border-collapse">
           <thead className="border-b-2 border-[var(--color-divider-tertiary)]">
@@ -350,16 +419,18 @@ export function ProductsServicesPage() {
                   <tr className={`border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${view.alternate && index % 2 === 1 ? "bg-[var(--color-container-background-accent)]" : ""}`}>
                     <td className="px-3"><Checkbox aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} /></td>
                     {visibleColumns.map((key) => {
-                      const editable = view.inlineEditing && ["name", "description", "sku", "price", "cost"].includes(key);
+                      const editable = editing_ && ["description", "category", "sku", "price", "cost", "purchaseDescription", "income", "expense"].includes(key);
                       if (key === "taxable") return <td key={key} className={`${TD} text-center`}><input type="checkbox" aria-label={`${item.name} is taxable`} checked={Boolean(item.taxable)} onChange={(event) => void handleTaxable(item.id, event.target.checked)} className="h-4 w-4 accent-[var(--color-positive)]" /></td>;
                       const thumb = key === "name" ? <span className={`flex ${THUMB} shrink-0 items-center justify-center rounded border border-[var(--color-divider-tertiary)] text-[var(--color-icon-secondary)]`}><ImageIcon className="h-1/2 w-1/2" aria-hidden="true" /></span> : null;
                       if (editable) {
-                        const raw = key === "price" ? item.salesPrice : key === "cost" ? item.purchaseCost : key === "name" ? item.name : key === "description" ? item.description : item.sku;
-                        return (
-                          <td key={key} className={`${TD}${RIGHT(key)}`}>
-                            <span className="flex items-center gap-3">{thumb}<input key={`${item.id}-${key}-${raw ?? ""}`} defaultValue={raw ?? ""} aria-label={`${COLUMN_LABEL[key]} of ${item.name}`} onBlur={(e) => void saveCell(item, key, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className={`h-9 w-full min-w-[90px] rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-2 text-sm text-[var(--color-input-text)]${key === "price" || key === "cost" ? " text-right" : ""}`} /></span>
-                          </td>
-                        );
+                        const box = "h-10 w-full min-w-[110px] rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-2 text-sm text-[var(--color-input-text)]";
+                        const base: Record<string, string> = { description: item.description ?? "", category: item.category ?? "", sku: item.sku ?? "", price: item.salesPrice != null ? String(item.salesPrice) : "", cost: item.purchaseCost != null ? String(item.purchaseCost) : "", purchaseDescription: item.purchaseDescription ?? "", income: item.incomeAccountId ?? "", expense: item.expenseAccountId ?? "" };
+                        const value = draftOf(item, key) ?? base[key];
+                        if (key === "category" || key === "income" || key === "expense") {
+                          const opts = key === "category" ? categories.map((c) => ({ value: c.name, label: c.name })) : key === "income" ? incomeOptions : expenseOptions;
+                          return <td key={key} className={TD}><select aria-label={`${COLUMN_LABEL[key]} of ${item.name}`} value={value} onChange={(e) => setDraft(item.id, key, e.target.value)} className={box}>{key === "category" ? <option value="">Uncategorized</option> : key === "expense" ? <option value="">None</option> : null}{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></td>;
+                        }
+                        return <td key={key} className={`${TD}${RIGHT(key)}`}><input value={value} aria-label={`${COLUMN_LABEL[key]} of ${item.name}`} onChange={(e) => setDraft(item.id, key, e.target.value)} className={`${box}${key === "price" || key === "cost" ? " text-right" : ""}`} /></td>;
                       }
                       if (key === "name") {
                         return (
@@ -393,6 +464,7 @@ export function ProductsServicesPage() {
             })}
           </tbody>
         </table>
+      </div>
       </div>
       <div className="mt-4 flex items-center justify-end gap-6 text-sm text-[var(--color-text-primary)]">
         <span>{filtered.length === 0 ? "0 items" : `${(currentPage - 1) * PAGE_SIZE + 1} - ${(currentPage - 1) * PAGE_SIZE + shown.length} of ${filtered.length} items`}</span>
