@@ -347,7 +347,7 @@ export function ProductsServicesPage() {
             <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && downloadItemsCsv(itemsToCsv(filtered, accountName, vendorName), itemsExportFileName(activeCompany.label || activeCompany.name))} />
           </div>
           <div className="flex items-center gap-5 text-base">
-            <Button variant="secondary" onClick={() => (selectedItems.length === 0 ? toast({ variant: "info", title: "Tick the items to change first", description: "Then choose Batch change accounts to set their income and expense accounts." }) : setShowBatch(true))}>Batch change accounts</Button>
+            <Button variant="secondary" onClick={() => (selectedItems.length === 0 ? toast({ variant: "info", title: "Please select at least one product or service to change accounts for." }) : setShowBatch(true))}>Batch change accounts</Button>
             <button type="button" onClick={() => setShowCustomize(true)} className="flex items-center gap-2 text-[var(--color-text-global)]"><SlidersHorizontal className="h-5 w-5" aria-hidden="true" />Customize</button>
           </div>
         </div>
