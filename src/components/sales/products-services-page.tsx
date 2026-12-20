@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { COLUMN_LABEL, DEFAULT_ITEMS_VIEW, ItemsCustomizePanel, normalizeView, type ItemColumnKey, type ItemsView } from "@/components/sales/items-customize-panel";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { useVendors } from "@/lib/hooks/use-vendors";
+import { BatchAccountsPanel } from "@/components/sales/batch-accounts-panel";
 import { CategoryFormPanel } from "@/components/sales/category-form-panel";
 import { ManageCategoriesModal } from "@/components/sales/manage-categories-modal";
 import { useProductCategories } from "@/lib/hooks/use-product-categories";
@@ -64,8 +65,6 @@ export function ProductsServicesPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBatch, setShowBatch] = useState(false);
-  const [batchIncome, setBatchIncome] = useState("");
-  const [batchExpense, setBatchExpense] = useState("");
   const [showCategories, setShowCategories] = useState(false);
   const [kind, setKind] = useState<ItemKind>("SERVICE");
   // QBO's address (/items?jobId=sales-payments&itemId=new&itemType=SERVICE) and "Add product or service" open the form straight away.
@@ -198,15 +197,14 @@ export function ProductsServicesPage() {
     for (const id of ids) await handleDelete(id);
     setSelected(new Set());
   }
-  async function batchChangeAccounts() {
-    if (!batchIncome && !batchExpense) return;
-    try {
-      for (const item of selectedItems) await updateProductOrService(item.id, { ...(batchIncome ? { incomeAccountId: batchIncome } : {}), ...(batchExpense ? { expenseAccountId: batchExpense } : {}) });
-      toast({ variant: "success", title: `Updated ${selectedItems.length} item${selectedItems.length === 1 ? "" : "s"}` });
-      setShowBatch(false); setSelected(new Set()); setBatchIncome(""); setBatchExpense("");
-    } catch (err) {
-      toast({ variant: "error", title: "Could not change the accounts", description: err instanceof Error ? err.message : undefined });
+  async function batchChangeAccounts(accounts: { incomeAccountId: string; expenseAccountId: string }, onProgress: (done: number) => void) {
+    let done = 0;
+    for (const item of selectedItems) {
+      await updateProductOrService(item.id, { ...(accounts.incomeAccountId ? { incomeAccountId: accounts.incomeAccountId } : {}), ...(accounts.expenseAccountId ? { expenseAccountId: accounts.expenseAccountId } : {}) });
+      onProgress(++done);
     }
+    toast({ variant: "success", title: `Updated ${done} item${done === 1 ? "" : "s"}` });
+    setShowBatch(false); setSelected(new Set());
   }
   async function saveEditedOrNew(input: CreateProductInput) {
     if (!editing) return saveItem(input);
@@ -363,14 +361,7 @@ export function ProductsServicesPage() {
       {showNewCategory ? <CategoryFormPanel categories={categories} onClose={() => setShowNewCategory(false)} onSave={async (name) => { const created = await addCategory(name); setAssignCategory(created.name); setShowNewCategory(false); }} /> : null}
       {showCustomize ? <ItemsCustomizePanel view={view} onChange={(next) => { setView(next); setPage(1); }} onClose={() => setShowCustomize(false)} /> : null}
       <ManageCategoriesModal open={showCategories} categories={categories} itemCounts={itemCounts} onClose={() => setShowCategories(false)} onChanged={async () => { await refreshCategories(); await refreshItems(); }} />
-      <Modal open={showBatch} onClose={() => setShowBatch(false)} title="Batch change accounts" size="sm">
-        <p className="mb-4 text-sm text-[var(--color-text-primary)]">Change the accounts on {selectedItems.length} selected item{selectedItems.length === 1 ? "" : "s"}. Leave a field empty to keep what each item has.</p>
-        <div className="space-y-4">
-          <Select label="Income account" value={batchIncome} onChange={setBatchIncome} options={incomeOptions} placeholder="Keep current" allowCustomValue={false} menuInPortal />
-          <Select label="Expense account" value={batchExpense} onChange={setBatchExpense} options={expenseOptions} placeholder="Keep current" allowCustomValue={false} menuInPortal />
-        </div>
-        <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setShowBatch(false)}>Cancel</Button><Button variant="primary" disabled={!batchIncome && !batchExpense} onClick={() => void batchChangeAccounts()}>Apply</Button></div>
-      </Modal>
+      {showBatch ? <BatchAccountsPanel count={selectedItems.length} incomeOptions={incomeOptions} expenseOptions={expenseOptions} onClose={() => setShowBatch(false)} onRun={batchChangeAccounts} /> : null}
 
       <div className="relative">
       {selectedItems.length > 0 ? (
