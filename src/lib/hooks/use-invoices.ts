@@ -7,6 +7,7 @@ import {
   listInvoices,
   payInvoice,
   updateInvoice,
+  voidInvoice,
   type CreateInvoiceInput,
   type Invoice,
   type PayInvoiceInput,
@@ -62,5 +63,11 @@ export function useInvoices() {
     setItems((current) => current.filter((invoice) => invoice.id !== id));
   }, []);
 
-  return { items, hydrated, error, add, update, pay, remove, refresh };
+  const voidOne = useCallback(async (id: string): Promise<Invoice> => {
+    const voided = await voidInvoice(id);
+    setItems((current) => current.map((invoice) => (invoice.id === id ? voided : invoice)));
+    return voided;
+  }, []);
+
+  return { items, hydrated, error, add, update, pay, remove, voidOne, refresh };
 }

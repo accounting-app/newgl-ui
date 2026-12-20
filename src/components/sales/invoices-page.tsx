@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import type { Invoice, InvoiceStatus } from "@/lib/services/invoices-service";
 import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
+import { InvoiceList } from "@/components/sales/invoice-list";
 import { useSalesData } from "@/components/sales/use-sales-data";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
@@ -25,7 +26,7 @@ function formatMoney(value: number): string {
 }
 
 const TABS: InvoiceStatus[] = ["OPEN", "PAID"];
-const STATUS_LABEL: Record<InvoiceStatus, string> = { DRAFT: "Draft", OPEN: "Unpaid", PAID: "Paid" };
+const STATUS_LABEL: Record<InvoiceStatus, string> = { DRAFT: "Draft", OPEN: "Unpaid", PAID: "Paid", VOID: "Voided" };
 
 // Phase 1.5, Step 7: real invoices that post real ledger transactions --
 // see @/lib/hooks/use-invoices. Collecting a real online payment (the
@@ -174,178 +175,7 @@ export function InvoicesPage() {
     );
   }
 
-  return (
-    <>
-      <PageBreadcrumb section="Sales &amp; Get Paid" title="Invoices" />
-      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE_CLASS}>Invoices</h1>
-        <Button variant="primary" onClick={() => router.push("/invoice")}>Create invoice</Button>
-      </div>
-
-      <InvoiceMoneyBar invoices={invoices} />
-
-      <div className="mb-4 inline-flex gap-1 rounded-lg border border-[var(--color-divider-tertiary)] p-1">
-        {TABS.map((status) => (
-          <button
-            key={status}
-            type="button"
-            onClick={() => setTab(status)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              tab === status ? "bg-[var(--color-container-background-accent)] text-[var(--color-text-global)]" : "text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
-            }`}
-          >
-            {STATUS_LABEL[status]} {tabCounts[status] ? `(${tabCounts[status]})` : ""}
-          </button>
-        ))}
-      </div>
-
-      <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
-        <table className="w-full min-w-[900px] border-collapse text-sm">
-          <thead className="header-table text-left uppercase tracking-wide">
-            <tr>
-              <th className="px-2 pb-[5px] pt-2 text-left align-middle">Customer</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Invoice #</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Invoice date</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Due date</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Amount</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Status</th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
-            </tr>
-          </thead>
-          <tbody className="content-table">
-            {tabInvoices.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-3 py-10 text-center text-sm text-[var(--color-text-disabled)]">
-                  No {STATUS_LABEL[tab].toLowerCase()} invoices.
-                </td>
-              </tr>
-            ) : (
-              tabInvoices.map((invoice) => (
-                <tr key={invoice.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                  <td className="p-2 align-top text-[13px] font-medium text-[var(--color-text-global)]">{customerNameById.get(invoice.customerId) ?? "Unknown customer"}</td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{invoice.invoiceNumber || "--"}</td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(invoice.invoiceDate)}</td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(invoice.dueDate)}</td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right text-[13px] text-[var(--color-text-global)]">{formatMoney(invoice.amount)}
-                    {invoice.status === "OPEN" && invoice.openBalance > 0 && invoice.openBalance < invoice.amount ? <span className="block text-xs text-[var(--color-text-primary)]">{formatMoney(invoice.openBalance)} due</span> : null}
-                  </td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-primary)]">
-                    <InvoiceStatusText invoice={invoice} />
-                  </td>
-                  <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
-                    <div className="flex justify-end gap-3 text-[13px]">
-                      {invoice.status === "OPEN" ? (
-                        <button type="button" onClick={() => setLinkInvoiceId(invoice.id)} className="font-medium text-[var(--color-link-action)] hover:underline">
-                          Payment link
-                        </button>
-                      ) : null}
-                      {invoice.status === "OPEN" && invoice.paidAmount === 0 ? (
-                        <button type="button" onClick={() => router.push(`/invoice?txnId=${invoice.id}`)} className="font-medium text-[var(--color-link-action)] hover:underline">
-                          Edit
-                        </button>
-                      ) : null}
-                      {invoice.status !== "PAID" ? (
-                        <button type="button" onClick={() => setPayingInvoice(invoice)} className="font-medium text-[var(--color-link-action)] hover:underline">
-                          Mark paid
-                        </button>
-                      ) : null}
-                      <button type="button" onClick={() => handleDelete(invoice.id)} className="font-medium text-[var(--color-negative)] hover:underline">
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {tabInvoices.length > 0 ? (
-        <div className="mt-1 flex justify-end border-t border-[var(--color-divider-tertiary)] px-3 py-2 text-sm font-semibold text-[var(--color-text-global)]">Total: {formatMoney(total)}</div>
-      ) : null}
-
-      {showInvoiceDrawer ? (
-        <InvoiceFormDrawer copied={copied} initialCustomerId={presetCustomerId} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleSaveInvoice} onClose={() => setShowInvoiceDrawer(false)} />
-      ) : null}
-
-      {editingInvoice ? (
-        <InvoiceFormDrawer invoice={editingInvoice} customers={customers} productsServices={productsServices} onAddCustomer={addCustomer} onSave={handleEditInvoice} onClose={() => setEditingInvoice(null)} />
-      ) : null}
-      {linkInvoiceId ? <PaymentLinkDialog invoiceId={linkInvoiceId} onClose={() => setLinkInvoiceId(null)} /> : null}
-      {payingInvoice ? (
-        <PayInvoiceDialog
-          invoice={payingInvoice}
-          customerName={customerNameById.get(payingInvoice.customerId) ?? "this customer"}
-          accounts={accounts}
-          onConfirm={handleConfirmPay}
-          onClose={() => setPayingInvoice(null)}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function InvoiceStatusText({ invoice }: { invoice: Invoice }) {
-  if (invoice.status === "PAID") {
-    const reference = paymentReferences(invoice.payments);
-    return (
-      <>
-        Paid
-        {reference ? <span className="block text-xs">Payment ref {reference}</span> : null}
-      </>
-    );
-  }
-  const { label, overdue } = dueStatus(invoice.dueDate, localTodayIso());
-  return (
-    <span className={overdue ? "text-[var(--color-negative)]" : ""}>
-      {label}
-      {invoice.paidAmount > 0 ? <span className="block text-xs">Partially paid</span> : null}
-      {paymentReferences(invoice.payments) ? <span className="block text-xs">Payment ref {paymentReferences(invoice.payments)}</span> : null}
-    </span>
-  );
-}
-
-// QBO's summary above the invoice list: what's still owed (overdue vs. not
-// due yet) and what has been paid.
-function InvoiceMoneyBar({ invoices }: { invoices: Invoice[] }) {
-  const today = localTodayIso();
-  const unpaid = invoices.filter((i) => i.status === "OPEN");
-  const overdue = unpaid.filter((i) => i.dueDate < today).reduce((sum, i) => sum + i.openBalance, 0);
-  const owed = unpaid.reduce((sum, i) => sum + i.openBalance, 0);
-  const paid = invoices.reduce((sum, i) => sum + i.paidAmount, 0);
-  const overdueShare = owed > 0 ? (overdue / owed) * 100 : 0;
-
-  return (
-    <div className="mb-6 grid gap-6 md:grid-cols-2">
-      <div>
-        <p className="mb-3 text-sm text-[var(--color-text-primary)]">
-          <span className="font-semibold text-[var(--color-text-global)]">{formatMoney(owed)} Unpaid</span>
-        </p>
-        <div className="mb-2 flex justify-between">
-          <p>
-            <span className="block text-lg font-semibold text-[var(--color-text-global)]">{formatMoney(overdue)}</span>
-            <span className="text-xs text-[var(--color-text-primary)]">Overdue</span>
-          </p>
-          <p className="text-right">
-            <span className="block text-lg font-semibold text-[var(--color-text-global)]">{formatMoney(owed - overdue)}</span>
-            <span className="text-xs text-[var(--color-text-primary)]">Not due yet</span>
-          </p>
-        </div>
-        <div className="flex h-5 overflow-hidden rounded-sm bg-[var(--color-container-background-secondary)]">
-          <div className="bg-orange-600" style={{ width: `${overdueShare}%` }} />
-        </div>
-      </div>
-      <div>
-        <p className="mb-3 text-sm font-semibold text-[var(--color-text-global)]">{formatMoney(paid)} Paid</p>
-        <p className="mb-2">
-          <span className="block text-lg font-semibold text-[var(--color-text-global)]">{formatMoney(paid)}</span>
-          <span className="text-xs text-[var(--color-text-primary)]">Received on invoices</span>
-        </p>
-        <div className={`h-5 rounded-sm ${paid > 0 ? "bg-green-700" : "bg-[var(--color-container-background-secondary)]"}`} />
-      </div>
-    </div>
-  );
+  return <InvoiceList />;
 }
 
 // A real bank/credit account is required to post the payment leg (Dr

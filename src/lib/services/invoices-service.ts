@@ -4,7 +4,7 @@ import { request } from "@/lib/services/http-service-container";
 
 // Invoices for the caller's CURRENTLY ACTIVE company (see newgl-api's
 // invoices.ts) -- the AR mirror of bills-service.ts. Phase 1.5, Step 7.
-export type InvoiceStatus = "DRAFT" | "OPEN" | "PAID";
+export type InvoiceStatus = "DRAFT" | "OPEN" | "PAID" | "VOID";
 
 /** The extras QuickBooks' invoice form keeps beside the amounts. */
 export type InvoiceDetails = {
@@ -95,4 +95,9 @@ export function applyInvoicePayment(invoiceId: string, input: { paymentTransacti
 
 export async function deleteInvoice(invoiceId: string): Promise<void> {
   await request(BASE_API_URL, `/invoices/${invoiceId}`, { method: "DELETE" });
+}
+
+/** Voids an invoice: it stays on file, its ledger entry is voided, and stock goes back. Not allowed once it has payments. */
+export function voidInvoice(invoiceId: string): Promise<Invoice> {
+  return request<Invoice>(BASE_API_URL, `/invoices/${invoiceId}/void`, { method: "POST" });
 }

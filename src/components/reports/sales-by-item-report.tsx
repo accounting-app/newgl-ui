@@ -22,7 +22,7 @@ export function SalesByItemReport() {
       const parent = item?.parentId ? productsServices.find((p) => p.id === item.parentId) : undefined;
       return item ? (parent ? `${parent.name}:${item.name}` : item.name) : "";
     };
-    return invoices.flatMap((invoice) =>
+    return invoices.filter((invoice) => invoice.status !== "VOID").flatMap((invoice) =>
       (invoice.lines ?? []).filter((line) => line.productServiceId).map((line) => ({
         date: invoice.invoiceDate,
         type: "Invoice",

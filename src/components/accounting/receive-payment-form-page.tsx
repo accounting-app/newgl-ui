@@ -67,7 +67,8 @@ export function ReceivePaymentFormPage() {
   const [creditSearch, setCreditSearch] = useState("");
   const [creditFilter, setCreditFilter] = useState<CreditFilter>("all");
   const [creditSort, setCreditSort] = useState<CreditSort>("newest");
-  const [customer, setCustomer] = useState("");
+  // ?customer=<name> comes from "Receive payment" on the invoices list.
+  const [customer, setCustomer] = useState(params.get("customer") ?? "");
   const [charge, setCharge] = useState(false);
   const [date, setDate] = useState(() => localTodayIso());
   const [refNo, setRefNo] = useState("");

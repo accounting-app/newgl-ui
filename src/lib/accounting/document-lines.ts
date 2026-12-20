@@ -85,8 +85,9 @@ export function takeCopiedDocument(key: string): CopiedDocument | undefined {
     const stored = window.localStorage.getItem(key);
     if (!stored) return undefined;
     window.localStorage.removeItem(key);
-    const draft = JSON.parse(stored) as { memo?: string; customer?: string; lines?: { description?: string; amount?: string | number }[] };
-    const lines = (draft.lines ?? []).map((l) => ({ description: l.description || undefined, amount: Number(l.amount) || 0 }));
+    const draft = JSON.parse(stored) as { memo?: string; customer?: string; lines?: (Partial<DocumentLine> & { amount?: string | number })[] };
+    // A duplicated invoice keeps each line's item, quantity and rate; a copy from another form has only text and an amount.
+    const lines: DocumentLine[] = (draft.lines ?? []).map((l) => ({ description: l.description || undefined, amount: Number(l.amount) || 0, ...(l.productServiceId ? { productServiceId: l.productServiceId } : {}), ...(l.qty ? { qty: l.qty } : {}), ...(l.rate != null ? { rate: l.rate } : {}), ...(l.taxable ? { taxable: true } : {}) }));
     return lines.length ? { memo: draft.memo ?? "", amount: 0, lines, ...(draft.customer ? { customer: draft.customer } : {}) } : undefined;
   } catch {
     return undefined;
