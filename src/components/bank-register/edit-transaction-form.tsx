@@ -26,6 +26,10 @@ type EditTransactionFormProps = {
   onDelete: () => void;
   /** Opens the transaction in its full form; left out for types that have none, which disables Edit. */
   onEdit?: () => void;
+  /** Opens a copy of the transaction in its full form; left out for types that can't be copied. */
+  onCopy?: () => void;
+  /** Customer or vendor page of the payee, when the name matches one. */
+  payeeHref?: string;
   onCancel: () => void;
   onSave: () => void;
 };
@@ -46,6 +50,8 @@ export function EditTransactionForm({
   onOpenAccountModal,
   onDelete,
   onEdit,
+  onCopy,
+  payeeHref,
   onCancel,
   onSave
 }: EditTransactionFormProps) {
@@ -141,6 +147,11 @@ export function EditTransactionForm({
           </p>
         ) : null}
         {rowError ? <p className="mb-1 text-xs text-[var(--color-negative)]">{rowError}</p> : null}
+        {payeeHref ? (
+          <a href={payeeHref} target="_blank" rel="noreferrer" className="mr-auto text-sm text-[var(--color-link-action)] hover:underline">
+            View payee history
+          </a>
+        ) : null}
         <Button
           variant="secondary"
           disabled={isDeletingRow || isSavingRow || locked}
@@ -150,6 +161,9 @@ export function EditTransactionForm({
         </Button>
         <Button variant="secondary" disabled={!onEdit || isDeletingRow || isSavingRow} title={onEdit ? undefined : "There is no full form for this type yet"} onClick={onEdit}>
           Edit
+        </Button>
+        <Button variant="secondary" disabled={!onCopy || isDeletingRow || isSavingRow} title={onCopy ? "Open a copy of this transaction" : "This type can't be copied"} onClick={onCopy}>
+          Copy
         </Button>
         <Button variant="secondary" disabled={isDeletingRow || isSavingRow} onClick={onCancel}>
           Cancel
