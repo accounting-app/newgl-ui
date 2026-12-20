@@ -4,20 +4,30 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
+import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import type { ProductCategory } from "@/lib/services/product-categories-service";
 
 /** QuickBooks' "Create Category" side panel: a name and an optional parent ("This category is a sub-category"). */
-export function CategoryFormPanel({ categories, onClose, onSave }: { categories: ProductCategory[]; onClose: () => void; onSave: (fullName: string) => Promise<void> }) {
-  const [name, setName] = useState("");
-  const [isSub, setIsSub] = useState(false);
-  const [parent, setParent] = useState("");
+export function CategoryFormPanel({ categories, category, onClose, onSave }: { categories: ProductCategory[]; category?: ProductCategory; onClose: () => void; onSave: (fullName: string) => Promise<void> }) {
+  // Editing a category pre-fills the name and, for a sub-category, its parent.
+  const initialParent = category?.name.includes(":") ? category.name.slice(0, category.name.lastIndexOf(":")) : "";
+  const initialName = category ? category.name.slice(initialParent ? initialParent.length + 1 : 0) : "";
+  const [name, setName] = useState(initialName);
+  const [isSub, setIsSub] = useState(Boolean(initialParent));
+  const [parent, setParent] = useState(initialParent);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // Only top-level and one-level-deep parents; a name can't contain a colon because that marks the parent.
-  const parentOptions = categories.map((c) => ({ value: c.name, label: c.name }));
+  const parentOptions = categories.filter((c) => !category || (c.name !== category.name && !c.name.startsWith(`${category.name}:`))).map((c) => ({ value: c.name, label: c.name }));
   const trimmed = name.trim();
   const invalid = !trimmed || trimmed.includes(":") || (isSub && !parent);
+
+  const dirty = trimmed !== initialName || isSub !== Boolean(initialParent) || (isSub && parent !== initialParent);
+  async function close() {
+    if (dirty && !saving && !(await requestConfirmation({ title: "Do you want to leave without saving?", message: "", confirmLabel: "Yes", cancelLabel: "No" }))) return;
+    onClose();
+  }
 
   async function save() {
     setSaving(true);
@@ -32,11 +42,11 @@ export function CategoryFormPanel({ categories, onClose, onSave }: { categories:
 
   return (
     <div className="fixed inset-0 z-[60] flex">
-      <button type="button" aria-label="Close" onClick={onClose} className="h-full flex-1 bg-black/40" />
+      <button type="button" aria-label="Close" onClick={() => void close()} className="h-full flex-1 bg-black/40" />
       <aside className="flex h-screen w-[1160px] max-w-full flex-col bg-[var(--color-container-background-primary)] text-[var(--color-text-primary)] shadow-2xl">
         <header className="relative flex items-center justify-center px-6 py-5">
-          <h2 className="text-xl text-[var(--color-text-global)]">Create Category</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="absolute right-5 top-1/2 -translate-y-1/2 p-1 text-[var(--color-text-global)]"><X className="h-6 w-6" aria-hidden="true" /></button>
+          <h2 className="text-xl text-[var(--color-text-global)]">{category ? "Update Category" : "Create Category"}</h2>
+          <button type="button" onClick={() => void close()} aria-label="Close" className="absolute right-5 top-1/2 -translate-y-1/2 p-1 text-[var(--color-text-global)]"><X className="h-6 w-6" aria-hidden="true" /></button>
         </header>
         <div className="flex-1 px-6 pt-4">
           <label htmlFor="category-name" className="mb-1 block text-base">Category Name</label>

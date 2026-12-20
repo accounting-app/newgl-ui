@@ -18,7 +18,6 @@ import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { BatchAccountsPanel } from "@/components/sales/batch-accounts-panel";
 import { CategoryFormPanel } from "@/components/sales/category-form-panel";
-import { ManageCategoriesModal } from "@/components/sales/manage-categories-modal";
 import { useProductCategories } from "@/lib/hooks/use-product-categories";
 import { listPrintHtml, type ListData } from "@/lib/export/list-export";
 import { downloadItemsCsv, itemsExportFileName, itemsToCsv } from "@/lib/export/items-export";
@@ -65,7 +64,6 @@ export function ProductsServicesPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBatch, setShowBatch] = useState(false);
-  const [showCategories, setShowCategories] = useState(false);
   const [kind, setKind] = useState<ItemKind>("SERVICE");
   // QBO's address (/items?jobId=sales-payments&itemId=new&itemType=SERVICE) and "Add product or service" open the form straight away.
   useEffect(() => {
@@ -166,8 +164,6 @@ export function ProductsServicesPage() {
   const shown = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const selectedItems = productsServices.filter((item) => selected.has(item.id));
   const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.id));
-  const itemCounts = new Map<string, number>();
-  for (const item of productsServices) if (item.category) itemCounts.set(item.category, (itemCounts.get(item.category) ?? 0) + 1);
   const visibleColumns = view.columns.filter((c) => c.on).map((c) => c.key);
   const listData = (): ListData => ({ title: "Products & services", columns: visibleColumns.map((k) => COLUMN_LABEL[k]), rows: filtered.map((i) => visibleColumns.map((k) => cellText[k](i))) });
   const toggle = (id: string) => setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -312,7 +308,7 @@ export function ProductsServicesPage() {
         <div className="flex items-center gap-5">
           <DropdownMenu
             trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded border border-[#1f4437] px-4 text-base text-[#1f4437] dark:border-[var(--color-divider-tertiary)] dark:text-[var(--color-text-global)]">More <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
-            items={[{ label: "Manage categories", onSelect: () => setShowCategories(true) }, { label: "Run reports", onSelect: () => router.push("/reports") }]}
+            items={[{ label: "Manage categories", onSelect: () => router.push("/all-apps/sales-get-paid/categories") }, { label: "Run reports", onSelect: () => router.push("/reports") }]}
           />
           <DropdownMenu
             trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded bg-[#2d5a4b] px-4 text-base text-white">New product/service <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
@@ -360,7 +356,6 @@ export function ProductsServicesPage() {
       </Modal>
       {showNewCategory ? <CategoryFormPanel categories={categories} onClose={() => setShowNewCategory(false)} onSave={async (name) => { const created = await addCategory(name); setAssignCategory(created.name); setShowNewCategory(false); }} /> : null}
       {showCustomize ? <ItemsCustomizePanel view={view} onChange={(next) => { setView(next); setPage(1); }} onClose={() => setShowCustomize(false)} /> : null}
-      <ManageCategoriesModal open={showCategories} categories={categories} itemCounts={itemCounts} onClose={() => setShowCategories(false)} onChanged={async () => { await refreshCategories(); await refreshItems(); }} />
       {showBatch ? <BatchAccountsPanel count={selectedItems.length} incomeOptions={incomeOptions} expenseOptions={expenseOptions} onClose={() => setShowBatch(false)} onRun={batchChangeAccounts} /> : null}
 
       <div className="relative">
