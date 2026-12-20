@@ -13,11 +13,14 @@ import type { CreateProductInput } from "@/lib/services/products-services-servic
 import type { Account } from "@/modules/accounting/domain/models";
 import { tokenizeCsvText } from "@/modules/accounting/domain/parse-csv";
 
-const COLUMNS = ["Product/Service name*", "Category", "Item type*", "SKU", "Sales description", "Sales price/rate", "Income account", "Purchase description", "Purchase cost", "Expense account", "Preferred Vendor"] as const;
+const COLUMNS = ["Product/Service name*", "Category", "Item type*", "SKU", "Sales description", "Sales price/rate", "Income account", "Purchase description", "Purchase cost", "Expense account", "Preferred Vendor", "Quantity on hand", "Reorder point", "Inventory asset account"] as const;
+// The file QuickBooks exports names a few columns differently; those headers load into the same columns.
+const ALIASES: Record<string, number> = { "price": 5, "cost": 8, "quantity on hand": 11, "reorder point": 12, "inventory asset account": 13 };
+const columnFor = (header: string) => { const h = header.replace("*", "").trim().toLowerCase(); const i = COLUMNS.findIndex((c) => sameHeader(c, h)); return i >= 0 ? i : ALIASES[h] ?? -1; };
 type Row = { buy: boolean; sell: boolean; cells: string[] };
 const blank = (): Row => ({ buy: false, sell: false, cells: COLUMNS.map(() => "") });
 const SAMPLE = [COLUMNS.map((c) => c.replace("*", "")).join(","), "Consulting hour,Services,Service,CON-1,Hourly consulting,150,Services,,,,", "Brown wrapping paper,Packaging,Non-Inventory,WP-01,Everyday wrapping,5,Sales,Bulk paper,2,Purchases,"].join("\n");
-const sameHeader = (a: string, b: string) => a.replace("*", "").trim().toLowerCase() === b.replace("*", "").trim().toLowerCase();
+function sameHeader(a: string, b: string) { return a.replace("*", "").trim().toLowerCase() === b.replace("*", "").trim().toLowerCase(); }
 const empty = (r: Row) => r.cells.every((c) => !c.trim());
 
 /**
@@ -51,7 +54,7 @@ export function BatchImportItemsPage() {
     const text = await f.text();
     const parsed = f.name.toLowerCase().endsWith(".tsv") ? text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split("\t")) : tokenizeCsvText(text);
     if (parsed.length < 2) return toast({ variant: "error", title: "That file has no items" });
-    const order = parsed[0].map((h) => COLUMNS.findIndex((c) => sameHeader(c, h)));
+    const order = parsed[0].map(columnFor);
     if (!order.includes(0)) return toast({ variant: "error", title: "The first row needs a “Product/Service name” column" });
     const out: Row[] = [];
     for (const line of parsed.slice(1)) {
@@ -86,10 +89,12 @@ export function BatchImportItemsPage() {
       if (!name.trim()) found.push(`Row ${n}: enter a product/service name.`);
       else if (seen.has(name.trim().toLowerCase())) found.push(`Row ${n}: “${name.trim()}” appears twice.`);
       seen.add(name.trim().toLowerCase());
-      if (!/^(service|non-?inventory|product)$/i.test(type.trim())) found.push(`Row ${n}: item type must be Service or Non-Inventory.`);
+      if (!/^(service|non-?inventory|product|inventory)$/i.test(type.trim())) found.push(`Row ${n}: item type must be Service, Non-Inventory or Inventory.`);
+      if (/^inventory$/i.test(type.trim()) && r.cells[11] && !Number.isFinite(Number(r.cells[11]))) found.push(`Row ${n}: the quantity on hand must be a number.`);
+      if (r.cells[12] && !Number.isFinite(Number(r.cells[12]))) found.push(`Row ${n}: the reorder point must be a number.`);
       if (r.cells[5] && !Number.isFinite(Number(r.cells[5].replace(/[$,]/g, "")))) found.push(`Row ${n}: the price must be a number.`);
       if (r.cells[8] && !Number.isFinite(Number(r.cells[8].replace(/[$,]/g, "")))) found.push(`Row ${n}: the cost must be a number.`);
-      const existing = productsServices.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+      const existing = productsServices.find((p) => (p.parentId ? `${productsServices.find((q) => q.id === p.parentId)?.name ?? ""}:${p.name}` : p.name).toLowerCase() === name.trim().toLowerCase());
       if (existing && !overwrite) found.push(`Row ${n}: “${name.trim()}” already exists. Tick the overwrite box to update it.`);
     }
     setProblems(found);
@@ -98,12 +103,24 @@ export function BatchImportItemsPage() {
     let made = 0;
     let updated = 0;
     const failed: string[] = [];
+    const createdParents = new Map<string, { id: string }>();
+    // Parents first, so a sub-item in the same file finds its parent.
+    used.sort((a, b) => (a.r.cells[0].includes(":") ? 1 : 0) - (b.r.cells[0].includes(":") ? 1 : 0));
     for (const { r } of used) {
-      const [name, category, type, sku, salesDescription, price, income, purchaseDescription, cost, expense, vendor] = r.cells.map((c) => c.trim());
+      const [fullName, category, type, sku, salesDescription, price, income, purchaseDescription, cost, expense, vendor, quantity, reorder, asset] = r.cells.map((c) => c.trim());
       const num = (v: string) => (v ? Number(v.replace(/[$,]/g, "")) : undefined);
+      // QuickBooks writes a sub-item as "Parent:Child"; the parent has to exist (or come earlier in this file).
+      const colon = fullName.lastIndexOf(":");
+      const parentName = colon > 0 ? fullName.slice(0, colon).trim() : "";
+      const name = colon > 0 ? fullName.slice(colon + 1).trim() : fullName;
+      const parent = parentName ? productsServices.find((p) => p.name.toLowerCase() === parentName.toLowerCase() && !p.parentId) ?? createdParents.get(parentName.toLowerCase()) : undefined;
+      if (parentName && !parent) { failed.push(`${fullName} (parent “${parentName}” not found)`); continue; }
+      const inventory = /^inventory$/i.test(type);
       const input: CreateProductInput = {
         name,
-        type: /^service$/i.test(type) ? "SERVICE" : "PRODUCT",
+        type: /^service$/i.test(type) ? "SERVICE" : inventory ? "INVENTORY" : "PRODUCT",
+        parentId: parent?.id,
+        ...(inventory ? { quantityOnHand: quantity ? Number(quantity) : 0, reorderPoint: reorder ? Number(reorder) : undefined, inventoryAssetAccountId: asset ? accountId(asset) : undefined } : {}),
         category: category || undefined,
         sku: sku || undefined,
         description: salesDescription || undefined,
@@ -115,9 +132,13 @@ export function BatchImportItemsPage() {
         preferredVendorId: vendor ? vendors.find((v) => v.name.toLowerCase() === vendor.toLowerCase())?.id : undefined
       };
       try {
-        const existing = productsServices.find((p) => p.name.toLowerCase() === name.toLowerCase());
-        if (existing) { await updateProductOrService(existing.id, input); updated += 1; }
-        else { await addProductOrService(input); made += 1; }
+        const existing = productsServices.find((p) => p.name.toLowerCase() === name.toLowerCase() && (p.parentId ?? "") === (parent?.id ?? ""));
+        if (existing) {
+          // Stock isn't overwritten by an import (use Adjust quantity), and an item can't change into an inventory item.
+          const { quantityOnHand: _q, type: wanted, ...rest } = input;
+          await updateProductOrService(existing.id, existing.type === "INVENTORY" || wanted !== "INVENTORY" ? { ...rest, type: wanted } : rest);
+          updated += 1;
+        } else { const created = await addProductOrService(input); made += 1; if (!parent) createdParents.set(name.toLowerCase(), created); }
       } catch {
         failed.push(name);
       }

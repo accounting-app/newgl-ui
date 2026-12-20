@@ -355,7 +355,7 @@ export function ProductsServicesPage() {
             <IconButton icon={Maximize2} label="Full screen" size="sm" onClick={() => void document.documentElement.requestFullscreen?.()} />
             <IconButton icon={RefreshCw} label="Refresh" size="sm" onClick={() => void refreshList()} />
             <IconButton icon={Printer} label="Print" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && printHtml(listPrintHtml(listData(), activeCompany.name))} />
-            <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && downloadItemsCsv(itemsToCsv(filtered, accountName, vendorName), itemsExportFileName(activeCompany.label || activeCompany.name))} />
+            <IconButton icon={Download} label="Export" size="sm" disabled={filtered.length === 0} onClick={() => activeCompany && downloadItemsCsv(itemsToCsv(filtered, accountName, vendorName, productsServices), itemsExportFileName(activeCompany.label || activeCompany.name))} />
           </div>
           <div className="flex items-center gap-5 text-base">
             <Button variant="secondary" onClick={() => (selectedItems.length === 0 ? toast({ variant: "info", title: "Please select at least one product or service to change accounts for." }) : setShowBatch(true))}>Batch change accounts</Button>

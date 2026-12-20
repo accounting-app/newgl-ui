@@ -9,12 +9,19 @@ const text = (value: string | undefined | null) => `"${(value ?? "").replaceAll(
 const safeText = (value: string | undefined | null) => text(value && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
 const num = (value: number | undefined) => (value == null ? "" : String(value));
 
-export function itemsToCsv(items: ProductOrService[], accountName: (id?: string) => string, vendorName: (id?: string) => string): string {
-  const rows = items.map((i) => [
-    safeText(i.name), "0", text(i.type === "SERVICE" ? "Service" : "Non-inventory"), text("Single"), i.category ? safeText(i.category) : "", i.sku ? safeText(i.sku) : "",
-    num(i.salesPrice), num(i.purchaseCost), text(accountName(i.incomeAccountId)), text(accountName(i.expenseAccountId)), text(""),
-    i.description ? safeText(i.description) : text(""), safeText(i.purchaseDescription ?? ""), "", text(vendorName(i.preferredVendorId))
-  ].join(","));
+/** `all` is every item (a sub-item's parent may not be in the filtered list); sub-items are written "Parent:Child". */
+export function itemsToCsv(items: ProductOrService[], accountName: (id?: string) => string, vendorName: (id?: string) => string, all: ProductOrService[] = items): string {
+  const parentOf = (i: ProductOrService) => (i.parentId ? all.find((p) => p.id === i.parentId) : undefined);
+  const rows = items.map((i) => {
+    const parent = parentOf(i);
+    const isParent = all.some((c) => c.parentId === i.id);
+    return [
+      safeText(parent ? `${parent.name}:${i.name}` : i.name), i.type === "INVENTORY" ? num(i.quantityOnHand ?? 0) : "0", text(i.type === "SERVICE" ? "Service" : i.type === "INVENTORY" ? "Inventory" : "Non-inventory"),
+      text(parent ? "Variant" : isParent ? "Parent" : "Single"), i.category ? safeText(i.category) : "", i.sku ? safeText(i.sku) : "",
+      num(i.salesPrice), num(i.purchaseCost), text(accountName(i.incomeAccountId)), text(accountName(i.expenseAccountId)), text(i.type === "INVENTORY" ? accountName(i.inventoryAssetAccountId) : ""),
+      i.description ? safeText(i.description) : text(""), safeText(i.purchaseDescription ?? ""), num(i.reorderPoint), text(vendorName(i.preferredVendorId))
+    ].join(",");
+  });
   return [HEADERS.map(text).join(","), ...rows].join("\n");
 }
 

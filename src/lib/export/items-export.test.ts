@@ -15,6 +15,15 @@ describe("itemsToCsv", () => {
   test("non-inventory type and quotes in names", () => {
     expect(itemsToCsv([item({ name: 'A "big" one', type: "PRODUCT" })], () => "", () => "")).toContain('"A ""big"" one",0,"Non-inventory"');
   });
+  test("inventory items and sub-items", () => {
+    const parent = item({ id: "p", name: "Shirt", type: "INVENTORY", quantityOnHand: 12, reorderPoint: 3, inventoryAssetAccountId: "inv" });
+    const child = item({ id: "c", name: "Shirt-L", type: "PRODUCT", parentId: "p" });
+    const rows = itemsToCsv([parent, child], (id) => (id === "inv" ? "Inventory Asset" : ""), () => "").split("\n");
+    expect(rows[1]).toContain('"Shirt",12,"Inventory","Parent"');
+    expect(rows[1]).toContain('"Inventory Asset"');
+    expect(rows[1]).toContain(",3,");
+    expect(rows[2]).toContain('"Shirt:Shirt-L",0,"Non-inventory","Variant"');
+  });
 });
 
 test("file name", () => {
