@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, ClipboardPaste, GripVertical, Settings, SquarePen, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Copy, GripVertical, Lock, LockOpen, Settings, SquarePen, Trash2, X } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { FullScreenFormShell, RT_TOOLBAR_LINK, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
@@ -172,7 +172,12 @@ export function EstimateFormPage() {
   const taxVisible = showTax || Number(taxRate) > 0;
 
   const updateLine = (id: number, patch: Partial<DraftLine>) => setLines((current) => current.map((l) => (l.id === id ? withQtyRate(l, patch) : l)));
+  // RightTool "Transaction Item Lock": a locked line keeps its description, quantity and rate when the item changes.
+  const [lockedLines, setLockedLines] = useState<Set<number>>(new Set());
+  const toggleLock = (id: number) => setLockedLines((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const copyRow = (line: DraftLine) => setLines((cur) => { const i = cur.findIndex((l) => l.id === line.id); return [...cur.slice(0, i + 1), { ...line, id: Math.max(0, ...cur.map((l) => l.id)) + 1 }, ...cur.slice(i + 1)]; });
   function pickItem(line: DraftLine, productServiceId: string) {
+    if (lockedLines.has(line.id)) { updateLine(line.id, { productServiceId }); return; }
     const item = productsServices.find((p) => p.id === productServiceId);
     const rate = item?.salesPrice != null ? String(item.salesPrice) : line.rate;
     updateLine(line.id, { productServiceId, description: line.description || (item?.description ?? item?.name ?? ""), qty: line.qty || "1", rate, taxable: Boolean(item?.taxable) });
@@ -533,7 +538,7 @@ ${estimate.memo ? `<p>${escapeHtml(estimate.memo)}</p>` : ""}${d?.paymentInstruc
                               <td className={`${cellInput} border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2`}><NumberField aria-label={`Line ${index + 1} rate`} currency value={line.rate} onChange={(e) => updateLine(line.id, { rate: e.target.value })} /></td>
                               <td className={`${cellInput} border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2`}><NumberField aria-label={`Line ${index + 1} amount`} currency value={line.amount} onChange={(e) => updateLine(line.id, { amount: e.target.value })} /></td>
                               {taxVisible ? <td className="border-r border-dashed border-[var(--color-divider-tertiary)] py-2 text-center"><input type="checkbox" aria-label={`Line ${index + 1} taxable`} checked={line.taxable} onChange={(e) => { updateLine(line.id, { taxable: e.target.checked }); if (e.target.checked) setShowTax(true); }} /></td> : null}
-                              <td className="py-2"><button type="button" aria-label={`Delete line ${index + 1}`} onClick={() => setLines((c) => (c.length > 1 ? c.filter((l) => l.id !== line.id) : [blankLine(1)]))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]"><Trash2 className="h-4 w-4" aria-hidden="true" /></button></td>
+                              <td className="py-2"><button type="button" aria-label={lockedLines.has(line.id) ? `Unlock line ${index + 1}` : `Lock line ${index + 1}`} title="Lock: keep the description, qty and rate when the item changes" onClick={() => toggleLock(line.id)} className="mr-2 text-[var(--color-icon-secondary)]">{lockedLines.has(line.id) ? <Lock className="h-4 w-4" aria-hidden="true" /> : <LockOpen className="h-4 w-4" aria-hidden="true" />}</button><button type="button" aria-label={`Copy line ${index + 1}`} title="Copy this row" onClick={() => copyRow(line)} className="mr-2 text-[var(--color-icon-secondary)]"><Copy className="h-4 w-4" aria-hidden="true" /></button><button type="button" aria-label={`Delete line ${index + 1}`} onClick={() => setLines((c) => (c.length > 1 ? c.filter((l) => l.id !== line.id) : [blankLine(1)]))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]"><Trash2 className="h-4 w-4" aria-hidden="true" /></button></td>
                             </tr>
                           );
                         })}

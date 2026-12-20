@@ -22,6 +22,7 @@ import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
+import { isCreditNormalCategory } from "@/modules/accounting/presentation/transaction-type-policy";
 import { multiplyLines } from "@/lib/accounting/multiply-lines";
 import { nextJournalNumber } from "@/lib/accounting/next-check-number";
 import { useCustomers } from "@/lib/hooks/use-customers";
@@ -95,6 +96,7 @@ export function JournalFormPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [percent, setPercent] = useState("");
+  const [showNormal, setShowNormal] = useState(false);
   const numberTyped = useRef(false);
   const [reverseOpen, setReverseOpen] = useState(false);
   const [reverseDate, setReverseDate] = useState("");
@@ -582,8 +584,24 @@ export function JournalFormPage() {
             <button type="button" onClick={multiply} className="text-sm text-[var(--color-negative)] hover:underline">Multiply by %</button>
           </span>
           <button type="button" className={RT_BUTTON} onClick={clearZeroLines}>Clear 0 Value Lines</button>
+          <button type="button" aria-pressed={showNormal} className={RT_BUTTON} onClick={() => setShowNormal((v) => !v)}>Normal balances</button>
+          <span role="status" className={`text-sm font-semibold ${debitCents === creditCents ? "text-[var(--color-text-primary)]" : "text-[var(--color-negative)]"}`}>
+            {debitCents === creditCents ? (debitCents > 0 ? "Balanced" : "") : `Out of balance by ${money(Math.abs(debitCents - creditCents) / 100)}: add ${debitCents > creditCents ? "a credit" : "a debit"}`}
+          </span>
           {tpl.active ? null : <button type="button" className={`${RT_LINK} ml-2 !text-sm font-semibold`} disabled={saving} onClick={openReverse}>Save and Reverse</button>}
         </div>
+
+        {showNormal ? (
+          <ul className="mt-3 text-sm text-[var(--color-text-primary)]">
+            {[...new Set(lines.map((l) => l.accountId).filter(Boolean))].map((id) => {
+              const account = accounts.find((a) => a.id === id);
+              if (!account) return null;
+              const credit = isCreditNormalCategory(account.category);
+              return <li key={id}>{account.name}: a {credit ? "credit increases" : "debit increases"} it, a {credit ? "debit decreases" : "credit decreases"} it ({credit ? "normal balance: credit" : "normal balance: debit"}).</li>;
+            })}
+            {lines.every((l) => !l.accountId) ? <li>Pick accounts on the lines to see which side increases each.</li> : null}
+          </ul>
+        ) : null}
 
         <div className="mt-10 flex flex-wrap gap-8">
           <div className="w-[520px] max-w-full">
