@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { useRouter } from "next/navigation";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { useReceipts } from "@/lib/hooks/use-receipts";
 import type { ReceiptRecord } from "@/lib/services/receipts-service";
