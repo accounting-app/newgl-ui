@@ -12,6 +12,8 @@ export type FormatValue = (value: number, format: "money" | "percent") => { text
 export const ReportFormatContext = createContext<FormatValue | null>(null);
 
 /** A short note shown after an account's name (the Balance Sheet's "reconciled through" dates), keyed by the row's full name. */
+/** RightTool right-click on a report number: the page shows a small menu for that row. */
+export const ReportRowMenuContext = createContext<((row: HierarchyRow, x: number, y: number) => void) | null>(null);
 export const ReportRowNotesContext = createContext<ReadonlyMap<string, string>>(new Map());
 
 type ReportAccountRowsProps = {
@@ -75,6 +77,8 @@ export function ReportAccountRows({
   formatValue: formatProp,
 }: ReportAccountRowsProps) {
   const notes = useContext(ReportRowNotesContext);
+  const openMenu = useContext(ReportRowMenuContext);
+  const menuProps = (row: HierarchyRow) => (openMenu ? { onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMenu(row, e.clientX, e.clientY); } } : {});
   const fromContext = useContext(ReportFormatContext);
   const formatValue = formatProp ?? fromContext ?? undefined;
   const visible = filterCollapsed(rows, collapsedNames);
@@ -120,6 +124,7 @@ export function ReportAccountRows({
                     <button
                       type="button"
                       onClick={() => onDrillAmount(row)}
+                      {...menuProps(row)}
                       aria-label={`View transactions for ${row.label}`}
                       className="text-[var(--color-link-text)] hover:underline"
                     >
@@ -137,6 +142,7 @@ export function ReportAccountRows({
                 <button
                   type="button"
                   onClick={() => onDrillAmount(row)}
+                  {...menuProps(row)}
                   aria-label={`View transactions for ${row.label}`}
                   className="text-[var(--color-link-text)] hover:underline"
                 >

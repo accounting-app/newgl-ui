@@ -16,10 +16,10 @@ import {
 } from "@/constants/ui";
 import { REPORT_NAV_ITEMS } from "@/constants/reports";
 import type { ReportType } from "@/constants/reports";
-import { buildHierarchyRowsMulti, neededParentNames } from "@/lib/accounting/account-hierarchy";
+import { buildHierarchyRowsMulti, neededParentNames, type HierarchyRow } from "@/lib/accounting/account-hierarchy";
 import type { ReportValueColumn } from "@/components/reports/report-account-rows";
 import { ReportSection } from "@/components/reports/report-section";
-import { ReportAccountRows, ReportFormatContext, ReportRowNotesContext, type FormatValue } from "@/components/reports/report-account-rows";
+import { ReportAccountRows, ReportFormatContext, ReportRowMenuContext, ReportRowNotesContext, type FormatValue } from "@/components/reports/report-account-rows";
 import { ProfitLossTable } from "@/components/reports/profit-loss-table";
 import { ReportHeaderBar } from "@/components/reports/report-header-bar";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
@@ -752,6 +752,15 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     setToDate(value);
   }
 
+  // RightTool right-click on a number: view the transactions, or open that account's register.
+  const [rowMenu, setRowMenu] = useState<{ row: HierarchyRow; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!rowMenu) return;
+    const close = () => setRowMenu(null);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [rowMenu]);
+
   const accountById = useMemo(() => {
     const map = new Map<string, Account>();
     accounts.forEach((a) => map.set(a.id, a));
@@ -1121,6 +1130,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     <ReportSettingsContext.Provider value={settings}>
     <ReportFormatContext.Provider value={formatRow}>
     <ReportRowNotesContext.Provider value={reconciledNotes}>
+    <ReportRowMenuContext.Provider value={(row, x, y) => setRowMenu({ row, x, y })}>
     <main className="tw-override main bg-[var(--color-container-background-primary)] text-sm text-[var(--color-text-primary)]">
       <ReportHeaderBar
         period={reportPeriod}
@@ -1150,6 +1160,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           { label: "Copy Report to Clipboard", onSelect: () => void copyReport() },
           { label: "Print", onSelect: () => window.print() },
           { label: "Print Landscape", onSelect: () => printLandscape() },
+          { label: settings.visual.totalColumn ? "Hide Total column" : "Show Total column", onSelect: () => setSettings({ ...settings, visual: { ...settings.visual, totalColumn: !settings.visual.totalColumn } }) },
           { label: isPl ? "Open Balance Sheet (same dates)" : "Open Profit and Loss (same dates)", onSelect: () => router.push(`${isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}${reportQueryString ? `?${reportQueryString}` : ""}`) }
         ]}
         onCustomize={() => setCustomizing(true)}
@@ -1171,6 +1182,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           setDensity(saved.density);
         }}
         onDeletePreset={(id) => setSavedReports((current) => removeReport(current, id))}
+        onRenamePreset={(id, name) => setSavedReports((current) => current.map((r) => (r.id === id ? { ...r, name } : r)))}
+        onUpdatePreset={(id) => { setSavedReports((current) => current.map((r) => (r.id === id ? { ...r, state: { reportPeriod, fromDate, toDate, accountingMethod, displayColumnsBy, compareTo, settings, density } } : r))); toast({ variant: "success", title: "Saved report updated" }); }}
       >
         {tabs}
       </ReportHeaderBar>
@@ -1481,6 +1494,17 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         />
       ) : null}
     </main>
+    {rowMenu ? (() => {
+      const account = accounts.find((a) => a.name === rowMenu.row.label || a.name === rowMenu.row.fullName);
+      return (
+        <ul role="menu" style={{ left: Math.min(rowMenu.x, window.innerWidth - 220), top: rowMenu.y }} className="fixed z-[200] w-52 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 text-sm shadow-lg">
+          <li className="px-3 py-1 text-xs text-[var(--color-icon-secondary)]">{rowMenu.row.label}</li>
+          {account ? <li><button type="button" role="menuitem" onClick={() => router.push(`/register?accountId=${account.id}`)} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-action-passive-subtle-hover)]">Open register</button></li> : <li className="px-3 py-1.5 text-[var(--color-icon-secondary)]">No register for this row</li>}
+          <li><button type="button" role="menuitem" onClick={() => window.open(account ? `/register?accountId=${account.id}` : "#", "_blank")} disabled={!account} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-action-passive-subtle-hover)] disabled:opacity-40">Open register in a new tab</button></li>
+        </ul>
+      );
+    })() : null}
+    </ReportRowMenuContext.Provider>
     </ReportRowNotesContext.Provider>
     </ReportFormatContext.Provider>
     </ReportSettingsContext.Provider>

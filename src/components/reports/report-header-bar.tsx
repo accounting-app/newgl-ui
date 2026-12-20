@@ -36,6 +36,9 @@ type Props = {
   presets?: { id: string; name: string }[];
   onRunPreset?: (id: string) => void;
   onDeletePreset?: (id: string) => void;
+  /** Preset editor: rename a saved version, or overwrite it with what the report shows now. */
+  onRenamePreset?: (id: string, name: string) => void;
+  onUpdatePreset?: (id: string) => void;
   /** "Save As": keep the report as it is now under a name. */
   onSaveAs?: (name: string) => void;
   /** Row under the toolbar, e.g. the report tabs. */
@@ -55,7 +58,7 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-export function ReportHeaderBar({ period, from, to, onPeriod, onFrom, onTo, onStep, method, onMethod, moreOptions, actions, onCustomize, presets = [], onRunPreset, onDeletePreset, onSaveAs, children }: Props) {
+export function ReportHeaderBar({ period, from, to, onPeriod, onFrom, onTo, onStep, method, onMethod, moreOptions, actions, onCustomize, presets = [], onRunPreset, onDeletePreset, onRenamePreset, onUpdatePreset, onSaveAs, children }: Props) {
   const [saving, setSaving] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [collapsed, setCollapsed] = useState(false);
@@ -147,6 +150,8 @@ export function ReportHeaderBar({ period, from, to, onPeriod, onFrom, onTo, onSt
                   {presets.map((p) => (
                     <div key={p.id} className="flex items-center justify-between px-5 py-2 text-sm hover:bg-[var(--color-container-background-secondary)]">
                       <button type="button" role="menuitem" onClick={() => { closeMenu(); onRunPreset?.(p.id); }} className="flex-1 text-left text-[var(--color-qbo-link)]">{p.name}</button>
+                      {onUpdatePreset ? <button type="button" aria-label={`Update ${p.name} with the current report`} onClick={() => onUpdatePreset(p.id)} className="ml-3 text-xs text-[var(--color-icon-secondary)] hover:underline">Update</button> : null}
+                      {onRenamePreset ? <button type="button" aria-label={`Rename ${p.name}`} onClick={() => { const name = window.prompt("New name for this saved report", p.name)?.trim(); if (name) onRenamePreset(p.id, name); }} className="ml-3 text-xs text-[var(--color-icon-secondary)] hover:underline">Rename</button> : null}
                       <button type="button" aria-label={`Delete ${p.name}`} onClick={() => onDeletePreset?.(p.id)} className="ml-3 text-xs text-[var(--color-icon-secondary)] hover:underline">Delete</button>
                     </div>
                   ))}
