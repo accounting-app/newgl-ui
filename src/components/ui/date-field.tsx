@@ -52,7 +52,7 @@ export function DateField({ value, onChange, id, className = "", disabled }: { v
         }}
         onBlur={commit}
         onKeyDown={(event) => event.key === "Enter" && commit()}
-        className={`${INPUT_BASE_CLASSES} h-9 w-full rounded pl-3 pr-9 text-sm`}
+        className={`${INPUT_BASE_CLASSES} h-8 w-full rounded pl-3 pr-9 text-[13px]`}
       />
       <button
         type="button"

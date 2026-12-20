@@ -51,7 +51,7 @@ export function ImportConfirmDialog({
         className="mx-4 w-full max-w-[440px] rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-6 shadow-lg outline-none"
       >
         <p className="text-base font-medium text-[var(--color-text-primary)]">
-          New GL will import {transactionCount} transaction{transactionCount === 1 ? "" : "s"} using the
+          newgl will import {transactionCount} transaction{transactionCount === 1 ? "" : "s"} using the
           fields you chose. Do you want to import now?
         </p>
         <div className="mt-6 flex items-center justify-end gap-2">

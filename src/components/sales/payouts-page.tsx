@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast/toast-context";
@@ -15,6 +16,7 @@ const STATUS_LABEL: Record<string, string> = { paid: "Paid", pending: "Pending",
 // that setup and, once connected, shows the balance and the payouts Stripe has made.
 export function PayoutsPage() {
   const { toast } = useToast();
+  const router = useRouter();
   const [status, setStatus] = useState<PaymentStatus | null>(null);
   const [payouts, setPayouts] = useState<PayoutsResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,6 +36,8 @@ export function PayoutsPage() {
   }, [load]);
 
   async function connect() {
+    // First time: the QuickBooks-style setup form. After that, "Continue setup" goes straight back to Stripe.
+    if (!status?.connected) return router.push("/paymentsactivation?p_prioritycode=getpaidonline");
     setBusy(true);
     try {
       window.location.href = (await startPaymentSetup()).url;

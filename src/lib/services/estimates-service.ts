@@ -4,7 +4,22 @@ import { request } from "@/lib/services/http-service-container";
 
 // Estimates for the caller's CURRENTLY ACTIVE company (see newgl-api's
 // estimates.ts). Phase 1.5, Step 8 -- metadata-only, no ledger impact.
-export type EstimateStatus = "OPEN" | "ACCEPTED" | "DECLINED";
+export type EstimateStatus = "OPEN" | "ACCEPTED" | "DECLINED" | "CLOSED";
+
+export type EstimateAdjustment = { type: "PERCENT" | "AMOUNT"; value: number };
+export type EstimateDetails = {
+  paymentInstructions?: string;
+  statementMemo?: string;
+  shipTo?: string;
+  acceptedBy?: string;
+  acceptedDate?: string;
+  delivery?: "NONE" | "PRINT_LATER" | "SEND_LATER";
+  template?: "standard" | "modern";
+  discount?: EstimateAdjustment;
+  shippingFee?: number;
+  /** A deposit to ask for when the estimate is accepted. It does not change the total. */
+  deposit?: EstimateAdjustment;
+};
 
 export type Estimate = {
   id: string;
@@ -20,6 +35,7 @@ export type Estimate = {
   memo?: string;
   status: EstimateStatus;
   createdAt: string;
+  details?: EstimateDetails;
 };
 
 export type CreateEstimateInput = {
@@ -33,6 +49,7 @@ export type CreateEstimateInput = {
   lines?: DocumentLine[];
   taxRate?: number;
   memo?: string;
+  details?: EstimateDetails;
 };
 
 export type UpdateEstimateInput = Partial<CreateEstimateInput> & { status?: EstimateStatus };

@@ -1,4 +1,4 @@
-import { Banknote, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, ScrollText, ShoppingCart, Sparkles, Users, Wallet } from "lucide-react";
+import { Banknote, Link2, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, ScrollText, ShoppingCart, Sparkles, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type AppNavItem = {
@@ -11,6 +11,8 @@ export type AppNavItem = {
    * working sections -- no locked placeholders -- but the rendering
    * support for this stays in the layout/flyout in case that changes. */
   locked?: boolean;
+  /** Listed but not clickable, for a screen that is switched off for now. */
+  disabled?: boolean;
 };
 
 export type AppCategory = {
@@ -56,8 +58,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Expense Transactions", href: "/all-apps/expenses-bills/expense-transactions", icon: Receipt },
       { label: "Vendors", href: "/all-apps/expenses-bills/vendors", icon: Users },
       { label: "Bills", href: "/all-apps/expenses-bills/bills", icon: FileStack },
-      { label: "Purchase Orders", href: "/all-apps/expenses-bills/purchase-orders", icon: FileText },
-      { label: "Mileage", href: "/all-apps/expenses-bills/mileage", icon: Car },
+      // Purchase Orders is hidden from this menu for now (QBO's list here has none). The page and its data are untouched.
+      { label: "Mileage", href: "/all-apps/expenses-bills/mileage", icon: Car, disabled: true },
       // QBO reaches the same Contractors screen from both Expenses & Bills
       // and Team via the same base URL with a distinguishing query param
       // (?jobId=expenses vs ?jobId=team) -- same underlying data, but only
@@ -73,8 +75,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
     label: "Sales & Get Paid",
     icon: ShoppingCart,
     items: [
-      // Payment links and Sales channels stay out entirely (QBO's own
-      // premium items in this category) -- see QBO_FREE_FEATURES_PLAN.md.
+      // Payment links is listed like QBO but switched off until Stripe is connected; Sales channels stay out
+      // entirely (QBO's own premium item) -- see QBO_FREE_FEATURES_PLAN.md.
       { label: "Overview", href: "/all-apps/sales-get-paid", icon: LayoutGrid },
       { label: "Sales Transactions", href: "/all-apps/sales-get-paid/sales-transactions", icon: Receipt },
       { label: "Invoices", href: "/all-apps/sales-get-paid/invoices", icon: FileText },
@@ -82,7 +84,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       // product, not something we can brand as ours (same reasoning as
       // "Find an Expert" standing in for "Intuit Experts").
       { label: "Payouts", href: "/all-apps/sales-get-paid/payouts", icon: Wallet },
-      { label: "Products & Services", href: "/all-apps/sales-get-paid/products-services", icon: Package }
+      { label: "Products & Services", href: "/all-apps/sales-get-paid/products-services", icon: Package },
+      { label: "Payment Links", href: "/paymentrequests", icon: Link2, disabled: true }
     ]
   },
   {

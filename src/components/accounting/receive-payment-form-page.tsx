@@ -3,12 +3,13 @@
 import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, CircleHelp } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { MoreMenu, useTransactionPrint } from "@/components/accounting/transaction-actions";
 import { FullScreenFormShell, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
 import { type CreditFilter, type CreditSort, type DocFilter, type DocSort, CREDIT_VIEW, filterAndSortCredits, filterAndSortDocs, CreditsTable, ListCount, ListTools, MoreFieldsButton, OpenDocumentsTable, useExtraColumns, RT_BUTTON, SECTION_TITLE } from "@/components/accounting/payment-form-parts";
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
+import { BrandLogos } from "@/components/sales/brand-logos";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
@@ -66,7 +67,8 @@ export function ReceivePaymentFormPage() {
   const [creditSearch, setCreditSearch] = useState("");
   const [creditFilter, setCreditFilter] = useState<CreditFilter>("all");
   const [creditSort, setCreditSort] = useState<CreditSort>("newest");
-  const [customer, setCustomer] = useState("");
+  // ?customer=<name> comes from "Receive payment" on the invoices list.
+  const [customer, setCustomer] = useState(params.get("customer") ?? "");
   const [charge, setCharge] = useState(false);
   const [date, setDate] = useState(() => localTodayIso());
   const [refNo, setRefNo] = useState("");
@@ -398,23 +400,26 @@ export function ReceivePaymentFormPage() {
             <div className="flex flex-wrap gap-8 px-5 py-5">
               <div className="w-[290px] space-y-6">
                 <label className="flex cursor-pointer items-start gap-3">
-                  <input type="radio" name="pay-mode" checked readOnly className="mt-1 h-5 w-5 accent-[var(--color-ui-primary)]" />
+                  <input type="radio" name="pay-mode" checked={!charge} onChange={() => setCharge(false)} className="mt-1 h-5 w-5 accent-[var(--color-ui-primary)]" />
                   <span><span className="block text-lg text-[var(--color-text-global)]">Record payment</span><span className="text-sm">Received via check, cash, other</span></span>
                 </label>
-                <label className="flex cursor-not-allowed items-start gap-3 opacity-60" title="Charging cards isn't available yet">
-                  <input type="radio" name="pay-mode" checked={false} disabled className="mt-1 h-5 w-5" />
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input type="radio" name="pay-mode" checked={charge} onChange={() => setCharge(true)} className="mt-1 h-5 w-5 accent-[var(--color-ui-primary)]" />
                   <span>
-                    <span className="block text-lg text-[var(--color-text-global)]">Charge new payment</span>
+                    <span className="flex items-center gap-2 text-lg text-[var(--color-text-global)]">Charge new payment <CircleHelp className="h-5 w-5 text-[var(--color-icon-secondary)]" aria-hidden="true" /></span>
                     <span className="text-sm">Process a card or ACH bank transfer</span>
-                    <span className="mt-3 flex gap-1.5">
-                      {["VISA", "MC", "DISCOVER", "BANK"].map((brand) => (
-                        <span key={brand} className="rounded border border-[var(--color-container-border-secondary)] px-1.5 py-1 text-[10px] font-bold">{brand}</span>
-                      ))}
-                    </span>
+                    <span className="mt-3 block"><BrandLogos small /></span>
                   </span>
                 </label>
               </div>
-              <div className="grid min-w-[420px] flex-1 grid-cols-2 gap-x-6 gap-y-4">
+              {charge ? (
+                <div className="min-w-[420px] flex-1 rounded-xl bg-[var(--color-container-background-accent)] p-8">
+                  <h3 className="text-xl font-semibold text-[var(--color-text-global)]">Process payments on open invoices</h3>
+                  <p className="mt-3 max-w-xl text-lg">Charge debit and credit cards or process ACH bank payments. Your books update automatically when your customer pays through an invoice&apos;s payment link.</p>
+                  <button type="button" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")} className="mt-6 rounded-md border-2 border-[var(--color-ui-primary)] px-5 py-2.5 text-xl text-[var(--color-ui-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]">Activate payments</button>
+                </div>
+              ) : null}
+              <div className={`${charge ? "hidden" : ""} grid min-w-[420px] flex-1 grid-cols-2 gap-x-6 gap-y-4`}>
                 <div>
                   <label className={LABEL} htmlFor="rp-date">Payment Date</label>
                   <DateField id="rp-date" value={date} onChange={setDate} />

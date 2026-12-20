@@ -41,8 +41,8 @@ const startingLines = () => [blankLine(), blankLine()];
 const DEPOSIT_CATEGORIES = new Set<Account["category"]>(["BANK", "OTHER_CURRENT_ASSET"]);
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const PLAIN_BUTTON = "rounded-md border border-[var(--color-button-border)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
-const RT_BUTTON = "rounded-md border border-[var(--color-negative)] px-3 py-1.5 text-sm text-[var(--color-negative)] hover:bg-[var(--color-action-passive-subtle-hover)]";
-const RT_LINK = "text-left text-base font-medium text-[var(--color-negative)] hover:underline disabled:cursor-not-allowed disabled:opacity-50";
+const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+const RT_LINK = "text-left text-base font-medium text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:opacity-50";
 const CELL = "border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-2";
 const CELL_INPUT = `${INPUT_BASE_CLASSES} h-9 rounded px-3 text-sm`;
 

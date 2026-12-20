@@ -53,7 +53,7 @@ const METHODS_KEY = "newgl:payment-methods:v1";
 // Accounts you can pay an expense from: bank, card, and other current asset/liability accounts.
 const PAYMENT_CATEGORIES = new Set<Account["category"]>(["BANK", "CREDIT_CARD", "OTHER_CURRENT_ASSET", "OTHER_CURRENT_LIABILITY"]);
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
-const RT_BUTTON = "rounded-md border border-[var(--color-negative)] px-3 py-1.5 text-sm text-[var(--color-negative)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const PLAIN_BUTTON = "rounded-md border border-[var(--color-button-border)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 // Transaction types the "Copy options" panel can copy this expense into (QBO's list).
 const COPY_TARGETS = ["Bill", "Check", "Credit Card Credit", "Credit Memo", "Delayed Charge", "Delayed Credit", "Estimate", "Expense", "Invoice", "Journal Entry", "Purchase Order", "Refund Receipt", "Sales Order", "Sales Receipt", "Vendor Credit"];
@@ -63,7 +63,7 @@ const TAGS_KEY = "newgl:expense-use-tags:v1";
 type Columns = { description: boolean; amount: boolean; class: boolean };
 const COPY_ICON_BUTTON = "flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const CHECKBOX = "h-5 w-5 cursor-pointer rounded accent-[var(--color-ui-primary)] disabled:cursor-not-allowed";
-const RT_LINK = "text-left text-sm font-semibold text-[var(--color-negative)] hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
+const RT_LINK = "text-left text-sm font-semibold text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
 
 const OUTLINE_BUTTON = "rounded-md border-2 border-[var(--color-ui-primary)] px-4 py-1.5 font-medium text-[var(--color-ui-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const FOOTER_LINK = "font-medium text-[var(--color-ui-primary)] hover:underline";

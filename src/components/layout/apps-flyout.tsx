@@ -76,11 +76,11 @@ export function AppsFlyout({ onNavigate }: AppsFlyoutProps) {
                 <div className="absolute left-[calc(100%-10px)] top-0 z-50 w-64 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-2 shadow-lg">
                   {category.items.map((item) => {
                     const ItemIcon = item.icon;
-                    if (item.locked) {
+                    if (item.locked || item.disabled) {
                       return (
                         <div
                           key={`${item.href}-${item.label}`}
-                          title="Not available on this plan"
+                          title={item.disabled ? "Not available yet" : "Not available on this plan"}
                           role="menuitem"
                           aria-disabled="true"
                           className="flex cursor-not-allowed items-center justify-between gap-3 px-4 py-2.5 text-sm text-[var(--color-text-disabled)]"
@@ -89,7 +89,7 @@ export function AppsFlyout({ onNavigate }: AppsFlyoutProps) {
                             <ItemIcon className="h-4 w-4" aria-hidden="true" />
                             {item.label}
                           </span>
-                          <Gem className="h-4 w-4" aria-hidden="true" />
+                          {item.locked ? <Gem className="h-4 w-4" aria-hidden="true" /> : null}
                         </div>
                       );
                     }
@@ -131,14 +131,14 @@ export function CategoryFlyout({ category, title, onNavigate }: CategoryFlyoutPr
       <p className="px-4 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">{title}</p>
       {category.items.map((item) => {
         const ItemIcon = item.icon;
-        if (item.locked) {
+        if (item.locked || item.disabled) {
           return (
-            <div key={`${item.href}-${item.label}`} title="Not available on this plan" role="menuitem" aria-disabled="true" className="flex cursor-not-allowed items-center justify-between gap-3 px-4 py-2.5 text-sm text-[var(--color-text-disabled)]">
+            <div key={`${item.href}-${item.label}`} title={item.disabled ? "Not available yet" : "Not available on this plan"} role="menuitem" aria-disabled="true" className="flex cursor-not-allowed items-center justify-between gap-3 px-4 py-2.5 text-sm text-[var(--color-text-disabled)]">
               <span className="flex items-center gap-3">
                 <ItemIcon className="h-4 w-4" aria-hidden="true" />
                 {item.label}
               </span>
-              <Gem className="h-4 w-4" aria-hidden="true" />
+              {item.locked ? <Gem className="h-4 w-4" aria-hidden="true" /> : null}
             </div>
           );
         }

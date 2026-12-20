@@ -7,7 +7,9 @@ import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-heade
 import { dueStatus } from "@/lib/accounting/due-status";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, HelpCircle, MessageSquarePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Filter, GripVertical, HelpCircle, Maximize, MessageSquarePlus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { periodRange, type SpendPeriod } from "@/lib/expenses/spend";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,18 +38,37 @@ function formatMoney(value: number): string {
 const STATUS_LABEL: Record<BillStatus, string> = { DRAFT: "For review", OPEN: "Unpaid", PAID: "Paid" };
 const TABS: BillStatus[] = ["DRAFT", "OPEN", "PAID"];
 
-type ColumnId = "source" | "vendor" | "billNo" | "billDate" | "category" | "dueDate" | "billAmount";
+type ColumnId = "vendor" | "dueDate" | "billAmount" | "openBalance" | "status" | "source" | "billNo" | "billDate" | "category" | "class" | "location" | "memo";
 const COLUMN_LABELS: Record<ColumnId, string> = {
-  source: "Source",
   vendor: "Vendor",
-  billNo: "Bill No",
+  dueDate: "Due Date",
+  billAmount: "Bill Amount",
+  openBalance: "Open Balance",
+  status: "Status",
+  source: "Source",
+  billNo: "Bill No.",
   billDate: "Bill Date",
   category: "Category",
-  dueDate: "Due Date",
-  billAmount: "Bill Amount"
+  class: "Class",
+  location: "Location",
+  memo: "Memo"
 };
-const DEFAULT_COLUMN_ORDER: ColumnId[] = ["source", "vendor", "billNo", "billDate", "category", "dueDate", "billAmount"];
-const SORTABLE_COLUMNS: ColumnId[] = ["vendor", "billNo", "billDate", "category", "dueDate", "billAmount"];
+const DEFAULT_COLUMN_ORDER: ColumnId[] = ["vendor", "dueDate", "billAmount", "openBalance", "status", "source", "billNo", "billDate", "category", "class", "location", "memo"];
+const DEFAULT_HIDDEN_COLUMNS: ColumnId[] = ["source", "billNo", "billDate", "category", "class", "location", "memo"];
+const SORTABLE_COLUMNS: ColumnId[] = DEFAULT_COLUMN_ORDER.filter((id) => id !== "source");
+const AMOUNT_COLUMNS: ColumnId[] = ["billAmount", "openBalance"];
+
+type DatePreset = "all" | "custom" | Exclude<SpendPeriod, "last-30">;
+const DATE_PRESET_LABELS: Record<DatePreset, string> = {
+  all: "All dates",
+  "this-month": "This Month",
+  "this-quarter": "This Quarter",
+  "this-year": "This Year",
+  "last-month": "Last Month",
+  "last-quarter": "Last Quarter",
+  "last-year": "Last Year",
+  custom: "Custom"
+};
 const ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100];
 
 type ListSettings = {
@@ -61,13 +82,20 @@ type ListSettings = {
 };
 const DEFAULT_LIST_SETTINGS: ListSettings = {
   columnOrder: DEFAULT_COLUMN_ORDER,
-  hiddenColumns: [],
-  sortKey: "vendor",
+  hiddenColumns: DEFAULT_HIDDEN_COLUMNS,
+  sortKey: "dueDate",
   sortDir: "asc",
   rowsPerPage: 10,
   rowHeight: "comfortable",
   alternateRowColor: false
 };
+
+/** Settings saved before a column existed lack it: it is added, and hidden if it is one of the optional ones. */
+function normalizeSettings(saved: ListSettings): ListSettings {
+  const missing = DEFAULT_COLUMN_ORDER.filter((id) => !saved.columnOrder.includes(id));
+  if (missing.length === 0) return saved;
+  return { ...saved, columnOrder: [...saved.columnOrder, ...missing], hiddenColumns: [...saved.hiddenColumns, ...missing.filter((id) => DEFAULT_HIDDEN_COLUMNS.includes(id))] };
+}
 
 // Phase 1.5, Step 3: real persistence, and paying/entering a bill now
 // posts a real beancount transaction (see @/lib/hooks/use-bills and
@@ -104,11 +132,25 @@ export function BillsPage() {
   const filterRef = useRef<HTMLDivElement>(null);
   const [vendorFilter, setVendorFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [datePreset, setDatePreset] = useState<DatePreset>("this-year");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  // QuickBooks opens on the current year's bills; the chip under the filters clears it.
+  const dateRange = useMemo(() => {
+    if (datePreset === "all") return null;
+    if (datePreset === "custom") return customFrom || customTo ? { from: customFrom || "0000-01-01", to: customTo || "9999-12-31" } : null;
+    // The whole month, quarter or year, not just up to today: bills can be dated ahead.
+    const range = periodRange(datePreset, localTodayIso());
+    if (!datePreset.startsWith("this-")) return range;
+    const [year, month] = range.from.split("-").map(Number);
+    const span = datePreset === "this-year" ? 12 : datePreset === "this-quarter" ? 3 : 1;
+    return { from: range.from, to: new Date(Date.UTC(year, month - 1 + span, 0)).toISOString().slice(0, 10) };
+  }, [datePreset, customFrom, customTo]);
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
   const [minAmount, setMinAmount] = useState("");
   const [maxAmount, setMaxAmount] = useState("");
-  const activeFilterCount = [vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount].filter((v) => v !== "").length;
+  const activeFilterCount = [categoryFilter, dueFrom, dueTo, minAmount, maxAmount].filter((v) => v !== "").length;
   function resetFilters() {
     setVendorFilter("");
     setCategoryFilter("");
@@ -212,7 +254,6 @@ export function BillsPage() {
   // -- New bill (via the shared full-screen form, real save) + Pay bills --
   const [showNewBillModal, setShowNewBillModal] = useState(false);
   const [showPayBills, setShowPayBills] = useState(false);
-  const [addBillMenuOpen, setAddBillMenuOpen] = useState(false);
   const [newBillVendorId, setNewBillVendorId] = useState("");
   // "Copy to Bill" from the expense form leaves its payee, memo and lines here (opened with ?copy=1).
   const [billDraft, setBillDraft] = useState<BillDraft | null>(null);
@@ -251,7 +292,10 @@ export function BillsPage() {
       setShowNewBillModal(true);
     }
     if (params.get("pay") === "1") setShowPayBills(true);
-    if (params.has("new") || params.has("pay")) window.history.replaceState(null, "", window.location.pathname);
+    // The overview's funnel cards open their own tab.
+    const linkedTab = ({ "for-review": "DRAFT", unpaid: "OPEN", paid: "PAID" } as const)[params.get("tab") ?? ""];
+    if (linkedTab) setTab(linkedTab);
+    if (params.has("new") || params.has("pay") || params.has("tab")) window.history.replaceState(null, "", window.location.pathname);
   }, []);
   // The copied bill opens once the vendors are loaded, so its vendor can be picked by name.
   useEffect(() => {
@@ -260,18 +304,12 @@ export function BillsPage() {
     setNewBillVendorId(vendors.find((v) => v.name === billDraft?.payee)?.id ?? "");
     setShowNewBillModal(true);
   }, [copyPending, vendorsHydrated, vendors, billDraft]);
-  const addBillMenuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (addBillMenuRef.current && !addBillMenuRef.current.contains(event.target as Node)) setAddBillMenuOpen(false);
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   // -- Customize (sort/rows/columns), persisted per company --
   const settingsKey = activeCompany ? companyScopedKey(activeCompany.name, "bills-list-settings") : "newgl:phase1:pending:bills-list-settings";
-  const [listSettings, setListSettings] = usePersistedJSON<ListSettings>(settingsKey, DEFAULT_LIST_SETTINGS);
+  const [savedSettings, setSavedSettings] = usePersistedJSON<ListSettings>(settingsKey, DEFAULT_LIST_SETTINGS);
+  const listSettings = useMemo(() => normalizeSettings(savedSettings), [savedSettings]);
+  const setListSettings = (update: (current: ListSettings) => ListSettings) => setSavedSettings((current) => update(normalizeSettings(current)));
+  const [openSections, setOpenSections] = useState({ sort: false, rows: false, columns: true });
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const dragColumnRef = useRef<ColumnId | null>(null);
 
@@ -293,8 +331,13 @@ export function BillsPage() {
     setListSettings((current) => ({ ...current, hiddenColumns: checked ? current.hiddenColumns.filter((c) => c !== id) : [...current.hiddenColumns, id] }));
   }
 
+  function toggleFullScreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => toast({ variant: "error", title: "Full screen is not available here" }));
+  }
+
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, listSettings.rowsPerPage]);
+  useEffect(() => setPage(1), [tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, listSettings.rowsPerPage]);
 
   // Extra sort columns (Shift-click a header), applied after the main one.
   const [extraSorts, setExtraSorts] = useState<{ key: ColumnId; dir: "asc" | "desc" }[]>([]);
@@ -324,6 +367,7 @@ export function BillsPage() {
         b.status === tab &&
         (vendorFilter === "" || b.vendorId === vendorFilter) &&
         (categoryFilter === "" || b.categoryAccountId === categoryFilter) &&
+        (!dateRange || (b.billDate >= dateRange.from && b.billDate <= dateRange.to)) &&
         (dueFrom === "" || b.dueDate >= dueFrom) &&
         (dueTo === "" || b.dueDate <= dueTo) &&
         (min === null || !Number.isFinite(min) || b.amount >= min) &&
@@ -336,6 +380,11 @@ export function BillsPage() {
       if (key === "category") return (categoryNameById.get(a.categoryAccountId ?? "") ?? "").localeCompare(categoryNameById.get(b.categoryAccountId ?? "") ?? "");
       if (key === "dueDate") return a.dueDate.localeCompare(b.dueDate);
       if (key === "billAmount") return a.amount - b.amount;
+      if (key === "openBalance") return a.openBalance - b.openBalance;
+      if (key === "status") return columnValue("status", a).localeCompare(columnValue("status", b));
+      if (key === "class") return (a.className ?? "").localeCompare(b.className ?? "");
+      if (key === "location") return (a.location ?? "").localeCompare(b.location ?? "");
+      if (key === "memo") return (a.memo ?? "").localeCompare(b.memo ?? "");
       return 0;
     };
     const order = [{ key: listSettings.sortKey, dir: listSettings.sortDir }, ...extraSorts];
@@ -346,11 +395,11 @@ export function BillsPage() {
       }
       return 0;
     });
-  }, [bills, tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, listSettings, extraSorts, vendorNameById, categoryNameById]);
+  }, [bills, tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, listSettings, extraSorts, vendorNameById, categoryNameById]);
 
   // -- Row selection and batch actions --
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  useEffect(() => setSelected(new Set()), [tab, vendorFilter, categoryFilter, dueFrom, dueTo, minAmount, maxAmount, page]);
+  useEffect(() => setSelected(new Set()), [tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, page]);
   function toggleRow(id: string) {
     setSelected((current) => {
       const next = new Set(current);
@@ -413,6 +462,16 @@ export function BillsPage() {
         return formatUsDate(bill.dueDate);
       case "billAmount":
         return formatMoney(bill.amount);
+      case "openBalance":
+        return formatMoney(bill.openBalance);
+      case "status":
+        return bill.status === "OPEN" ? dueStatus(bill.dueDate, localTodayIso()).label : STATUS_LABEL[bill.status];
+      case "class":
+        return bill.className || "--";
+      case "location":
+        return bill.location || "--";
+      case "memo":
+        return bill.memo || "--";
     }
   }
 
@@ -422,80 +481,91 @@ export function BillsPage() {
 
   return (
     <>
-      <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Bills" />
-      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE_CLASS}>Bills</h1>
-        <div className="flex items-center gap-4">
-          <FeedbackButton className="flex cursor-not-allowed items-center gap-1.5 text-sm font-medium text-[var(--color-text-disabled)]">
+      <div className="flex items-start justify-between gap-3">
+        <PageBreadcrumb section="Expenses &amp; Pay Bills" title="Bills" />
+        <div className="flex items-center gap-4 text-sm text-[var(--color-text-primary)]">
+          <FeedbackButton className="flex items-center gap-1.5 hover:text-[var(--color-text-global)]">
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </FeedbackButton>
-          <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-sm font-medium text-[var(--color-text-disabled)]">
+          <IconButton icon={ExternalLink} label="Open in a new tab" size="sm" onClick={() => window.open(window.location.href, "_blank", "noopener")} />
+          <IconButton icon={Maximize} label="Full screen" size="sm" onClick={toggleFullScreen} />
+        </div>
+      </div>
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE_CLASS}>Bills</h1>
+        <div className="flex items-center gap-4">
+          <button type="button" disabled title="Not available yet" className="cursor-not-allowed text-base font-medium text-[var(--color-text-disabled)]">
             Manage email settings
           </button>
           <Button variant="secondary" onClick={() => setShowPayBills(true)}>
             Pay bills
           </Button>
-          <div className="relative" ref={addBillMenuRef}>
-            <div className="flex overflow-hidden rounded-md">
-              <Button variant="primary" className="rounded-r-none" onClick={() => setShowNewBillModal(true)}>
+          <DropdownMenu
+            items={[{ label: "Create bill", onSelect: () => setShowNewBillModal(true) }]}
+            trigger={(props) => (
+              <Button variant="primary" {...props}>
                 Add bill
+                <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" />
               </Button>
-              <Button variant="primary" className="rounded-l-none border-l border-l-white/20 px-2" aria-label="More add-bill options" onClick={() => setAddBillMenuOpen((v) => !v)}>
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-            {addBillMenuOpen ? (
-              <div className="absolute right-0 top-full z-20 mt-1 w-36 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 shadow-lg">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddBillMenuOpen(false);
-                    setShowNewBillModal(true);
-                  }}
-                  className="block w-full px-3 py-1.5 text-left text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
-                >
-                  Create bill
-                </button>
-              </div>
-            ) : null}
+            )}
+          />
+        </div>
+      </div>
+
+      <div className="mb-6 flex gap-2 border-b border-[var(--color-divider-tertiary)]">
+        {TABS.map((status) => (
+          <button
+            key={status}
+            type="button"
+            onClick={() => setTab(status)}
+            className={`-mb-px border-b-2 px-4 py-3 text-base transition-colors ${
+              tab === status ? "border-[var(--color-ui-primary)] text-[var(--color-text-global)]" : "border-transparent text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
+            }`}
+          >
+            {STATUS_LABEL[status]}
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="w-[240px]">
+            <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Vendor</span>
+            <Select value={vendorFilter} onChange={setVendorFilter} options={[{ value: "", label: "All" }, ...vendorOptions]} placeholder="All" allowCustomValue={false} />
           </div>
-        </div>
-      </div>
-
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex gap-1 rounded-lg border border-[var(--color-divider-tertiary)] p-1">
-          {TABS.map((status) => (
-            <button
-              key={status}
-              type="button"
-              onClick={() => setTab(status)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                tab === status ? "bg-[var(--color-container-background-accent)] text-[var(--color-text-global)]" : "text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
-              }`}
-            >
-              {STATUS_LABEL[status]} {tabCounts[status] ? `(${tabCounts[status]})` : ""}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Bill Date</span>
+            <div className="flex items-center gap-2">
+              <DropdownMenu
+                align="left"
+                items={(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((preset) => ({ label: DATE_PRESET_LABELS[preset], onSelect: () => setDatePreset(preset) }))}
+                trigger={(props) => (
+                  <button type="button" {...props} className="flex h-10 w-[240px] items-center justify-between rounded border border-[var(--color-button-border)] px-3 text-base text-[var(--color-text-global)]">
+                    {DATE_PRESET_LABELS[datePreset]}
+                    <Calendar className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
+                  </button>
+                )}
+              />
+              {datePreset === "custom" ? (
+                <>
+                  <DateField value={customFrom} onChange={setCustomFrom} />
+                  <DateField value={customTo} onChange={setCustomTo} />
+                </>
+              ) : null}
+            </div>
+          </div>
         <div className="relative" ref={filterRef}>
           <button
             type="button"
             onClick={() => setFilterOpen((v) => !v)}
-            className="flex items-center gap-1.5 rounded-full border border-[var(--color-button-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-action-standard-subtle-hover)]"
+            className="flex h-10 items-center gap-2 px-2 text-base text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            <Filter className="h-5 w-5" aria-hidden="true" />
+            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
           </button>
           {filterOpen ? (
             <div className="absolute left-0 top-full z-20 mt-2 w-72 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow-lg">
-              <div className="mb-3 flex flex-col gap-1">
-                <span className="text-xs text-[var(--color-icon-secondary)]">Vendor</span>
-                <Select value={vendorFilter} onChange={setVendorFilter} options={[{ value: "", label: "All vendors" }, ...vendorOptions]} placeholder="All vendors" allowCustomValue={false} optionSize="sm" />
-              </div>
               <div className="mb-3 flex flex-col gap-1">
                 <span className="text-xs text-[var(--color-icon-secondary)]">Category</span>
                 <Select value={categoryFilter} onChange={setCategoryFilter} options={[{ value: "", label: "All categories" }, ...categoryOptions]} placeholder="All categories" allowCustomValue={false} optionSize="sm" />
@@ -525,15 +595,26 @@ export function BillsPage() {
             </div>
           ) : null}
         </div>
+        </div>
         <button
           type="button"
           onClick={() => setCustomizeOpen(true)}
-          className="flex items-center gap-1.5 text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
+          className="flex h-10 items-center gap-2 text-base text-[var(--color-text-primary)] hover:text-[var(--color-text-global)]"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+          <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
           Customize
         </button>
       </div>
+      {dateRange ? (
+        <div className="mb-4">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[var(--color-container-background-accent)] px-4 py-2 text-base text-[var(--color-text-global)]">
+            Bill Date: {formatUsDate(dateRange.from)}-{formatUsDate(dateRange.to)}
+            <button type="button" aria-label="Remove the bill date filter" onClick={() => setDatePreset("all")}>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </span>
+        </div>
+      ) : null}
 
       {showEditForm ? (
         <Card title="Edit bill" className="mb-4">
@@ -600,9 +681,8 @@ export function BillsPage() {
                   onChange={(e) => setSelected(e.target.checked ? new Set(pageRows.map((b) => b.id)) : new Set())}
                 />
               </th>
-              <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Bill</th>
               {visibleColumns.map((id) => (
-                <th key={id} className={`border-l-custom px-2 pb-[5px] pt-2 align-middle ${id === "billAmount" ? "text-right" : "text-left"}`}>
+                <th key={id} className={`border-l-custom px-2 pb-[5px] pt-2 align-middle ${AMOUNT_COLUMNS.includes(id) ? "text-right" : "text-left"}`}>
                   {id === "source" ? (
                     <span className="inline-flex items-center gap-1">
                       {COLUMN_LABELS[id]}
@@ -615,7 +695,7 @@ export function BillsPage() {
                       type="button"
                       onClick={(e) => clickSort(id, e.shiftKey)}
                       title="Click to sort. Shift-click to add a second sort."
-                      className={`flex items-center gap-1 hover:text-[var(--color-text-global)] ${id === "billAmount" ? "ml-auto" : ""}`}
+                      className={`flex items-center gap-1 hover:text-[var(--color-text-global)] ${AMOUNT_COLUMNS.includes(id) ? "ml-auto" : ""}`}
                     >
                       {COLUMN_LABELS[id]}
                       {listSettings.sortKey === id ? <ChevronDown className={`h-3 w-3 transition-transform ${listSettings.sortDir === "asc" ? "rotate-180" : ""}`} aria-hidden="true" /> : null}
@@ -631,36 +711,24 @@ export function BillsPage() {
                   )}
                 </th>
               ))}
-              {tab === "OPEN" ? (
-                <>
-                  <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Open balance</th>
-                  <th className="border-l-custom px-2 pb-[5px] pt-2 text-left align-middle">Status</th>
-                </>
-              ) : null}
               <th className="border-l-custom px-2 pb-[5px] pt-2 text-right align-middle">Action</th>
             </tr>
           </thead>
           <tbody className="content-table">
             {!hydrated ? (
               <tr>
-                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 5 : 3)} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
+                <td colSpan={visibleColumns.length + 2} className="px-3 py-10 text-center text-sm text-[var(--color-text-primary)]">
                   Loading…
                 </td>
               </tr>
             ) : pageRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length + (tab === "OPEN" ? 5 : 3)} className="px-3 py-16 text-center">
+                <td colSpan={visibleColumns.length + 2} className="px-3 py-16 text-center">
                   <p className="text-lg font-semibold text-[var(--color-text-global)]">No bills found</p>
-                  {tab === "DRAFT" ? (
-                    <>
-                      <p className="mt-1 text-sm text-[var(--color-text-disabled)]">Select Upload files to create bills automatically.</p>
-                      <button type="button" onClick={() => setShowNewBillModal(true)} className="mt-1 text-sm text-[var(--color-link-action)] hover:underline">
-                        Upload files
-                      </button>
-                    </>
-                  ) : (
-                    <p className="mt-1 text-sm text-[var(--color-text-disabled)]">Try to change some filters to see more results.</p>
-                  )}
+                  <p className="mt-1 text-base text-[var(--color-text-primary)]">Remove filters to find bills or select Upload files to create bills automatically.</p>
+                  <button type="button" onClick={() => setShowNewBillModal(true)} className="mt-2 text-base text-[var(--color-link-action)] hover:underline">
+                    Upload files
+                  </button>
                 </td>
               </tr>
             ) : (
@@ -674,32 +742,23 @@ export function BillsPage() {
                   <td className={`${cellPadding} align-top`}>
                     <input type="checkbox" className="qbo-checkbox" aria-label="Select bill" checked={selected.has(bill.id)} onChange={() => toggleRow(bill.id)} />
                   </td>
-                  <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-[13px]`}>
-                    <button type="button" onClick={() => startEdit(bill)} className="font-medium text-[var(--color-text-global)] hover:underline">
-                      {bill.billNumber || "Bill"}
-                    </button>
-                  </td>
                   {visibleColumns.map((id) => (
                     <td
                       key={id}
                       className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-[13px] text-[var(--color-text-primary)] ${
-                        id === "billAmount" ? "text-right text-[var(--color-text-global)]" : ""
-                      }`}
+                        AMOUNT_COLUMNS.includes(id) ? "text-right text-[var(--color-text-global)]" : ""
+                      } ${id === "status" && bill.status === "OPEN" && dueStatus(bill.dueDate, localTodayIso()).overdue ? "!text-[var(--color-negative)]" : ""}`}
                     >
-                      {columnValue(id, bill)}
+                      {id === "vendor" ? (
+                        <button type="button" onClick={() => startEdit(bill)} className="text-left font-medium text-[var(--color-text-global)] hover:underline">
+                          {columnValue(id, bill)}
+                        </button>
+                      ) : (
+                        columnValue(id, bill)
+                      )}
                       {id === "billNo" && paymentReferences(bill.payments) ? <span className="block text-xs">Payment ref {paymentReferences(bill.payments)}</span> : null}
                     </td>
                   ))}
-                  {tab === "OPEN" ? (
-                    <>
-                      <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-right text-[13px] text-[var(--color-text-global)]`}>
-                        {formatMoney(bill.openBalance)}
-                      </td>
-                      <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-[13px] ${dueStatus(bill.dueDate, localTodayIso()).overdue ? "text-[var(--color-negative)]" : "text-[var(--color-text-primary)]"}`}>
-                        {dueStatus(bill.dueDate, localTodayIso()).label}
-                      </td>
-                    </>
-                  ) : null}
                   <td className={`border-l border-l-dotted border-l-[var(--color-divider-tertiary)] ${cellPadding} align-top text-right`}>
                     <div className="flex justify-end gap-3 text-[13px]">
                       {bill.status !== "PAID" ? (
@@ -729,6 +788,7 @@ export function BillsPage() {
       <div className="mt-2 flex items-center justify-end gap-3 text-sm text-[var(--color-text-primary)]">
         <span>{sortedFilteredBills.length === 0 ? "0 - 0 of 0 items" : `${pageStart} - ${pageEnd} of ${sortedFilteredBills.length} items`}</span>
         <IconButton icon={ChevronLeft} label="Previous page" size="sm" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} />
+        <span>Page</span>
         <span className="flex h-7 w-8 items-center justify-center rounded border border-[var(--color-divider-tertiary)]">{currentPage}</span>
         <span>of {totalPages}</span>
         <IconButton icon={ChevronRight} label="Next page" size="sm" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} />
@@ -736,137 +796,131 @@ export function BillsPage() {
 
       {customizeOpen ? (
         <div className="fixed inset-0 z-40 flex justify-end">
-          <div className="absolute inset-0 bg-black/20" onClick={() => setCustomizeOpen(false)} />
-          <div className="relative flex h-full w-[380px] max-w-full flex-col overflow-y-auto bg-[var(--color-container-background-primary)] shadow-xl">
-            <div className="flex items-center justify-between border-b border-[var(--color-divider-tertiary)] px-5 py-4">
-              <h2 className="text-lg font-semibold text-[var(--color-text-global)]">Customize</h2>
-              <button type="button" onClick={() => setCustomizeOpen(false)} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
-                <X className="h-5 w-5" aria-hidden="true" />
+          <div className="absolute inset-0 bg-black/30" onClick={() => setCustomizeOpen(false)} />
+          <div className="relative flex h-full w-[560px] max-w-full flex-col bg-[var(--color-container-background-primary)] shadow-xl">
+            <div className="relative flex items-center justify-center px-12 py-5">
+              <h2 className="text-lg text-[var(--color-text-global)]">Table settings</h2>
+              <button type="button" onClick={() => setCustomizeOpen(false)} aria-label="Close" className="absolute right-6 top-1/2 -translate-y-1/2 text-[var(--color-text-global)]">
+                <X className="h-6 w-6" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex-1 px-5 py-4">
-              <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Sort</p>
-              <div className="mb-4 rounded-lg border border-[var(--color-divider-tertiary)] p-3">
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="flex-1">
-                    <Select
-                      value={listSettings.sortKey}
-                      onChange={(v) => setListSettings((c) => ({ ...c, sortKey: v as ColumnId }))}
-                      options={SORTABLE_COLUMNS.map((id) => ({ value: id, label: COLUMN_LABELS[id].toUpperCase() }))}
-                      placeholder="Sort by"
-                      allowCustomValue={false}
-                      optionSize="sm"
-                    />
-                  </div>
-                  <button type="button" onClick={() => setListSettings((c) => ({ ...c, sortKey: DEFAULT_LIST_SETTINGS.sortKey, sortDir: DEFAULT_LIST_SETTINGS.sortDir }))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]">
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <div className="flex-1 overflow-y-auto px-6 pb-6">
+              {(["sort", "rows", "columns"] as const).map((section) => (
+                <div key={section} className="border-b border-[var(--color-divider-tertiary)] py-4 last:border-b-0">
+                  <button
+                    type="button"
+                    aria-expanded={openSections[section]}
+                    onClick={() => setOpenSections((current) => ({ ...current, [section]: !current[section] }))}
+                    className="flex w-full items-center gap-3 text-left text-base font-semibold capitalize text-[var(--color-text-global)]"
+                  >
+                    <ChevronRight className={`h-4 w-4 text-[var(--color-icon-secondary)] transition-transform ${openSections[section] ? "rotate-90" : ""}`} aria-hidden="true" />
+                    {section}
                   </button>
-                </div>
-                <Select
-                  value={listSettings.sortDir}
-                  onChange={(v) => setListSettings((c) => ({ ...c, sortDir: v as "asc" | "desc" }))}
-                  options={[
-                    { value: "asc", label: "Ascending" },
-                    { value: "desc", label: "Descending" }
-                  ]}
-                  placeholder="Direction"
-                  allowCustomValue={false}
-                  optionSize="sm"
-                />
-              </div>
-              {extraSorts.map((sort, index) => (
-                <div key={sort.key} className="mb-4 rounded-lg border border-[var(--color-divider-tertiary)] p-3">
-                  <div className="mb-2 flex items-center gap-2">
-                    <div className="flex-1">
-                      <Select
-                        value={sort.key}
-                        onChange={(v) => setExtraSorts((current) => current.map((x, i) => (i === index ? { ...x, key: v as ColumnId } : x)))}
-                        options={SORTABLE_COLUMNS.filter((id) => id === sort.key || (id !== listSettings.sortKey && !extraSorts.some((x) => x.key === id))).map((id) => ({ value: id, label: COLUMN_LABELS[id].toUpperCase() }))}
-                        placeholder="Then by"
-                        allowCustomValue={false}
-                        optionSize="sm"
-                      />
+
+                  {section === "sort" && openSections.sort ? (
+                    <div className="mt-4">
+                      {[{ key: listSettings.sortKey, dir: listSettings.sortDir, main: true, index: -1 }, ...extraSorts.map((x, index) => ({ ...x, main: false, index }))].map((sort) => {
+                        const used = (id: ColumnId) => id !== sort.key && (id === listSettings.sortKey || extraSorts.some((x) => x.key === id));
+                        const setKey = (key: ColumnId) => (sort.main ? setListSettings((c) => ({ ...c, sortKey: key })) : setExtraSorts((cur) => cur.map((x, i) => (i === sort.index ? { ...x, key } : x))));
+                        const setDir = (dir: "asc" | "desc") => (sort.main ? setListSettings((c) => ({ ...c, sortDir: dir })) : setExtraSorts((cur) => cur.map((x, i) => (i === sort.index ? { ...x, dir } : x))));
+                        return (
+                          <div key={sort.main ? "main" : sort.key} className="mb-3 flex items-center gap-3">
+                            <GripVertical className="h-4 w-4 shrink-0 text-[var(--color-icon-secondary)]" aria-hidden="true" />
+                            <div className="flex-1 rounded border border-[var(--color-divider-tertiary)] p-3 shadow-sm">
+                              <p className="mb-1 text-sm text-[var(--color-text-primary)]">{sort.main ? "Sort by" : "Then by"}</p>
+                              <Select value={sort.key} onChange={(v) => setKey(v as ColumnId)} options={SORTABLE_COLUMNS.filter((id) => !used(id)).map((id) => ({ value: id, label: COLUMN_LABELS[id] }))} placeholder="Sort by" allowCustomValue={false} />
+                              <div className="mt-3">
+                                <Select
+                                  value={sort.dir}
+                                  onChange={(v) => setDir(v as "asc" | "desc")}
+                                  options={[
+                                    { value: "asc", label: "Ascending" },
+                                    { value: "desc", label: "Descending" }
+                                  ]}
+                                  placeholder="Direction"
+                                  allowCustomValue={false}
+                                />
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Remove sort"
+                              onClick={() => (sort.main ? setListSettings((c) => ({ ...c, sortKey: DEFAULT_LIST_SETTINGS.sortKey, sortDir: DEFAULT_LIST_SETTINGS.sortDir })) : setExtraSorts((cur) => cur.filter((_, i) => i !== sort.index)))}
+                              className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]"
+                            >
+                              <Trash2 className="h-5 w-5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        disabled={SORTABLE_COLUMNS.every((id) => id === listSettings.sortKey || extraSorts.some((x) => x.key === id))}
+                        onClick={() => {
+                          const next = SORTABLE_COLUMNS.find((id) => id !== listSettings.sortKey && !extraSorts.some((x) => x.key === id));
+                          if (next) setExtraSorts((current) => [...current, { key: next, dir: "asc" }]);
+                        }}
+                        className="ml-7 flex items-center gap-2 text-base text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)] disabled:no-underline"
+                      >
+                        <span aria-hidden="true">+</span> Add sort
+                      </button>
                     </div>
-                    <button type="button" aria-label="Remove sort" onClick={() => setExtraSorts((current) => current.filter((_, i) => i !== index))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]">
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <Select
-                    value={sort.dir}
-                    onChange={(v) => setExtraSorts((current) => current.map((x, i) => (i === index ? { ...x, dir: v as "asc" | "desc" } : x)))}
-                    options={[{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }]}
-                    placeholder="Direction"
-                    allowCustomValue={false}
-                    optionSize="sm"
-                  />
+                  ) : null}
+
+                  {section === "rows" && openSections.rows ? (
+                    <div className="mt-4 flex flex-col gap-4">
+                      <div className="w-[280px]">
+                        <p className="mb-1 text-sm text-[var(--color-text-primary)]">Rows per page</p>
+                        <Select
+                          value={String(listSettings.rowsPerPage)}
+                          onChange={(v) => setListSettings((c) => ({ ...c, rowsPerPage: Number(v) }))}
+                          options={ROWS_PER_PAGE_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
+                          placeholder="Rows per page"
+                          allowCustomValue={false}
+                        />
+                      </div>
+                      <div className="w-[280px]">
+                        <p className="mb-1 text-sm text-[var(--color-text-primary)]">Row height</p>
+                        <Select
+                          value={listSettings.rowHeight}
+                          onChange={(v) => setListSettings((c) => ({ ...c, rowHeight: v as "comfortable" | "compact" }))}
+                          options={[
+                            { value: "comfortable", label: "Cozy" },
+                            { value: "compact", label: "Compact" }
+                          ]}
+                          placeholder="Row height"
+                          allowCustomValue={false}
+                        />
+                      </div>
+                      <Checkbox label="Alternate row color" checked={listSettings.alternateRowColor} onChange={(e) => setListSettings((c) => ({ ...c, alternateRowColor: e.target.checked }))} />
+                    </div>
+                  ) : null}
+
+                  {section === "columns" && openSections.columns ? (
+                    <div className="mt-4">
+                      <p className="mb-3 text-base text-[var(--color-text-primary)]">Drag to change the order of columns</p>
+                      <div className="flex flex-col">
+                        {listSettings.columnOrder.map((id) => (
+                          <div
+                            key={id}
+                            draggable
+                            onDragStart={() => {
+                              dragColumnRef.current = id;
+                            }}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={() => reorderColumn(id)}
+                            className="flex items-center gap-3 py-2 text-base text-[var(--color-text-global)]"
+                          >
+                            <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-[var(--color-icon-secondary)]" aria-hidden="true" />
+                            <Checkbox checked={!listSettings.hiddenColumns.includes(id)} onChange={(e) => toggleColumn(id, e.target.checked)} label={COLUMN_LABELS[id]} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ))}
-              <button
-                type="button"
-                disabled={SORTABLE_COLUMNS.every((id) => id === listSettings.sortKey || extraSorts.some((x) => x.key === id))}
-                onClick={() => {
-                  const next = SORTABLE_COLUMNS.find((id) => id !== listSettings.sortKey && !extraSorts.some((x) => x.key === id));
-                  if (next) setExtraSorts((current) => [...current, { key: next, dir: "asc" }]);
-                }}
-                className="mb-6 text-sm font-medium text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:text-[var(--color-text-disabled)] disabled:no-underline"
-              >
-                + Add sort
-              </button>
-
-              <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Rows</p>
-              <div className="mb-4 flex flex-col gap-3">
-                <div>
-                  <p className="mb-1 text-xs text-[var(--color-icon-secondary)]">Rows per page</p>
-                  <Select
-                    value={String(listSettings.rowsPerPage)}
-                    onChange={(v) => setListSettings((c) => ({ ...c, rowsPerPage: Number(v) }))}
-                    options={ROWS_PER_PAGE_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
-                    placeholder="Rows per page"
-                    allowCustomValue={false}
-                    optionSize="sm"
-                  />
-                </div>
-                <div>
-                  <p className="mb-1 text-xs text-[var(--color-icon-secondary)]">Row height</p>
-                  <Select
-                    value={listSettings.rowHeight}
-                    onChange={(v) => setListSettings((c) => ({ ...c, rowHeight: v as "comfortable" | "compact" }))}
-                    options={[
-                      { value: "comfortable", label: "Comfortable" },
-                      { value: "compact", label: "Compact" }
-                    ]}
-                    placeholder="Row height"
-                    allowCustomValue={false}
-                    optionSize="sm"
-                  />
-                </div>
-                <Checkbox
-                  label="Alternate row color"
-                  checked={listSettings.alternateRowColor}
-                  onChange={(e) => setListSettings((c) => ({ ...c, alternateRowColor: e.target.checked }))}
-                />
-              </div>
-
-              <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Columns</p>
-              <p className="mb-2 text-xs text-[var(--color-icon-secondary)]">Drag to change the order of columns</p>
-              <div className="flex flex-col gap-0.5">
-                {listSettings.columnOrder.map((id) => (
-                  <div
-                    key={id}
-                    draggable
-                    onDragStart={() => {
-                      dragColumnRef.current = id;
-                    }}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => reorderColumn(id)}
-                    className="flex items-center gap-2.5 rounded-lg px-1 py-2 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]"
-                  >
-                    <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-[var(--color-icon-secondary)]" aria-hidden="true" />
-                    <Checkbox checked={!listSettings.hiddenColumns.includes(id)} onChange={(e) => toggleColumn(id, e.target.checked)} label={COLUMN_LABELS[id].toUpperCase()} />
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
         </div>

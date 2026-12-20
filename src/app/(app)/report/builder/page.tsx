@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ReportBuilderPage } from "@/components/reports/report-builder-page";
+import { ReportBuilderRouter } from "@/components/reports/report-builder-router";
 
 export const metadata: Metadata = {
   title: "Report"
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function ReportBuilderRoute() {
   return (
     <Suspense fallback={null}>
-      <ReportBuilderPage />
+      <ReportBuilderRouter />
     </Suspense>
   );
 }

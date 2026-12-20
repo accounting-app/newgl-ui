@@ -96,7 +96,7 @@ export default function SignupPage() {
     <>
       <h1 className="mb-1 text-2xl font-semibold text-[var(--color-text-global)]">Create your account</h1>
       <p className="mb-6 text-sm text-[var(--color-text-primary)]">
-        Start with New GL&apos;s free plan — no credit card required.
+        Start with newgl&apos;s free plan — no credit card required.
       </p>
 
       <Button

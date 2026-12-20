@@ -146,18 +146,18 @@ function AllAppsSidebar({ onCollapse, activePath }: { onCollapse: () => void; ac
                 <div className="mb-1 mt-0.5 flex flex-col gap-0.5">
                   {category.items.map((item) => {
                     const ItemIcon = item.icon;
-                    if (item.locked) {
+                    if (item.locked || item.disabled) {
                       return (
                         <div
                           key={`${item.href}-${item.label}`}
-                          title="Not available on this plan"
+                          title={item.disabled ? "Not available yet" : "Not available on this plan"}
                           className="flex cursor-not-allowed items-center justify-between gap-2.5 rounded-lg py-2 pl-8 pr-2 text-sm text-[var(--color-text-disabled)]"
                         >
                           <span className="flex items-center gap-2.5">
                             <ItemIcon className="h-4 w-4" aria-hidden="true" />
                             {item.label}
                           </span>
-                          <Gem className="h-3.5 w-3.5" aria-hidden="true" />
+                          {item.locked ? <Gem className="h-3.5 w-3.5" aria-hidden="true" /> : null}
                         </div>
                       );
                     }

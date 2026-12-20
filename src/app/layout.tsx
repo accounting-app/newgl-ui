@@ -6,10 +6,11 @@ import { ThemeProvider } from "@/components/theme";
 
 export const metadata: Metadata = {
   title: {
-    template: "New GL - %s",
-    default: "New GL"
+    template: "newgl - %s",
+    default: "newgl"
   },
-  description: "The GL of accountants, by accountants, for accountants."
+  description: "The GL of accountants, by accountants, for accountants.",
+  icons: { icon: "/logo.svg", shortcut: "/logo.svg", apple: "/logo.svg" }
 };
 
 type RootLayoutProps = Readonly<{

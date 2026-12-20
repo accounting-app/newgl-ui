@@ -88,7 +88,7 @@ const display = (iso: string | null) => (iso ? `${Number(iso.slice(5, 7))}/${Num
 const TH = "cursor-pointer select-none border-l border-[var(--color-divider-tertiary)]";
 const CELL = "border-l border-[var(--color-divider-tertiary)] px-[10px] py-0 align-middle text-sm leading-[21px]";
 const RIGHT_COLUMNS = new Set<ColumnKey>(["lastRecAmount", "discrepancy", "registerBalance", "unreconciled", "entriesReconciled"]);
-const RT_BUTTON = "rounded-md border border-[var(--color-negative)] px-3 py-1.5 text-sm text-[var(--color-negative)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const LINK = "text-[var(--color-link-action)] hover:underline";
 

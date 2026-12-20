@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCompanyData } from "@/lib/local-store/use-company-data";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import type { CreateEstimateInput } from "@/lib/services/estimates-service";
@@ -53,6 +54,7 @@ export function CustomerHubOverviewPage() {
   const { customers, productsServices, invoices, estimates, addInvoice, addEstimate, addCustomer, addCustomerRecord } = useSalesData();
 
   const [opportunities] = useCompanyData<Opportunity[]>(opportunitiesKey(activeCompany?.name), []);
+  const router = useRouter();
   const [showInvoiceDrawer, setShowInvoiceDrawer] = useState(false);
   const [showEstimateDrawer, setShowEstimateDrawer] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -134,7 +136,7 @@ export function CustomerHubOverviewPage() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">Overdue invoices</p>
           <p className="text-lg font-semibold text-[var(--color-text-global)]">You have {formatMoney(overdueTotal)} in invoices that are overdue.</p>
           <p className="mt-1 text-sm text-[var(--color-text-primary)]">Create an invoice for your next job!</p>
-          <Button className="mt-6 w-full" variant="secondary" onClick={() => setShowInvoiceDrawer(true)}>
+          <Button className="mt-6 w-full" variant="secondary" onClick={() => router.push("/invoice")}>
             Create an invoice
           </Button>
         </div>
@@ -181,7 +183,7 @@ export function CustomerHubOverviewPage() {
               </span>
               <span className="text-xs font-medium text-[var(--color-text-global)]">Import Customers</span>
             </button>
-            <button type="button" onClick={() => setShowInvoiceDrawer(true)} className="flex flex-col items-center gap-2 text-center">
+            <button type="button" onClick={() => router.push("/invoice")} className="flex flex-col items-center gap-2 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-container-background-accent)] text-[var(--color-icon-secondary)]">
                 <FilePlus2 className="h-5 w-5" aria-hidden="true" />
               </span>

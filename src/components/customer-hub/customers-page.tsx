@@ -89,7 +89,7 @@ export function CustomersPage() {
   // The "+" on a customer page lands here with ?new=1 and opens the new-customer form.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("new") !== "1") return;
+    if (params.get("new") !== "1" && params.get("addNew") !== "true") return;
     const copied = params.get("copy") === "1" ? takeCopiedContact() : null;
     if (copied) setCopiedValues(copiedContactValues(copied));
     setPanel("new");

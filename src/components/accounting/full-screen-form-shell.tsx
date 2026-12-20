@@ -6,7 +6,7 @@ import { ArrowDown, CircleHelp, History, MapPin, MessageSquareText, Settings, X 
 import { useToast } from "@/components/ui/toast/toast-context";
 
 const ICON_BUTTON = "flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)] disabled:cursor-not-allowed disabled:opacity-60";
-export const RT_TOOLBAR_LINK = "px-1 text-sm font-semibold text-[var(--color-negative)] hover:underline";
+export const RT_TOOLBAR_LINK = "px-1 text-sm font-semibold text-[var(--color-link-action)] hover:underline";
 
 type Props = {
   title: React.ReactNode;
