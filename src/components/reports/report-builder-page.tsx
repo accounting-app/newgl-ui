@@ -25,6 +25,7 @@ import type { Account, Transaction } from "@/modules/accounting/domain/models";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { reportRowsHtml } from "@/lib/print/rows-html";
 import { REPORT_PERIOD_OPTIONS } from "@/constants/ui";
+import { UNIT_LABEL, stepRange, stepUnit } from "@/lib/accounting/report-period";
 
 type Method = "cash" | "accrual";
 type Row = { name: string; amount: number };
@@ -125,10 +126,10 @@ export function ReportBuilderPage() {
     setPreset(value);
     if (value !== "custom") setRange(rangeFor(value));
   }
-  function stepYear(delta: number) {
-    const base = from ? Number(from.slice(0, 4)) : new Date().getFullYear();
+  function stepPeriod(delta: number) {
+    if (!from || !to) return;
+    setRange(stepRange(from, to, preset, delta));
     setPreset("custom");
-    setRange({ from: `${base + delta}-01-01`, to: `${base + delta}-12-31` });
   }
 
   const { sections, netIncome } = useMemo(() => {
@@ -261,9 +262,9 @@ export function ReportBuilderPage() {
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />Back to reports
             </Link>
             <div className="flex items-center overflow-hidden rounded border border-[var(--color-input-border-primary)]">
-              <button type="button" aria-label="Previous year" onClick={() => stepYear(-1)} className="px-3 py-1 hover:bg-[var(--color-container-background-secondary)]">«</button>
-              <span className={`border-x border-[var(--color-input-border-primary)] px-6 py-1 ${LINK}`}>Year</span>
-              <button type="button" aria-label="Next year" onClick={() => stepYear(1)} className="px-3 py-1 hover:bg-[var(--color-container-background-secondary)]">»</button>
+              <button type="button" aria-label="Previous period" onClick={() => stepPeriod(-1)} className="px-3 py-1 hover:bg-[var(--color-container-background-secondary)]">«</button>
+              <span className={`border-x border-[var(--color-input-border-primary)] px-6 py-1 ${LINK}`}>{(() => { const u = stepUnit(preset, from, to); return u ? UNIT_LABEL[u] : "Range"; })()}</span>
+              <button type="button" aria-label="Next period" onClick={() => stepPeriod(1)} className="px-3 py-1 hover:bg-[var(--color-container-background-secondary)]">»</button>
             </div>
           </div>
           <div className="flex flex-wrap items-end gap-3">

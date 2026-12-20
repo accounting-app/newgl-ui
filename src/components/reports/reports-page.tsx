@@ -27,6 +27,7 @@ import { ReportCardToolbar, type Density } from "@/components/reports/report-car
 import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
 import { useManagementReports } from "@/lib/reports/use-management-reports";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { stepRange } from "@/lib/accounting/report-period";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { useCustomers } from "@/lib/hooks/use-customers";
@@ -681,11 +682,12 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     setCollapsedAccounts(new Set());
   }
 
-  function stepYear(delta: number) {
-    const base = fromDate ? Number(fromDate.slice(0, 4)) : new Date().getFullYear();
+  function stepPeriod(delta: number) {
+    if (!fromDate || !toDate) return;
+    const next = stepRange(fromDate, toDate, reportPeriod, delta);
     setReportPeriod("custom");
-    setFromDate(`${base + delta}-01-01`);
-    setToDate(`${base + delta}-12-31`);
+    setFromDate(next.from);
+    setToDate(next.to);
   }
 
   useEffect(() => {
@@ -1105,7 +1107,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         onPeriod={handlePeriodChange}
         onFrom={handleFromChange}
         onTo={handleToChange}
-        onStepYear={stepYear}
+        onStep={stepPeriod}
         method={isPl ? accountingMethod : undefined}
         onMethod={isPl ? setAccountingMethod : undefined}
         moreOptions={
