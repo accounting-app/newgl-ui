@@ -19,7 +19,7 @@ import type { ReportType } from "@/constants/reports";
 import { buildHierarchyRowsMulti, neededParentNames } from "@/lib/accounting/account-hierarchy";
 import type { ReportValueColumn } from "@/components/reports/report-account-rows";
 import { ReportSection } from "@/components/reports/report-section";
-import { ReportAccountRows, ReportFormatContext, type FormatValue } from "@/components/reports/report-account-rows";
+import { ReportAccountRows, ReportFormatContext, ReportRowNotesContext, type FormatValue } from "@/components/reports/report-account-rows";
 import { ProfitLossTable } from "@/components/reports/profit-loss-table";
 import { ReportHeaderBar } from "@/components/reports/report-header-bar";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
@@ -28,6 +28,7 @@ import { ReportCustomizePanel } from "@/components/reports/report-customize-pane
 import { useManagementReports } from "@/lib/reports/use-management-reports";
 import { useToast } from "@/components/ui/toast/toast-context";
 import { stepRange } from "@/lib/accounting/report-period";
+import { getReconciliationSetup } from "@/lib/services/reconciliation-service";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { useCustomers } from "@/lib/hooks/use-customers";
@@ -682,6 +683,16 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     setCollapsedAccounts(new Set());
   }
 
+  // RightTool's landscape print: a one-off page rule that goes away again after printing.
+  function printLandscape() {
+    const style = document.createElement("style");
+    style.textContent = "@page { size: landscape; }";
+    document.head.append(style);
+    const cleanup = () => { style.remove(); window.removeEventListener("afterprint", cleanup); };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+  }
+
   function stepPeriod(delta: number) {
     if (!fromDate || !toDate) return;
     const next = stepRange(fromDate, toDate, reportPeriod, delta);
@@ -975,6 +986,16 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   }, [drillSection, postings, accounts, fromDate, toDate]);
 
   const isPl = reportType === "profit_loss";
+  // RightTool "Reconcile dates in Balance Sheet": the last statement date next to each bank and card account.
+  const [reconciledNotes, setReconciledNotes] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    if (isPl) return setReconciledNotes(new Map());
+    let cancelled = false;
+    const targets = accounts.filter((a) => a.category === "BANK" || a.category === "CREDIT_CARD");
+    Promise.all(targets.map((a) => getReconciliationSetup(a.id).then((s) => [a.name, s.lastStatementEndingDate ? `reconciled through ${s.lastStatementEndingDate.slice(5, 7)}/${s.lastStatementEndingDate.slice(8, 10)}/${s.lastStatementEndingDate.slice(0, 4)}` : "never reconciled"] as const).catch(() => null)))
+      .then((pairs) => { if (!cancelled) setReconciledNotes(new Map(pairs.filter((p): p is readonly [string, string] => p !== null))); });
+    return () => { cancelled = true; };
+  }, [isPl, accounts]);
   const companyName = activeCompany ? activeCompany.label || activeCompany.name : "";
   const basisLabel = isPl && accountingMethod === "cash" ? "Cash basis" : "Accrual basis";
   const { visual } = settings;
@@ -1099,6 +1120,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   return (
     <ReportSettingsContext.Provider value={settings}>
     <ReportFormatContext.Provider value={formatRow}>
+    <ReportRowNotesContext.Provider value={reconciledNotes}>
     <main className="tw-override main bg-[var(--color-container-background-primary)] text-sm text-[var(--color-text-primary)]">
       <ReportHeaderBar
         period={reportPeriod}
@@ -1126,7 +1148,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           { label: "Export Report to CSV", onSelect: exportCsv },
           { label: allCollapsed ? "Expand All Rows" : "Collapse All Rows", onSelect: toggleAllSections },
           { label: "Copy Report to Clipboard", onSelect: () => void copyReport() },
-          { label: "Print", onSelect: () => window.print() }
+          { label: "Print", onSelect: () => window.print() },
+          { label: "Print Landscape", onSelect: () => printLandscape() },
+          { label: isPl ? "Open Balance Sheet (same dates)" : "Open Profit and Loss (same dates)", onSelect: () => router.push(`${isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}${reportQueryString ? `?${reportQueryString}` : ""}`) }
         ]}
         onCustomize={() => setCustomizing(true)}
         presets={reportsOfType(savedReports, reportType).map((r) => ({ id: r.id, name: r.name }))}
@@ -1457,6 +1481,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         />
       ) : null}
     </main>
+    </ReportRowNotesContext.Provider>
     </ReportFormatContext.Provider>
     </ReportSettingsContext.Provider>
   );

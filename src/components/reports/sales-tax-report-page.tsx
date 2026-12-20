@@ -139,6 +139,15 @@ export function SalesTaxReportPage() {
                 </tr>
               ))
             )}
+            {report.lines.length > 0 ? (
+              <tr className="border-t-2 border-[var(--color-divider-tertiary)] font-semibold text-[var(--color-text-global)]">
+                <td className="py-2" colSpan={2}>Total</td>
+                <td className="py-2 text-right">{money(report.sales)}</td>
+                <td className="py-2 text-right">{money(report.collected)}</td>
+                <td className="py-2 text-right">{money(report.paid)}</td>
+                <td className="py-2 text-right">{money(report.balance)}</td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>
