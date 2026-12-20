@@ -649,6 +649,27 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [density, setDensity] = useState<Density>("compact");
   const [zoom, setZoom] = useState(100);
   const [tick, setTick] = useState(0);
+  // RightTool "Batch edit inside reports": tick drill-down rows, then change their memo or payee together.
+  const [pickedTxns, setPickedTxns] = useState<Set<string>>(new Set());
+  const [batchField, setBatchField] = useState<"memo" | "payee">("memo");
+  const [batchText, setBatchText] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
+  async function applyBatchEdit() {
+    setBatchBusy(true);
+    let done = 0;
+    for (const id of pickedTxns) {
+      try {
+        const t = await services.transactionService.getTransactionById(id);
+        await services.transactionService.updateTransaction(id, { transactionDate: t.transactionDate, dueDate: t.dueDate, referenceNumber: t.referenceNumber, memo: batchField === "memo" ? batchText : t.memo, payee: batchField === "payee" ? batchText : t.payee, accountLabel: t.accountLabel, paymentMethod: t.paymentMethod, details: t.details, sourceAccountId: t.sourceAccountId, postings: t.postings } as never);
+        done += 1;
+      } catch { /* counted below */ }
+    }
+    setBatchBusy(false);
+    toast(done === pickedTxns.size ? { variant: "success", title: `${done} transaction${done === 1 ? "" : "s"} updated` } : { variant: "error", title: `Updated ${done} of ${pickedTxns.size}` });
+    setPickedTxns(new Set());
+    setBatchText("");
+    setTick((n) => n + 1);
+  }
   // Set after the first render: the time differs between the server and the browser.
   const [generatedAt, setGeneratedAt] = useState<Date | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -1227,6 +1248,15 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
               <span className="text-sm font-medium text-[var(--color-text-primary)]">{drillSection.label}</span>
             </div>
 
+            {pickedTxns.size > 0 ? (
+              <div className="mb-4 flex flex-wrap items-center gap-3 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm">
+                <span className="font-medium">{pickedTxns.size} selected</span>
+                <select aria-label="Field to change" value={batchField} onChange={(e) => setBatchField(e.target.value as "memo" | "payee")} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2"><option value="memo">Set memo to</option><option value="payee">Set payee to</option></select>
+                <input aria-label="New text" value={batchText} onChange={(e) => setBatchText(e.target.value)} className="h-8 w-64 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" />
+                <button type="button" disabled={batchBusy} onClick={() => void applyBatchEdit()} className="rounded border border-[var(--color-divider-tertiary)] px-3 py-1 font-medium hover:bg-[var(--color-container-background-secondary)] disabled:opacity-50">{batchBusy ? "Applying..." : "Apply"}</button>
+                <button type="button" onClick={() => setPickedTxns(new Set())} className="text-[var(--color-link-text)] hover:underline">Clear</button>
+              </div>
+            ) : null}
             {/* One block per account in the section */}
             {drillSection.rows.map((row) => {
               const txns = drillSectionTransactions.get(row.name) ?? [];
@@ -1245,6 +1275,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                     <table className="w-full border-collapse text-sm">
                       <thead>
                         <tr className="border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)]">
+                          <th className="w-8 px-3 py-1" />
                           <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Date</th>
                           <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Description</th>
                           <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Ref #</th>
@@ -1254,6 +1285,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                       <tbody>
                         {txns.map((txn) => (
                           <tr key={txn.transactionId} className="border-b border-[var(--color-container-background-secondary)]">
+                            <td className="px-3 py-1"><input type="checkbox" aria-label="Select transaction" checked={pickedTxns.has(txn.transactionId)} onChange={() => setPickedTxns((cur) => { const next = new Set(cur); if (next.has(txn.transactionId)) next.delete(txn.transactionId); else next.add(txn.transactionId); return next; })} /></td>
                             <td className="px-3 py-1 text-[var(--color-text-primary)]">{formatDate(txn.date)}</td>
                             <td className="px-3 py-1 text-[var(--color-text-primary)]">{txn.memo || "—"}</td>
                             <td className="px-3 py-1 text-[var(--color-text-disabled)]">{txn.referenceNumber || "—"}</td>
@@ -1263,7 +1295,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                       </tbody>
                       <tfoot>
                         <tr className="border-t border-[var(--color-divider-tertiary)]">
-                          <td colSpan={3} className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">
+                          <td colSpan={4} className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">
                             Total
                           </td>
                           <td className="px-3 py-1 text-right font-semibold text-[var(--color-text-primary)]">
