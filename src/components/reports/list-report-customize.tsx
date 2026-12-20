@@ -82,6 +82,14 @@ export function ListReportCustomize<T>({ settings, columns, defaults, onApply, o
                     </div>
                   );
                 })}
+                {draft.filters.length === 0 ? (
+                  <div className="flex flex-col gap-1.5">Filter by
+                    <div className="flex items-center gap-3">
+                      <div className="flex-1"><FilterDropdown label="Filter by" searchable value="" placeholder="Select one" options={filterable.map((c) => ({ value: c.key, label: c.key === "name" ? "Product/Service" : c.label }))} onChange={(field) => patch({ filters: [{ field, conditions: [newCondition(columns.find((c) => c.key === field)?.filter?.kind ?? "item")] }] })} /></div>
+                      <span className="p-1.5 text-[var(--color-icon-secondary)]"><Trash2 className="h-5 w-5" aria-hidden="true" /></span>
+                    </div>
+                  </div>
+                ) : null}
                 <button type="button" onClick={addFilter} className={`self-start ${LINK}`}>+ Add another filter</button>
               </Group>
 

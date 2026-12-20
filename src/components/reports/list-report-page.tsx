@@ -52,6 +52,7 @@ export function ListReportPage<T>({ reportType, title, columns, rows, defaults, 
   const [zoom, setZoom] = useState(100);
   const [sort, setSort] = useState<Sort>({ key: null, dir: "asc" });
   const [fit, setFit] = useState(false);
+  const [controlsHidden, setControlsHidden] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const [menu, setMenu] = useState<"view" | "presets" | "save" | null>(null);
   const [saveName, setSaveName] = useState("");
@@ -127,9 +128,9 @@ export function ListReportPage<T>({ reportType, title, columns, rows, defaults, 
       <SendEmailDialog request={emailRequest} onClose={() => setEmailRequest(null)} />
       {customizing ? <ListReportCustomize settings={settings} columns={columns} defaults={defaults} onApply={(next) => { setSettings(next); setCustomizing(false); }} onClose={() => setCustomizing(false)} /> : null}
 
-      <div className="border-b border-[var(--color-divider-tertiary)] px-6 pb-4 pt-4 print:hidden">
+      <div className="relative border-b border-[var(--color-divider-tertiary)] px-6 pb-4 pt-4 print:hidden">
         <Link href={backHref} className={`mb-5 flex w-fit items-center gap-1 ${LINK}`}><ChevronLeft className="h-4 w-4" aria-hidden="true" />Back to reports</Link>
-        <div ref={barRef} className="relative flex items-center justify-end gap-6">
+        <div ref={barRef} className={`relative items-center justify-end gap-6 ${controlsHidden ? "hidden" : "flex"}`}>
           <div className="relative">
             <button type="button" aria-expanded={menu === "presets"} onClick={() => setMenu(menu === "presets" ? null : "presets")} className={LINK}>Run Presets</button>
             {menu === "presets" ? (
@@ -145,7 +146,7 @@ export function ListReportPage<T>({ reportType, title, columns, rows, defaults, 
             ) : null}
           </div>
           <DropdownMenu
-            trigger={(p) => <button type="button" {...p} className={`flex items-center gap-1 ${LINK}`}>Report Actions<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></button>}
+            trigger={(p) => <button type="button" {...p} className={`flex items-center gap-1 ${LINK}`}>Report Actions<span aria-hidden="true" className="ml-0.5 text-[10px]">▼</span></button>}
             items={[{ label: "Export Report to CSV", onSelect: exportCsv }, { label: "Copy Report to Clipboard", onSelect: () => void copy() }, { label: "Print", onSelect: print }]}
           />
           <button type="button" onClick={() => setCustomizing(true)} className={QBO_OUTLINE_BUTTON}><SlidersHorizontal className="h-4 w-4" aria-hidden="true" />Customize</button>
@@ -165,10 +166,15 @@ export function ListReportPage<T>({ reportType, title, columns, rows, defaults, 
         </div>
       </div>
 
-      <div className="mx-auto mt-8 max-w-[1000px] rounded border border-[var(--color-divider-tertiary)] px-6 pb-6 pt-4 print:border-0">
+      <div className="relative print:hidden">
+        <button type="button" aria-label={controlsHidden ? "Show report controls" : "Hide report controls"} title={controlsHidden ? "Show report controls" : "Hide report controls"} onClick={() => setControlsHidden((v) => !v)} className="absolute right-6 top-0 flex h-7 w-12 items-center justify-center rounded-b border border-t-0 border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] text-[var(--color-text-global)]">
+          {controlsHidden ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+        </button>
+      </div>
+      <div className="mx-auto mt-14 max-w-[1000px] rounded border border-[var(--color-divider-tertiary)] px-6 pb-6 pt-4 print:border-0">
         <div className="relative mb-4 flex items-center justify-between border-b border-[var(--color-divider-tertiary)] pb-3 print:hidden">
           <div className="relative">
-            <button type="button" aria-expanded={menu === "view"} onClick={() => setMenu(menu === "view" ? null : "view")} className="flex items-center gap-1 text-base text-[var(--color-text-global)]">{DENSITY_LABEL[density]} | {zoom}%<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
+            <button type="button" aria-expanded={menu === "view"} onClick={() => setMenu(menu === "view" ? null : "view")} className="flex items-center gap-1 text-lg text-[var(--color-text-global)]">{DENSITY_LABEL[density]} | {zoom}%<ChevronDown className="h-4 w-4" aria-hidden="true" /></button>
             {menu === "view" ? (
               <div role="menu" className={`${popover} left-0 top-8 w-52 py-1`}>
                 {(Object.keys(DENSITY_LABEL) as ListDensity[]).map((d) => viewItem(density === d, `${DENSITY_LABEL[d]} View`, () => setDensity(d)))}
@@ -192,16 +198,16 @@ export function ListReportPage<T>({ reportType, title, columns, rows, defaults, 
 
         <div style={{ zoom: zoom / 100 }}>
           <div className={`mb-4 flex flex-col ${settings.header.layout === "title" ? "flex-col-reverse" : ""} ${ALIGN[settings.header.align]}`}>
-            {settings.header.companyName ? <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">{companyName}</h1> : null}
-            {settings.header.reportTitle ? <p className={settings.header.companyName ? "" : "text-xl font-semibold text-[var(--color-text-global)]"}>{title}</p> : null}
+            {settings.header.companyName ? <h1 className="text-[26px] font-bold leading-tight text-[var(--color-text-global)]">{companyName}</h1> : null}
+            {settings.header.reportTitle ? <p className={settings.header.companyName ? "text-base" : "text-xl font-bold text-[var(--color-text-global)]"}>{title}</p> : null}
           </div>
 
           <div className="overflow-x-auto">
-            <table className={`${fit ? "w-auto" : "w-full"} border-collapse text-[var(--color-text-global)] ${outer ? `border ${line}` : ""}`}>
+            <table className={`${fit ? "w-auto" : "w-full"} border-collapse text-base text-[var(--color-text-global)] ${outer ? `border ${line}` : ""}`}>
               <thead>
-                <tr className={`border-b-2 ${line}`}>
+                <tr className={`border-b-2 ${line} ${b === "default" ? `border-t` : ""}`}>
                   {shown.map((column, i) => (
-                    <th key={column.key} className={`px-3 py-2 font-semibold ${column.numeric ? "text-right" : "text-left"} ${(vertical || b === "default") && i > 0 ? `border-l ${line}` : ""}`}>
+                    <th key={column.key} className={`px-3 py-2.5 font-semibold ${column.numeric ? "text-right" : "text-left"} ${b === "default" ? `border-x ${line}` : vertical && i > 0 ? `border-l ${line}` : ""}`}>
                       <button type="button" onClick={() => toggleSort(column.key)} className={`flex w-full items-center gap-2 ${column.numeric ? "flex-row-reverse" : ""}`}>
                         {column.label}
                         {sort.key === column.key ? (sort.dir === "asc" ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />) : <ChevronsUpDown className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />}
