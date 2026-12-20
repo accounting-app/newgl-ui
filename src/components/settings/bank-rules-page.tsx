@@ -144,6 +144,32 @@ export function BankRulesPage() {
 
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  // RightTool "Batch Edit Rules" and its list filters.
+  const [ruleFilter, setRuleFilter] = useState<"all" | "auto" | "disabled" | "enabled">("all");
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [batchTarget, setBatchTarget] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
+  const shownRules = rules.filter((r) => ruleFilter === "all" || (ruleFilter === "auto" ? r.autoPost : ruleFilter === "disabled" ? !r.enabled : r.enabled));
+  const tickedRules = rules.filter((r) => ticked.has(r.id));
+  async function batchApply(patch: Parameters<typeof services.bankRuleService.updateRule>[1] | "delete", label: string) {
+    if (tickedRules.length === 0) return;
+    if (patch === "delete" && !window.confirm(`Delete ${tickedRules.length} rule${tickedRules.length === 1 ? "" : "s"}? This can't be undone.`)) return;
+    setBatchBusy(true);
+    let done = 0;
+    for (const rule of tickedRules) {
+      try {
+        if (patch === "delete") await services.bankRuleService.deleteRule(rule.id);
+        else await services.bankRuleService.updateRule(rule.id, patch);
+        done += 1;
+      } catch { /* counted below */ }
+    }
+    await loadAll();
+    setBatchBusy(false);
+    setTicked(new Set());
+    setBatchTarget("");
+    toast(done === tickedRules.length ? { variant: "success", title: `${done} rule${done === 1 ? "" : "s"} ${label}` } : { variant: "error", title: `${done} of ${tickedRules.length} rules ${label}` });
+  }
+
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -506,6 +532,26 @@ export function BankRulesPage() {
           />
         </div>
 
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          {([["all", "All rules"], ["auto", "Auto-post only"], ["enabled", "Enabled"], ["disabled", "Disabled"]] as const).map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={ruleFilter === key} onClick={() => setRuleFilter(key)} className={`rounded-full border px-3 py-1 ${ruleFilter === key ? "border-[var(--color-qbo-green)] bg-[var(--color-container-background-secondary)] font-medium text-[var(--color-text-global)]" : "border-[var(--color-divider-tertiary)] text-[var(--color-text-primary)]"}`}>{label}</button>
+          ))}
+          <label className="ml-auto flex items-center gap-2"><input type="checkbox" checked={shownRules.length > 0 && shownRules.every((r) => ticked.has(r.id))} onChange={(e) => setTicked(e.target.checked ? new Set(shownRules.map((r) => r.id)) : new Set())} />Select all shown</label>
+        </div>
+        {tickedRules.length > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm">
+            <span className="font-medium">{tickedRules.length} selected</span>
+            <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batchApply({ enabled: true }, "enabled")}>Enable</Button>
+            <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batchApply({ enabled: false }, "disabled")}>Disable</Button>
+            <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batchApply({ autoPost: true }, "set to auto-post")}>Auto-post on</Button>
+            <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batchApply({ autoPost: false }, "set to review first")}>Auto-post off</Button>
+            <div className="w-56"><SelectField value={batchTarget} onChange={setBatchTarget} options={accountOptions} placeholder="Change category to..." allowCustomValue={false} optionSize="sm" /></div>
+            <Button size="sm" variant="secondary" disabled={batchBusy || !batchTarget} onClick={() => void batchApply({ targetAccountId: batchTarget }, "re-categorized")}>Apply category</Button>
+            <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batchApply("delete", "deleted")}>Delete</Button>
+            <button type="button" onClick={() => setTicked(new Set())} className="text-[var(--color-link-action)] hover:underline">Clear</button>
+          </div>
+        ) : null}
+
         {loading ? (
           <p className="text-sm text-[var(--color-text-primary)]">Loading…</p>
         ) : loadError ? (
@@ -514,9 +560,10 @@ export function BankRulesPage() {
           <p className="text-sm text-[var(--color-text-disabled)]">No rules yet.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-[var(--color-container-background-secondary)]">
-            {rules.map((rule) => (
+            {shownRules.map((rule) => (
               <li key={rule.id} className="flex items-center justify-between gap-4 py-3">
-                <div>
+                <input type="checkbox" aria-label={`Select ${rule.name}`} checked={ticked.has(rule.id)} onChange={() => setTicked((cur) => { const next = new Set(cur); if (next.has(rule.id)) next.delete(rule.id); else next.add(rule.id); return next; })} />
+                <div className="mr-auto">
                   <p className="text-sm font-medium text-[var(--color-text-global)]">
                     {rule.name}
                     {!rule.enabled ? (

@@ -550,6 +550,15 @@ export function BankTransactionsPage() {
     return tab === "POSTED" || (tab === "PENDING" && Boolean(txn.isLocal));
   }
   const stopRowClick = (event: React.MouseEvent) => event.stopPropagation();
+  // RightTool "Payee History Link": the customer or vendor page of the row's payee, when the name matches one.
+  function payeeHistoryHref(name?: string): string | undefined {
+    const n = name?.trim().toLowerCase();
+    if (!n) return undefined;
+    const vendor = vendors.find((v) => v.name.toLowerCase() === n);
+    if (vendor) return `/vendordetail?nameId=${encodeURIComponent(vendor.id)}`;
+    const customer = customers.find((c) => c.name.toLowerCase() === n);
+    return customer ? `/customerdetail?nameId=${encodeURIComponent(customer.id)}` : undefined;
+  }
 
   async function refreshLedgerData() {
     await Promise.all([
@@ -638,13 +647,15 @@ export function BankTransactionsPage() {
     toast({ variant: "success", title: "Matched to the existing transaction" });
     setExpandedId(null);
   }
+  // RightTool "Quick Match": how far from the bank date a match may be (QuickBooks stops at about 90 days).
+  const [matchWindow, setMatchWindow] = useState(14);
   const takenForMatching = useMemo(() => new Set(allTxns.flatMap((t) => [t.postedTransactionId, ...(t.matchedIds ?? [])]).filter((id): id is string => Boolean(id))), [allTxns]);
   const typeLabel = (type: string) => type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
   const matchOptions = (txn: DisplayRow) => {
     const amount = txn.received ?? txn.spent ?? 0;
     const same = (value: number) => Math.round(value * 100) === Math.round(amount * 100);
-    const single = findMatches(txn, postedTransactions, selectedAccountId, takenForMatching).map((t) => ({ id: t.id, date: t.transactionDate, type: typeLabel(t.type), payee: t.payee ?? "", memo: t.memo ?? "", amount }));
-    const combined = findCombinedMatches(txn, postedTransactions, selectedAccountId, takenForMatching).map((group) => ({
+    const single = findMatches(txn, postedTransactions, selectedAccountId, takenForMatching, matchWindow).map((t) => ({ id: t.id, date: t.transactionDate, type: typeLabel(t.type), payee: t.payee ?? "", memo: t.memo ?? "", amount }));
+    const combined = findCombinedMatches(txn, postedTransactions, selectedAccountId, takenForMatching, 3, matchWindow).map((group) => ({
       id: `txns:${group.map((t) => t.id).join(",")}`,
       date: group[0]!.transactionDate,
       type: `${group.length} transactions`,
@@ -1372,15 +1383,19 @@ export function BankTransactionsPage() {
                       </p>
                       <p className="text-xs font-semibold uppercase text-[var(--color-text-global)]">Memo</p>
                       <p className="mt-1 text-sm text-[var(--color-text-primary)]">{txn.memo || txn.description}</p>
+                      <BankRowLinks txn={txn} payeeHref={payeeHistoryHref(txn.payee)} />
                     </td>
                   </tr>
                 ) : null}
                 {expandedId === txn.id && tab === "PENDING" && canExpand(txn) ? (
                   <tr>
                     <td colSpan={11} className="p-0">
+                      <div className="border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-7 py-2"><BankRowLinks txn={txn} payeeHref={payeeHistoryHref(txn.payee)} /></div>
                       <BankTxnDetailForm
                         txn={txn}
                         matches={matchOptions(txn)}
+                        matchWindow={matchWindow}
+                        onMatchWindow={setMatchWindow}
                         onMatch={(id) => void matchRow(txn, id)}
                         payeeOptions={vendorOptions}
                         accountOptions={expenseAccountOptions}
@@ -1449,6 +1464,12 @@ export function BankTransactionsPage() {
           }}
           onEdit={(href) => router.push(href)}
           onMessage={(rows) => setMessageRowIds(rows.map((r) => r.id))}
+          onUntransfer={(rows) => {
+            const transfers = rows.filter((r) => r.txnType === "Transfer" && r.isLocal);
+            transfers.forEach((r) => update(r.id, { txnType: undefined }));
+            toast({ variant: "success", title: `${transfers.length} transfer${transfers.length === 1 ? "" : "s"} turned into regular transactions` });
+            setSelectedIds(new Set());
+          }}
           onPost={async (rows) => {
             let posted = 0;
             for (const row of rows) if (await postRow(row, { quiet: true })) posted += 1;
@@ -1626,7 +1647,8 @@ function SelectionBar({
   onPost,
   onExclude,
   onUndo,
-  onMessage
+  onMessage,
+  onUntransfer
 }: {
   rows: DisplayRow[];
   tab: PendingTxnStatus;
@@ -1637,6 +1659,7 @@ function SelectionBar({
   onExclude: (rows: DisplayRow[]) => void;
   onUndo: (rows: DisplayRow[]) => void;
   onMessage: (rows: DisplayRow[]) => void;
+  onUntransfer: (rows: DisplayRow[]) => void;
 }) {
   const singleEditHref = rows.length === 1 ? editHref(rows[0]) : null;
   const out = rows.filter((r) => r.spent);
@@ -1648,7 +1671,7 @@ function SelectionBar({
       ? `${rows.length} money out transaction${rows.length === 1 ? "" : "s"} -${formatMoney(outTotal)}`
       : out.length === 0
         ? `${rows.length} money in transaction${rows.length === 1 ? "" : "s"} ${formatMoney(inTotal)}`
-        : `${rows.length} transactions`;
+        : `${rows.length} transactions, in ${formatMoney(inTotal)}, out -${formatMoney(outTotal)}, net ${inTotal - outTotal < 0 ? "-" : ""}${formatMoney(Math.abs(inTotal - outTotal))}`;
   const button = "rounded-md border border-white/70 px-5 py-2 text-base font-medium text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50";
   return (
     <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap items-center gap-4 rounded-t-lg bg-[#21262a] px-4 py-4 text-white shadow-lg" role="region" aria-label="Selected transactions">
@@ -1661,6 +1684,11 @@ function SelectionBar({
           <button type="button" className={button} onClick={() => onExclude(rows)}>
             Exclude
           </button>
+          {rows.some((r) => r.txnType === "Transfer" && r.isLocal) ? (
+            <button type="button" className={button} title="Turn the selected transfers back into ordinary money in / money out rows" onClick={() => onUntransfer(rows)}>
+              Untransfer
+            </button>
+          ) : null}
         </>
       ) : tab === "EXCLUDED" ? (
         <button type="button" className={button} onClick={() => onUndo(rows)}>
@@ -1689,5 +1717,21 @@ function SelectionBar({
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
+  );
+}
+
+// Two plain links under a bank row (RightTool's "Payee History Link" and "Google Memo link"). The Google search opens in a new tab
+// and carries the highlighted text of the page, or else the bank's description.
+function BankRowLinks({ txn, payeeHref }: { txn: DisplayRow; payeeHref?: string }) {
+  const search = () => {
+    const highlighted = window.getSelection()?.toString().trim();
+    const query = highlighted || txn.memo || txn.description;
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, "_blank", "noopener,noreferrer");
+  };
+  return (
+    <p className="mt-3 flex flex-wrap gap-5 text-sm">
+      {payeeHref ? <a href={payeeHref} target="_blank" rel="noreferrer" className="text-[var(--color-link-action)] hover:underline">View payee history</a> : null}
+      <button type="button" onClick={search} title="Searches Google for the text you highlighted, or the bank description" className="text-[var(--color-link-action)] hover:underline">Search the bank description on Google</button>
+    </p>
   );
 }

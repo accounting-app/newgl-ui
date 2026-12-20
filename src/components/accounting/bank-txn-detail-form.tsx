@@ -41,6 +41,9 @@ type BankTxnDetailFormProps = {
   onAddSuggestedPayee: (prefill: { name: string; website: string | null }) => void;
   matches: { id: string; date: string; type: string; payee: string; memo: string; amount: number }[];
   onMatch: (transactionId: string) => void;
+  /** Days either side of the bank date a match may be. */
+  matchWindow: number;
+  onMatchWindow: (days: number) => void;
   onPost: () => void;
   onExclude: () => void;
   onClose: () => void;
@@ -71,7 +74,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (che
 // field here edits the same staged row the table cells do, so the two stay in
 // step. Match and Files are shown but disabled until
 // those features exist.
-export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange, onAddPayee, onAddSuggestedPayee, productOptions, onAddProduct, onSplit, matches, onMatch, onPost, onExclude, onClose }: BankTxnDetailFormProps) {
+export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange, onAddPayee, onAddSuggestedPayee, productOptions, onAddProduct, onSplit, matches, onMatch, matchWindow, onMatchWindow, onPost, onExclude, onClose }: BankTxnDetailFormProps) {
   const [mode, setMode] = useState<"match" | "categorize">("categorize");
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -92,8 +95,14 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
+        <label className="mb-3 flex items-center gap-2 text-sm text-[var(--color-text-primary)]">Look for matches within
+          <select value={matchWindow} onChange={(e) => onMatchWindow(Number(e.target.value))} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2">
+            {[[14, "2 weeks"], [30, "30 days"], [90, "90 days"], [180, "6 months"], [365, "1 year"], [3650, "any date"]].map(([d, l]) => <option key={d} value={d}>{l}</option>)}
+          </select>
+          of the bank date
+        </label>
         {matches.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-primary)]">No existing transaction in this account has the same amount within two weeks of {txn.description}. Use Categorize to add it.</p>
+          <p className="text-sm text-[var(--color-text-primary)]">No existing transaction in this account has the same amount within that time of {txn.description}. Widen the search above, or use Categorize to add it.</p>
         ) : (
           <table className="w-full text-left text-sm">
             <thead><tr className="border-b border-[var(--color-divider-tertiary)]"><th className="py-2">Date</th><th>Type</th><th>Payee</th><th>Memo</th><th className="text-right">Amount</th><th /></tr></thead>
