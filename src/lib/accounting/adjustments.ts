@@ -58,3 +58,28 @@ export function postingsCsv(postings: PlannedPosting[], names: (id: string) => s
   const quote = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return [["Account", "Debits", "Credits", "Description"], ...postings.map((p) => [names(p.accountId), p.type === "DEBIT" ? p.amount.toFixed(2) : "", p.type === "CREDIT" ? p.amount.toFixed(2) : "", p.description ?? ""])].map((r) => r.map(quote).join(",")).join("\r\n");
 }
+
+/** RightTool "Cost Allocation": spread an extra cost (freight, fees) over the lines in proportion to their amounts. Returns new amounts in cents; the last line takes any odd cent. */
+export function allocateCost(amountsCents: number[], extraCents: number): number[] {
+  const base = amountsCents.reduce((s, a) => s + Math.max(a, 0), 0);
+  const eligible = amountsCents.map((a) => a > 0);
+  if (base <= 0 || extraCents === 0) return amountsCents;
+  const last = eligible.lastIndexOf(true);
+  let left = extraCents;
+  return amountsCents.map((a, i) => {
+    if (!eligible[i]) return a;
+    const share = i === last ? left : Math.round((extraCents * a) / base);
+    left -= share;
+    return a + share;
+  });
+}
+
+/** An account's balance on a date, from the live posted entries (voided ones and their reversals are left out, as they cancel). */
+export function balanceAsOf(accountId: string, creditNormal: boolean, asOf: string, txns: { status: string; reversedAt?: string; transactionDate: string; postings: { accountId: string; type: string; amount: number }[] }[]): number {
+  let net = 0; // debits minus credits, in cents
+  for (const t of txns) {
+    if (t.status !== "POSTED" || t.reversedAt || t.transactionDate > asOf) continue;
+    for (const p of t.postings) if (p.accountId === accountId) net += (p.type === "DEBIT" ? 1 : -1) * Math.round(p.amount * 100);
+  }
+  return (creditNormal ? -net : net) / 100;
+}

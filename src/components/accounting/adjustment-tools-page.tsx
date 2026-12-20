@@ -8,7 +8,7 @@ import { DateField } from "@/components/ui/date-field";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
-import { planBalanceAdjustment, planReallocation, postingsCsv, type PlannedPosting, type ReallocateTarget, type Side } from "@/lib/accounting/adjustments";
+import { balanceAsOf, planBalanceAdjustment, planReallocation, postingsCsv, type PlannedPosting, type ReallocateTarget, type Side } from "@/lib/accounting/adjustments";
 import { localTodayIso } from "@/shared/utils/date";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { isCreditNormalCategory } from "@/modules/accounting/presentation/transaction-type-policy";
@@ -179,6 +179,8 @@ function BalanceAdjust({ accounts }: { accounts: Account[] }) {
   const sheet = useMemo(() => accounts.filter((a) => a.status === "ACTIVE" && !["INCOME", "OTHER_INCOME", "EXPENSE", "OTHER_EXPENSE"].includes(a.category)).sort((a, b) => a.name.localeCompare(b.name)), [accounts]);
   const [desired, setDesired] = useState<Record<string, string>>({});
   const [offsetId, setOffsetId] = useState("");
+  const [txns, setTxns] = useState<Transaction[]>([]);
+  useEffect(() => { getServiceContainer().transactionService.listTransactions({ status: "POSTED" }).then(setTxns).catch(() => setTxns([])); }, []);
   const [date, setDate] = useState(() => localTodayIso());
   const [plan, setPlan] = useState<PlannedPosting[] | null>(null);
   const [error, setError] = useState("");
@@ -188,7 +190,7 @@ function BalanceAdjust({ accounts }: { accounts: Account[] }) {
 
   function preview() {
     if (!offsetId) return setError("Choose the equity account that takes the difference (usually Retained Earnings).");
-    const rows = sheet.flatMap((a) => (desired[a.id]?.trim() ? [{ accountId: a.id, creditNormal: isCreditNormalCategory(a.category), current: a.currentBalance, desired: Number(desired[a.id]) }] : []));
+    const rows = sheet.flatMap((a) => (desired[a.id]?.trim() ? [{ accountId: a.id, creditNormal: isCreditNormalCategory(a.category), current: date < localTodayIso() ? balanceAsOf(a.id, isCreditNormalCategory(a.category), date, txns) : a.currentBalance, desired: Number(desired[a.id]) }] : []));
     if (rows.some((r) => !Number.isFinite(r.desired))) return setError("A balance isn't a number.");
     const result = planBalanceAdjustment(rows, offsetId);
     if ("error" in result) { setPlan(null); setError(result.error); } else { setError(""); setPlan(result.postings); }
@@ -204,7 +206,7 @@ function BalanceAdjust({ accounts }: { accounts: Account[] }) {
   }
   return (
     <div>
-      <p className="mb-3 text-sm text-[var(--color-text-primary)]">Type the balance you want next to any account. The journal entry that gets there is previewed first; the difference goes to the equity account you choose. Balances shown are today&apos;s.</p>
+      <p className="mb-3 text-sm text-[var(--color-text-primary)]">Type the balance you want next to any account. The journal entry that gets there is previewed first; the difference goes to the equity account you choose. Balances shown are as of the journal date below, so pick a past date to adjust the books as they stood then.</p>
       <div className="mb-4 flex flex-wrap items-end gap-4">
         <div className="w-72"><Select label="Difference goes to" value={offsetId} onChange={(v) => { setOffsetId(v); setPlan(null); }} options={equity} placeholder="Equity account" allowCustomValue={false} menuInPortal /></div>
         <div className="w-44"><label className="mb-1 block text-sm text-[var(--color-text-primary)]">Journal date</label><DateField value={date} onChange={setDate} /></div>
@@ -214,7 +216,7 @@ function BalanceAdjust({ accounts }: { accounts: Account[] }) {
         <tbody>
           {sheet.map((a) => (
             <tr key={a.id} className="border-b border-[var(--color-divider-tertiary)]">
-              <td className="py-2">{a.name}</td><td className="py-2 text-right">{money(a.currentBalance)}</td>
+              <td className="py-2">{a.name}</td><td className="py-2 text-right">{money(date < localTodayIso() ? balanceAsOf(a.id, isCreditNormalCategory(a.category), date, txns) : a.currentBalance)}</td>
               <td className="py-1 pl-4"><input aria-label={`Balance you want for ${a.name}`} inputMode="decimal" placeholder="no change" value={desired[a.id] ?? ""} onChange={(e) => { setDesired({ ...desired, [a.id]: e.target.value }); setPlan(null); }} className="h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent px-2 text-right" /></td>
             </tr>
           ))}

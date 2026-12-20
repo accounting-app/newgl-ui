@@ -29,3 +29,24 @@ test("balance adjustment offsets to retained earnings", () => {
   expect(debits).toBe(credits);
   expect("error" in planBalanceAdjustment([{ accountId: "a", creditNormal: false, current: 1, desired: 1 }], "re")).toBe(true);
 });
+
+import { allocateCost } from "./adjustments";
+test("cost allocation spreads in proportion and keeps the total", () => {
+  const out = allocateCost([10000, 30000, 0], 1001);
+  expect(out.reduce((s, v) => s + v, 0)).toBe(41001);
+  expect(out[0]).toBe(10250);
+  expect(out[2]).toBe(0);
+  expect(allocateCost([0, 0], 500)).toEqual([0, 0]);
+});
+
+import { balanceAsOf } from "./adjustments";
+test("balance on a date", () => {
+  const txns = [
+    { status: "POSTED", transactionDate: "2026-01-05", postings: [{ accountId: "cash", type: "DEBIT", amount: 100 }, { accountId: "eq", type: "CREDIT", amount: 100 }] },
+    { status: "POSTED", transactionDate: "2026-03-05", postings: [{ accountId: "cash", type: "CREDIT", amount: 30 }, { accountId: "eq", type: "DEBIT", amount: 30 }] },
+    { status: "POSTED", reversedAt: "x", transactionDate: "2026-02-01", postings: [{ accountId: "cash", type: "DEBIT", amount: 999 }] }
+  ];
+  expect(balanceAsOf("cash", false, "2026-02-01", txns)).toBe(100);
+  expect(balanceAsOf("cash", false, "2026-12-31", txns)).toBe(70);
+  expect(balanceAsOf("eq", true, "2026-12-31", txns)).toBe(70);
+});

@@ -17,6 +17,7 @@ import type { PastedLine } from "@/components/accounting/expense-paste-modal";
 import { AddAccountModal } from "@/components/bank-register/add-account-modal";
 import { PayeeSideModal } from "@/components/bank-register/payee-side-modal";
 import { Button } from "@/components/ui/button";
+import { allocateCost } from "@/lib/accounting/adjustments";
 import { INPUT_BASE_CLASSES, InputField } from "@/components/ui/input-field";
 import { Modal } from "@/components/ui/modal";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
@@ -395,6 +396,14 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     if (at < 0) return current;
     return current.map((l, i) => (i > at ? { ...l, [field]: current[at]![field] } : l));
   });
+  // RightTool "Cost Allocation": add an extra cost (freight, fees) to the lines in proportion to their amounts.
+  const allocateExtraCost = () => {
+    const text = window.prompt("Extra cost to spread over the lines by amount (for example freight)", "");
+    const extra = Math.round(Number(text) * 100);
+    if (!text || !Number.isFinite(extra) || extra === 0) return;
+    if (!lines.some((l) => cents(l.amount) > 0)) return toast({ variant: "error", title: "Enter amounts on the lines first" });
+    setLines((current) => { const next = allocateCost(current.map((l) => cents(l.amount)), extra); return current.map((l, i) => (cents(l.amount) > 0 ? { ...l, amount: (next[i]! / 100).toFixed(2) } : l)); });
+  };
   const copyNamesToMemo = () => payee && setMemo((m) => (m ? `${m} ${payee}` : payee));
   const copyDescriptionsToMemo = () => setMemo(lines.map((l) => l.description.trim()).filter(Boolean).join("; "));
   const copyMemoToDescriptions = () => setLines((current) => current.map((l) => ({ ...l, description: memo })));
@@ -904,6 +913,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                   </button>
                   <button type="button" className={PLAIN_BUTTON} onClick={() => setLines(startingLines())}>Clear all lines</button>
                   <button type="button" className={RT_BUTTON} onClick={clearZeroLines}>Clear 0 Value Lines</button>
+                  <button type="button" className={RT_BUTTON} onClick={allocateExtraCost}>Allocate extra cost</button>
                   <button type="button" disabled={!activeLineId} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => copyDown("categoryAccountId")}>Copy category down</button>
                   <button type="button" disabled={!activeLineId} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => copyDown("description")}>Copy description down</button>
                   <button type="button" className={RT_BUTTON} onClick={exportCsv}>Export CSV</button>
