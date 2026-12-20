@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { GripVertical, Trash2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
+import { ColumnPicker } from "@/components/reports/column-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { QBO_SPLIT_MAIN_BUTTON } from "@/components/ui/qbo-button-styles";
 import { Group, Radios, Toggle } from "@/components/reports/report-customize-panel";
@@ -17,7 +18,6 @@ const LINK = "text-sm font-medium text-[var(--color-qbo-link)] hover:underline";
 export function ListReportCustomize<T>({ settings, columns, defaults, onApply, onClose }: { settings: ListReportSettings; columns: ListColumn<T>[]; defaults: ListReportSettings; onApply: (next: ListReportSettings) => void; onClose: () => void }) {
   const [draft, setDraft] = useState(settings);
   const [tab, setTab] = useState<"data" | "visual">("data");
-  const [dragging, setDragging] = useState<number | null>(null);
   const changed = JSON.stringify(draft) !== JSON.stringify(settings);
   const patch = (next: Partial<ListReportSettings>) => setDraft((d) => ({ ...d, ...next }));
   const label = (key: string) => columns.find((c) => c.key === key)?.label ?? key;
@@ -26,15 +26,6 @@ export function ListReportCustomize<T>({ settings, columns, defaults, onApply, o
   const filterable = columns.filter((c) => c.filter);
   const addFilter = () => filterable[0] && patch({ filters: [...draft.filters, { field: filterable[0].key, conditions: [newCondition(filterable[0].filter!.kind)] }] });
   const setCondition = (filter: ListFilter, index: number, ci: number, next: Partial<FilterCondition>) => setFilter(index, { ...filter, conditions: filter.conditions.map((c, i) => (i === ci ? { ...c, ...next } : c)) });
-  function moveColumn(to: number) {
-    if (dragging === null || dragging === to) return;
-    const next = [...draft.columns];
-    const [moved] = next.splice(dragging, 1);
-    next.splice(to, 0, moved);
-    patch({ columns: next });
-    setDragging(null);
-  }
-
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 print:hidden" onClick={onClose}>
       <aside role="dialog" aria-label="Customize" className="flex h-full w-full max-w-[560px] flex-col bg-[var(--color-container-background-primary)] shadow-xl" onClick={(e) => e.stopPropagation()}>
@@ -94,15 +85,8 @@ export function ListReportCustomize<T>({ settings, columns, defaults, onApply, o
                 <button type="button" onClick={addFilter} className={`self-start ${LINK}`}>+ Add another filter</button>
               </Group>
 
-              <Group title="Columns" action={<span className="text-[var(--color-icon-secondary)]">Drag columns to reorder. Tick the ones to show.</span>}>
-                <ul>
-                  {draft.columns.map((column, index) => (
-                    <li key={column.key} draggable onDragStart={() => setDragging(index)} onDragOver={(e) => e.preventDefault()} onDrop={() => moveColumn(index)} className="flex items-center gap-3 py-2">
-                      <Checkbox label={label(column.key)} checked={column.on} onChange={(e) => patch({ columns: draft.columns.map((c, i) => (i === index ? { ...c, on: e.target.checked } : c)) })} />
-                      <GripVertical className="ml-auto h-5 w-5 cursor-grab text-[var(--color-icon-secondary)]" aria-hidden="true" />
-                    </li>
-                  ))}
-                </ul>
+              <Group title="Columns">
+                <ColumnPicker columns={draft.columns} label={label} onChange={(next) => patch({ columns: next })} />
               </Group>
 
               <Group title="Number format" action={<div className="flex items-center justify-between text-[var(--color-icon-secondary)]"><span>Choose how to format your data</span><button type="button" onClick={() => patch({ divideBy1000: false, hideCurrency: false, negative: "minus", negativeRed: false, decimals: 2 })} className={LINK}>Clear all</button></div>}>
