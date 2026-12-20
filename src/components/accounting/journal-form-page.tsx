@@ -584,6 +584,9 @@ export function JournalFormPage() {
             <button type="button" onClick={multiply} className="text-sm text-[var(--color-negative)] hover:underline">Multiply by %</button>
           </span>
           <button type="button" className={RT_BUTTON} onClick={clearZeroLines}>Clear 0 Value Lines</button>
+          {(["description", "name", "className", "location"] as const).map((field) => (
+            <button key={field} type="button" disabled={!activeLineId} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => setLines((current) => { const at = current.findIndex((l) => l.id === activeLineId); return at < 0 ? current : current.map((l, i) => (i > at ? { ...l, [field]: current[at]![field] } : l)); })}>Copy {field === "className" ? "class" : field} down</button>
+          ))}
           <button type="button" aria-pressed={showNormal} className={RT_BUTTON} onClick={() => setShowNormal((v) => !v)}>Normal balances</button>
           <span role="status" className={`text-sm font-semibold ${debitCents === creditCents ? "text-[var(--color-text-primary)]" : "text-[var(--color-negative)]"}`}>
             {debitCents === creditCents ? (debitCents > 0 ? "Balanced" : "") : `Out of balance by ${money(Math.abs(debitCents - creditCents) / 100)}: add ${debitCents > creditCents ? "a credit" : "a debit"}`}

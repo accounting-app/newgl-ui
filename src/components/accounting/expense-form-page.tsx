@@ -389,6 +389,12 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
 
   // RightTool helpers on the lines and memo.
   const clearZeroLines = () => setLines((current) => { const kept = current.filter((l) => cents(l.amount) > 0 || l.categoryAccountId || l.description); return kept.length >= 2 ? kept : [...kept, ...Array.from({ length: 2 - kept.length }, blankLine)]; });
+  // RightTool "Copy Down": copy the highlighted line's value to every line below it.
+  const copyDown = (field: "categoryAccountId" | "description" | "className") => setLines((current) => {
+    const at = current.findIndex((l) => l.id === activeLineId);
+    if (at < 0) return current;
+    return current.map((l, i) => (i > at ? { ...l, [field]: current[at]![field] } : l));
+  });
   const copyNamesToMemo = () => payee && setMemo((m) => (m ? `${m} ${payee}` : payee));
   const copyDescriptionsToMemo = () => setMemo(lines.map((l) => l.description.trim()).filter(Boolean).join("; "));
   const copyMemoToDescriptions = () => setLines((current) => current.map((l) => ({ ...l, description: memo })));
@@ -898,6 +904,8 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
                   </button>
                   <button type="button" className={PLAIN_BUTTON} onClick={() => setLines(startingLines())}>Clear all lines</button>
                   <button type="button" className={RT_BUTTON} onClick={clearZeroLines}>Clear 0 Value Lines</button>
+                  <button type="button" disabled={!activeLineId} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => copyDown("categoryAccountId")}>Copy category down</button>
+                  <button type="button" disabled={!activeLineId} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => copyDown("description")}>Copy description down</button>
                   <button type="button" className={RT_BUTTON} onClick={exportCsv}>Export CSV</button>
                   <button type="button" className={RT_BUTTON} onClick={() => setPasteOpen(true)}>Paste From Excel</button>
                   <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the expense first"} className={`${RT_BUTTON} disabled:cursor-not-allowed disabled:opacity-60`} onClick={() => setLocationJeOpen(true)}>Location JE</button>
