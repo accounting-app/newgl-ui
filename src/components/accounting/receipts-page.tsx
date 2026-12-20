@@ -73,6 +73,7 @@ export function ReceiptsPage() {
   );
   const accountNameById = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
 
+  const router = useRouter();
   const { items: vendors } = useVendors();
   const vendorOptions = useMemo(() => vendors.map((v) => ({ value: v.id, label: v.name })), [vendors]);
   const vendorNameById = useMemo(() => new Map(vendors.map((v) => [v.id, v.name])), [vendors]);
@@ -283,6 +284,20 @@ export function ReceiptsPage() {
     } catch (err) {
       toast({ variant: "error", title: "Could not save this receipt", description: err instanceof Error ? err.message : undefined });
     }
+  }
+
+  // RightTool "Create Vendor Credit from Receipts": the credit form opens filled with this receipt's vendor, amount and category.
+  function createVendorCredit(receipt: { vendorId?: string | null; amount?: number | null; categoryAccountId?: string | null; fileName: string }) {
+    try {
+      window.localStorage.setItem("newgl:credit-copy:v1:vendorcredit", JSON.stringify({
+        payee: receipt.vendorId ? vendorNameById.get(receipt.vendorId) ?? "" : "",
+        memo: receipt.fileName,
+        lines: [{ accountId: receipt.categoryAccountId ?? "", description: receipt.fileName, amount: receipt.amount != null ? receipt.amount.toFixed(2) : "" }]
+      }));
+    } catch {
+      // storage unavailable: the form simply opens empty
+    }
+    router.push("/vendorcredit?copy=1");
   }
 
   async function handleDelete(receiptId: string) {
@@ -635,6 +650,11 @@ export function ReceiptsPage() {
                     )}
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
+                    {tab === "review" ? (
+                      <button type="button" title="Start a vendor credit from this receipt" onClick={() => createVendorCredit(receipt)} className="mr-3 text-sm font-medium text-[var(--color-link-action)] hover:underline">
+                        Create vendor credit
+                      </button>
+                    ) : null}
                     <button type="button" onClick={() => handleDelete(receipt.id)} className="text-sm font-medium text-[var(--color-negative)] hover:underline">
                       Delete
                     </button>
