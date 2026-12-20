@@ -24,7 +24,7 @@ export function ProductServiceListReport() {
   const columns = useMemo<ListColumn<ProductOrService>[]>(() => {
     const account = (id?: string) => accounts.find((a) => a.id === id)?.name ?? "";
     return [
-      { key: "name", label: "Product/Service full name", get: (i) => i.name },
+      { key: "name", label: "Product/Service full name", get: (i) => i.name, filter: { kind: "item", options: items.map((i) => i.name).sort((a, b) => a.localeCompare(b)) } },
       { key: "type", label: "Type", get: (i) => TYPE_LABEL[i.type] ?? i.type },
       { key: "description", label: "Memo/Description", get: (i) => i.description ?? "" },
       { key: "salesPrice", label: "Sales price", numeric: true, get: (i) => i.salesPrice ?? "" },
@@ -35,11 +35,12 @@ export function ProductServiceListReport() {
       { key: "incomeAccount", label: "Sales account full name", get: (i) => account(i.incomeAccountId) },
       { key: "expenseAccount", label: "Purchase account full name", get: (i) => account(i.expenseAccountId) },
       { key: "vendor", label: "Preferred vendor name", get: (i) => vendors.find((v) => v.id === i.preferredVendorId)?.name ?? "" },
-      { key: "taxable", label: "Taxable", get: (i) => (i.taxable ? "Yes" : "No"), options: ["Yes", "No"] },
-      { key: "createdOn", label: "Created on", get: (i) => i.createdAt.slice(0, 10) },
-      { key: "deleted", label: "Deleted", get: (i) => (i.status === "ARCHIVED" ? "Yes" : "No"), options: ["Yes", "No"] }
+      { key: "taxable", label: "Taxable", get: (i) => (i.taxable ? "Yes" : "No") },
+      { key: "createdOn", label: "Created on", get: (i) => i.createdAt.slice(0, 10), filter: { kind: "date" } },
+      { key: "modifiedOn", label: "Modified on", get: (i) => (i.updatedAt ?? i.createdAt).slice(0, 10), filter: { kind: "date" } },
+      { key: "deleted", label: "Deleted", get: (i) => (i.status === "ARCHIVED" ? "Yes" : "No"), filter: { kind: "boolean", options: ["Yes", "No"] } }
     ];
-  }, [accounts, vendors]);
+  }, [accounts, vendors, items]);
 
   // QuickBooks opens this report hiding deleted (inactive) items.
   const defaults = useMemo(() => defaultListSettings(columns, ["name", "type", "description", "salesPrice"], [{ field: "deleted", conditions: [{ op: "not_equals", value: "Yes" }] }]), [columns]);

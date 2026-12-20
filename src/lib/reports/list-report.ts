@@ -1,29 +1,49 @@
+import { DATE_COMPARISONS, DATE_PRESETS, presetRange } from "@/lib/reports/date-presets";
 import { DEFAULT_REPORT_SETTINGS, formatReportAmount, type Align, type NegativeFormat, type ReportSettings } from "@/lib/reports/report-settings";
 
 // Shared model for QuickBooks' flat "list" reports (Product/Service List, and the same shape for other lists):
 // choose and order columns, filter rows, sort, and write numbers as Customize says.
+
+/** What a filter on a column offers: text-like names (with sub-items), Yes/No, or a date. */
+export type FilterKind = "item" | "boolean" | "date";
 
 export type ListColumn<T> = {
   key: string;
   label: string;
   /** Right-aligned and written with the number format. */
   numeric?: boolean;
-  /** Cell value: a number for numeric columns, text otherwise. */
+  /** Cell value: a number for numeric columns, text otherwise (dates as YYYY-MM-DD). */
   get: (row: T) => string | number;
-  /** A fixed set of values (the Filters value box becomes a dropdown). */
-  options?: string[];
+  /** Listed under "Filter by" in Customize; the kind decides the Condition list and the Value box. */
+  filter?: { kind: FilterKind; /** Values to pick from (Yes/No, or the item names). */ options?: string[] };
 };
 
-export type FilterOp = "equals" | "not_equals" | "contains" | "greater" | "less";
-export const FILTER_OPS: { value: FilterOp; label: string }[] = [
+/** One condition. `op` is a text/boolean/date operator, or "preset:<name>" for a date range like "preset:this_month". */
+export type FilterCondition = { op: string; value: string; /** End of a Custom dates range. */ value2?: string };
+/** One filter: a column and one or more conditions on it (any of them may match). Separate filters must all match. */
+export type ListFilter = { field: string; conditions: FilterCondition[] };
+
+const WORD_OPS = [
   { value: "equals", label: "equals" },
   { value: "not_equals", label: "not equals" },
-  { value: "contains", label: "contains" },
-  { value: "greater", label: "greater than" },
-  { value: "less", label: "less than" }
+  { value: "is_empty", label: "is empty" },
+  { value: "is_not_empty", label: "is not empty" }
 ];
-/** One filter: a column and one or more conditions on it (any of them may match). Separate filters must all match. */
-export type ListFilter = { field: string; conditions: { op: FilterOp; value: string }[] };
+/** The Condition list for a kind of filter, in QuickBooks' order. */
+export function conditionOptions(kind: FilterKind): { value: string; label: string }[] {
+  if (kind === "boolean") return WORD_OPS.slice(0, 2);
+  if (kind === "item") return [...WORD_OPS, { value: "equals_sub", label: "equals including sub-product/service" }, { value: "not_equals_sub", label: "not equals including sub-product/service" }];
+  return [...DATE_PRESETS.map((p) => ({ value: `preset:${p.value}`, label: p.label })), ...DATE_COMPARISONS];
+}
+/** Does this condition need a Value box (and a second one for Custom dates)? */
+export function conditionNeedsValue(op: string): "none" | "one" | "range" {
+  if (op === "is_empty" || op === "is_not_empty" || (op.startsWith("preset:") && op !== "preset:custom")) return "none";
+  return op === "preset:custom" ? "range" : "one";
+}
+export function newCondition(kind: FilterKind): FilterCondition {
+  void kind;
+  return { op: "equals", value: "" };
+}
 
 export type BorderStyle = "default" | "none" | "horizontal" | "vertical" | "inner" | "outer" | "horizontal_outer" | "vertical_outer";
 export const BORDER_OPTIONS: { value: BorderStyle; label: string }[] = [
@@ -78,28 +98,48 @@ export function normalizeListSettings<T>(saved: ListReportSettings, columns: Lis
   return { ...fallback, ...saved, header: { ...fallback.header, ...saved.header }, footer: { ...fallback.footer, ...saved.footer }, columns: [...kept, ...missing], filters: (saved.filters ?? []).filter((f) => known.has(f.field)) };
 }
 
-function matches<T>(row: T, filter: ListFilter, columns: ListColumn<T>[]): boolean {
-  const column = columns.find((c) => c.key === filter.field);
-  if (!column) return true;
-  const active = filter.conditions.filter((c) => c.value.trim() !== "");
-  if (active.length === 0) return true;
-  const cell = column.get(row);
-  return active.some(({ op, value }) => {
-    if (op === "greater" || op === "less") {
-      const a = Number(cell);
-      const b = Number(value);
-      return Number.isFinite(a) && Number.isFinite(b) && (op === "greater" ? a > b : a < b);
+function conditionMatches(cell: string, kind: FilterKind, { op, value, value2 }: FilterCondition, today: Date): boolean {
+  if (op === "is_empty") return cell.trim() === "";
+  if (op === "is_not_empty") return cell.trim() !== "";
+  if (kind === "date") {
+    const date = cell.slice(0, 10);
+    if (op.startsWith("preset:")) {
+      const preset = op.slice(7);
+      if (preset === "all_dates") return true;
+      const range = preset === "custom" ? { from: value, to: value2 ?? "" } : presetRange(preset, today);
+      if (!range) return true;
+      return date !== "" && (!range.from || date >= range.from) && (!range.to || date <= range.to);
     }
-    const left = String(cell).trim().toLowerCase();
-    const right = value.trim().toLowerCase();
-    if (op === "contains") return left.includes(right);
-    const equal = column.numeric && right !== "" && Number.isFinite(Number(value)) ? Number(cell) === Number(value) : left === right;
-    return op === "equals" ? equal : !equal;
-  });
+    if (!value) return true;
+    if (op === "gt") return date > value;
+    if (op === "lt") return date !== "" && date < value;
+    if (op === "gte") return date >= value;
+    if (op === "lte") return date !== "" && date <= value;
+    return op === "equals" ? date === value : date !== value;
+  }
+  if (!value.trim()) return true;
+  const left = cell.trim().toLowerCase();
+  const right = value.trim().toLowerCase();
+  const sub = left.startsWith(`${right}:`);
+  if (op === "equals") return left === right;
+  if (op === "not_equals") return left !== right;
+  if (op === "equals_sub") return left === right || sub;
+  if (op === "not_equals_sub") return left !== right && !sub;
+  return true;
 }
 
-export function filterRows<T>(rows: T[], filters: ListFilter[], columns: ListColumn<T>[]): T[] {
-  return rows.filter((row) => filters.every((f) => matches(row, f, columns)));
+function matches<T>(row: T, filter: ListFilter, columns: ListColumn<T>[], today: Date): boolean {
+  const column = columns.find((c) => c.key === filter.field);
+  if (!column?.filter) return true;
+  // A condition that still needs its value is ignored, so a half-made filter doesn't empty the report.
+  const active = filter.conditions.filter((c) => conditionNeedsValue(c.op) === "none" || c.value.trim() !== "" || c.op === "preset:custom");
+  if (active.length === 0) return true;
+  const cell = String(column.get(row) ?? "");
+  return active.some((c) => conditionMatches(cell, column.filter!.kind, c, today));
+}
+
+export function filterRows<T>(rows: T[], filters: ListFilter[], columns: ListColumn<T>[], today = new Date()): T[] {
+  return rows.filter((row) => filters.every((f) => matches(row, f, columns, today)));
 }
 
 export function sortRows<T>(rows: T[], key: string | null, dir: "asc" | "desc", columns: ListColumn<T>[]): T[] {

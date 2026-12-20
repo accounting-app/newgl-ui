@@ -22,6 +22,7 @@ export type ProductOrService = {
   preferredVendorId?: string;
   status: "ACTIVE" | "ARCHIVED";
   createdAt: string;
+  updatedAt?: string;
 };
 
 export type CreateProductInput = {

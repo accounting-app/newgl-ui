@@ -5,7 +5,8 @@ import { GripVertical, Trash2, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { QBO_SPLIT_MAIN_BUTTON } from "@/components/ui/qbo-button-styles";
 import { Group, Radios, Toggle } from "@/components/reports/report-customize-panel";
-import { BORDER_OPTIONS, FILTER_OPS, type BorderStyle, type FilterOp, type ListColumn, type ListFilter, type ListReportSettings } from "@/lib/reports/list-report";
+import { FilterDropdown } from "@/components/reports/filter-dropdown";
+import { BORDER_OPTIONS, conditionNeedsValue, conditionOptions, newCondition, type BorderStyle, type FilterCondition, type ListColumn, type ListFilter, type ListReportSettings } from "@/lib/reports/list-report";
 import type { Align, NegativeFormat } from "@/lib/reports/report-settings";
 
 const FIELD = "h-10 w-full rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-3 text-sm text-[var(--color-text-primary)]";
@@ -22,7 +23,9 @@ export function ListReportCustomize<T>({ settings, columns, defaults, onApply, o
   const label = (key: string) => columns.find((c) => c.key === key)?.label ?? key;
 
   const setFilter = (index: number, next: ListFilter) => patch({ filters: draft.filters.map((f, i) => (i === index ? next : f)) });
-  const addFilter = () => patch({ filters: [...draft.filters, { field: columns[0].key, conditions: [{ op: "equals", value: "" }] }] });
+  const filterable = columns.filter((c) => c.filter);
+  const addFilter = () => filterable[0] && patch({ filters: [...draft.filters, { field: filterable[0].key, conditions: [newCondition(filterable[0].filter!.kind)] }] });
+  const setCondition = (filter: ListFilter, index: number, ci: number, next: Partial<FilterCondition>) => setFilter(index, { ...filter, conditions: filter.conditions.map((c, i) => (i === ci ? { ...c, ...next } : c)) });
   function moveColumn(to: number) {
     if (dragging === null || dragging === to) return;
     const next = [...draft.columns];
@@ -51,36 +54,40 @@ export function ListReportCustomize<T>({ settings, columns, defaults, onApply, o
               <Group title="Filters" action={<div className="flex items-center justify-between text-[var(--color-icon-secondary)]"><span>Select your data filtering method</span><button type="button" onClick={() => patch({ filters: [] })} className={LINK}>Clear all</button></div>}>
                 {draft.filters.map((filter, index) => {
                   const column = columns.find((c) => c.key === filter.field);
+                  const kind = column?.filter?.kind ?? "item";
                   return (
                     <div key={index} className="flex flex-col gap-3 border-b border-[var(--color-divider-tertiary)] pb-3">
-                      <label className="flex flex-col gap-1.5">Filter by
+                      <div className="flex flex-col gap-1.5">Filter by
                         <div className="flex items-center gap-3">
-                          <select value={filter.field} onChange={(e) => setFilter(index, { field: e.target.value, conditions: [{ op: "equals", value: "" }] })} className={FIELD}>
-                            {columns.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-                          </select>
-                          <button type="button" aria-label="Remove filter" onClick={() => patch({ filters: draft.filters.filter((_, i) => i !== index) })} className="rounded p-1.5 text-[var(--color-icon-secondary)] hover:bg-[var(--color-container-background-secondary)]"><Trash2 className="h-4 w-4" /></button>
+                          <div className="flex-1"><FilterDropdown label="Filter by" searchable value={filter.field} options={filterable.map((c) => ({ value: c.key, label: c.key === "name" ? "Product/Service" : c.label }))} onChange={(field) => setFilter(index, { field, conditions: [newCondition(columns.find((c) => c.key === field)?.filter?.kind ?? "item")] })} /></div>
+                          <button type="button" aria-label="Remove filter" onClick={() => patch({ filters: draft.filters.filter((_, i) => i !== index) })} className="rounded p-1.5 text-[var(--color-text-global)] hover:bg-[var(--color-container-background-secondary)]"><Trash2 className="h-5 w-5" /></button>
                         </div>
-                      </label>
-                      {filter.conditions.map((condition, ci) => (
-                        <div key={ci} className="flex flex-col gap-3">
-                          <label className="flex flex-col gap-1.5">Condition
-                            <select value={condition.op} onChange={(e) => setFilter(index, { ...filter, conditions: filter.conditions.map((c, i) => (i === ci ? { ...c, op: e.target.value as FilterOp } : c)) })} className={FIELD}>
-                              {FILTER_OPS.map((op) => <option key={op.value} value={op.value}>{op.label}</option>)}
-                            </select>
-                          </label>
-                          <label className="flex flex-col gap-1.5">Value
-                            {column?.options ? (
-                              <select value={condition.value} onChange={(e) => setFilter(index, { ...filter, conditions: filter.conditions.map((c, i) => (i === ci ? { ...c, value: e.target.value } : c)) })} className={FIELD}>
-                                <option value="">Select one</option>
-                                {column.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                              </select>
-                            ) : (
-                              <input value={condition.value} onChange={(e) => setFilter(index, { ...filter, conditions: filter.conditions.map((c, i) => (i === ci ? { ...c, value: e.target.value } : c)) })} className={FIELD} />
+                      </div>
+                      {filter.conditions.map((condition, ci) => {
+                        const needs = conditionNeedsValue(condition.op);
+                        return (
+                          <div key={ci} className="flex flex-col gap-3">
+                            <div className="flex flex-col gap-1.5">Condition
+                              <FilterDropdown label="Condition" value={condition.op} options={conditionOptions(kind)} onChange={(op) => setCondition(filter, index, ci, { op, value: "", value2: "" })} />
+                            </div>
+                            {needs === "none" ? null : (
+                              <div className="flex flex-col gap-1.5">Value
+                                {kind === "date" ? (
+                                  needs === "range" ? (
+                                    <div className="flex items-center gap-3">
+                                      <input type="date" aria-label="From" value={condition.value} onChange={(e) => setCondition(filter, index, ci, { value: e.target.value })} className={FIELD} />
+                                      <input type="date" aria-label="To" value={condition.value2 ?? ""} onChange={(e) => setCondition(filter, index, ci, { value2: e.target.value })} className={FIELD} />
+                                    </div>
+                                  ) : <input type="date" aria-label="Value" value={condition.value} onChange={(e) => setCondition(filter, index, ci, { value: e.target.value })} className={FIELD} />
+                                ) : (
+                                  <FilterDropdown label="Value" searchable={kind === "item"} value={condition.value} options={(column?.filter?.options ?? []).map((o) => ({ value: o, label: o }))} onChange={(value) => setCondition(filter, index, ci, { value })} />
+                                )}
+                              </div>
                             )}
-                          </label>
-                        </div>
-                      ))}
-                      <button type="button" onClick={() => setFilter(index, { ...filter, conditions: [...filter.conditions, { op: "equals", value: "" }] })} className={`self-start ${LINK}`}>+ Add condition</button>
+                          </div>
+                        );
+                      })}
+                      <button type="button" onClick={() => setFilter(index, { ...filter, conditions: [...filter.conditions, newCondition(kind)] })} className={`self-start ${LINK}`}>+ Add condition</button>
                     </div>
                   );
                 })}
