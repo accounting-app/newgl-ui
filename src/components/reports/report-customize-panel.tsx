@@ -35,7 +35,7 @@ type Props = {
 const FIELD = "h-10 rounded border border-[var(--color-input-border-primary)] bg-[var(--color-input-background)] px-3 text-sm text-[var(--color-text-primary)]";
 const TITLE_KEYS = Object.keys(DEFAULT_TITLES) as TitleKey[];
 
-function Group({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Group({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
     <section className="border-b border-[var(--color-divider-tertiary)] py-4">
@@ -50,7 +50,7 @@ function Group({ title, action, children }: { title: string; action?: ReactNode;
   );
 }
 
-function Radios<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+export function Radios<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   return (
     <fieldset>
       <legend className="mb-1.5 text-[var(--color-icon-secondary)]">{label}</legend>
@@ -66,7 +66,7 @@ function Radios<T extends string>({ label, value, options, onChange }: { label: 
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <div className="flex items-center justify-between">
       <span className="text-[var(--color-icon-secondary)]">{label}</span>

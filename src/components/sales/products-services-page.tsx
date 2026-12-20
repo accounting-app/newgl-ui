@@ -308,7 +308,7 @@ export function ProductsServicesPage() {
         <div className="flex items-center gap-5">
           <DropdownMenu
             trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded border border-[#1f4437] px-4 text-base text-[#1f4437] dark:border-[var(--color-divider-tertiary)] dark:text-[var(--color-text-global)]">More <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
-            items={[{ label: "Manage categories", onSelect: () => router.push("/all-apps/sales-get-paid/categories") }, { label: "Run reports", onSelect: () => router.push("/reports") }]}
+            items={[{ label: "Manage categories", onSelect: () => router.push("/all-apps/sales-get-paid/categories") }, { label: "Run reports", onSelect: () => router.push("/report/builder?token=ITEM_PRICE&type=temp") }]}
           />
           <DropdownMenu
             trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded bg-[#2d5a4b] px-4 text-base text-white">New product/service <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
