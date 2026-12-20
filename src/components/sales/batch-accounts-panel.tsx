@@ -43,7 +43,7 @@ export function BatchAccountsPanel({ count, incomeOptions, expenseOptions, onClo
   return (
     <div className="fixed inset-0 z-[60] flex">
       <button type="button" aria-label="Close" onClick={onClose} className="h-full flex-1 bg-black/40" />
-      <aside className="flex h-screen w-[1160px] max-w-full flex-col bg-[var(--color-container-background-primary)] text-[var(--color-text-primary)] shadow-2xl">
+      <aside className="flex h-screen w-[560px] max-w-full flex-col bg-[var(--color-container-background-primary)] text-[var(--color-text-primary)] shadow-2xl">
         <header className="relative flex items-center justify-center px-6 py-5">
           <h2 className="text-xl text-[var(--color-text-global)]">Batch change accounts</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="absolute right-5 top-1/2 -translate-y-1/2 p-1 text-[var(--color-text-global)]"><X className="h-6 w-6" aria-hidden="true" /></button>
