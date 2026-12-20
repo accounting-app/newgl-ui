@@ -1,5 +1,7 @@
 "use client";
 
+import { cleanCategoryName } from "@/lib/accounting/clean-category";
+import { loadOptions } from "@/lib/display-options";
 import { useCompanyCollection, useCompanyData } from "@/lib/local-store/use-company-data";
 import { LinkBankDialog } from "@/components/accounting/link-bank-dialog";
 import { acknowledgeBankFeedLines, getBankFeedLines, getBankFeedStatus, syncBankFeeds } from "@/lib/services/bank-feeds-service";
@@ -649,6 +651,7 @@ export function BankTransactionsPage() {
   }
   // RightTool "Quick Match": how far from the bank date a match may be (QuickBooks stops at about 90 days).
   const [matchWindow, setMatchWindow] = useState(14);
+  const cleanNames = useMemo(() => (typeof window === "undefined" ? false : loadOptions().cleanCategories), []);
   const takenForMatching = useMemo(() => new Set(allTxns.flatMap((t) => [t.postedTransactionId, ...(t.matchedIds ?? [])]).filter((id): id is string => Boolean(id))), [allTxns]);
   const typeLabel = (type: string) => type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
   const matchOptions = (txn: DisplayRow) => {
@@ -1124,9 +1127,9 @@ export function BankTransactionsPage() {
         </div>
       ) : null}
 
-        <div className="overflow-x-auto">
+        <div className="max-h-[calc(100vh-180px)] overflow-auto">
           <table className="w-full min-w-[1100px] border-collapse text-sm">
-            <thead className="bg-[var(--color-container-background-accent)] text-left text-[var(--color-text-global)]">
+            <thead className="sticky top-0 z-10 bg-[var(--color-container-background-accent)] text-left text-[var(--color-text-global)]">
               {tab === "EXCLUDED" ? (
                 <tr className="[&>th]:h-[46px] [&>th]:px-[10px] [&>th]:py-0 [&>th]:text-sm [&>th]:font-semibold">
                   <th className="w-10">
@@ -1193,7 +1196,7 @@ export function BankTransactionsPage() {
               pagedTxns.map((txn, index) => tab === "EXCLUDED" ? (
                 <tr
                   key={txn.id}
-                  className={`h-[50px] border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${selectedIds.has(txn.id) ? "bg-[color-mix(in_srgb,var(--color-link-action)_12%,transparent)]" : index % 2 === 1 ? "bg-[var(--color-table-row-secondary)]" : ""}`}
+                  className={`h-[50px] border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${txn.txnType === "Transfer" ? "shadow-[inset_4px_0_0_#2563eb]" : txn.matched ? "shadow-[inset_4px_0_0_#16a34a]" : ""} ${selectedIds.has(txn.id) ? "bg-[color-mix(in_srgb,var(--color-link-action)_12%,transparent)]" : index % 2 === 1 ? "bg-[var(--color-table-row-secondary)]" : ""}`}
                 >
                   <td className="px-[10px] py-0 align-middle">
                     <input
@@ -1336,7 +1339,7 @@ export function BankTransactionsPage() {
                         />
                       </div>
                     ) : (
-                      <span className="text-[13px] text-[var(--color-text-primary)]">{txn.categoryLabel ?? "--"}</span>
+                      <span className="text-[13px] text-[var(--color-text-primary)]">{txn.categoryLabel ? (cleanNames ? cleanCategoryName(txn.categoryLabel) : txn.categoryLabel) : "--"}</span>
                     )}
                   </td>
                   {tab === "POSTED" ? (
@@ -1383,6 +1386,7 @@ export function BankTransactionsPage() {
                       </p>
                       <p className="text-xs font-semibold uppercase text-[var(--color-text-global)]">Memo</p>
                       <p className="mt-1 text-sm text-[var(--color-text-primary)]">{txn.memo || txn.description}</p>
+                      <TrackingNote txn={txn} posted={postedTransactions} customers={customers} />
                       <BankRowLinks txn={txn} payeeHref={payeeHistoryHref(txn.payee)} />
                     </td>
                   </tr>
@@ -1717,6 +1721,24 @@ function SelectionBar({
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
+  );
+}
+
+// RightTool "Fetch Class, Location & Customer": what the posted transaction behind a bank row carries on its lines.
+function TrackingNote({ txn, posted, customers }: { txn: DisplayRow; posted: Transaction[]; customers: { id: string; name: string }[] }) {
+  const t = posted.find((p) => p.id === txn.postedTransactionId);
+  if (!t) return null;
+  const uniq = (values: (string | undefined)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))];
+  const classes = uniq([t.details?.class, ...t.postings.map((p) => p.details?.class)]);
+  const locations = uniq([t.details?.location, ...t.postings.map((p) => p.details?.location)]);
+  const names = uniq([...t.postings.map((p) => p.details?.name), ...t.postings.map((p) => customers.find((c) => c.id === (p as { customerId?: string }).customerId)?.name)]);
+  if (classes.length + locations.length + names.length === 0) return null;
+  return (
+    <p className="mt-3 text-sm text-[var(--color-text-primary)]">
+      {classes.length ? <span className="mr-5"><strong className="text-[var(--color-text-global)]">Class:</strong> {classes.join(", ")}</span> : null}
+      {locations.length ? <span className="mr-5"><strong className="text-[var(--color-text-global)]">Location:</strong> {locations.join(", ")}</span> : null}
+      {names.length ? <span><strong className="text-[var(--color-text-global)]">Customer/Project:</strong> {names.join(", ")}</span> : null}
+    </p>
   );
 }
 

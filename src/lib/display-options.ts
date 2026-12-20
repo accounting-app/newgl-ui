@@ -9,9 +9,10 @@ export type DisplayOptions = {
   accent: string; // "" = default, else a #rrggbb colour for buttons and highlights
   blackWhite: boolean; // black and white buttons
   defaultYear: number; // 0 = current year, used when a date is typed without a year
+  cleanCategories: boolean; // "1234 Travel: Meals" shows as "1234 Meals" in bank feeds
   favorites: string[]; // menu page links shown in the right-click menu
 };
-export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, favorites: [] };
+export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, cleanCategories: false, favorites: [] };
 const KEY = "newgl:display-options:v1";
 export const OPTIONS_EVENT = "newgl:display-options";
 

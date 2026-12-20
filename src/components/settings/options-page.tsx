@@ -20,7 +20,7 @@ export function OptionsPage() {
   const [o, setO] = useState<DisplayOptions>(DEFAULT_OPTIONS);
   useEffect(() => setO(loadOptions()), []);
   const set = (patch: Partial<DisplayOptions>) => { const next = { ...o, ...patch }; setO(next); saveOptions(next); };
-  const toggle = (key: "colorBlindNegatives" | "highContrast" | "skipDeleteConfirm" | "landscapePrint", label: string, hint: string) => (
+  const toggle = (key: "colorBlindNegatives" | "highContrast" | "skipDeleteConfirm" | "landscapePrint" | "cleanCategories", label: string, hint: string) => (
     <label className="flex items-start gap-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
       <input type="checkbox" className="mt-1" checked={o[key]} onChange={(e) => set({ [key]: e.target.checked })} />
       <span><span className="block font-medium text-[var(--color-text-global)]">{label}</span><span className="text-[var(--color-text-primary)]">{hint}</span></span>
@@ -49,6 +49,7 @@ export function OptionsPage() {
       {toggle("highContrast", "Black text", "Darkens grey text for easier reading.")}
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Behaviour</h2>
       {toggle("skipDeleteConfirm", "Skip the confirmation on Delete", "Delete buttons act at once, without asking. Posting, voiding and other confirmations still ask.")}
+      {toggle("cleanCategories", "Clean category names in bank feeds", "Shows \"1234 Travel Expenses: Meals\" as \"1234 Meals\" in the bank transactions list.")}
       {toggle("landscapePrint", "Print landscape by default", "Every print uses landscape pages.")}
       <div className="border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
         <label className="mb-1 block font-medium text-[var(--color-text-global)]">Default year for dates typed without a year</label>
