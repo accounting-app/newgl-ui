@@ -24,8 +24,9 @@ import { downloadItemsCsv, itemsExportFileName, itemsToCsv } from "@/lib/export/
 import { printHtml } from "@/lib/print/transaction-print";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
-import type { CreateProductInput, ProductOrService, UpdateProductInput } from "@/lib/services/products-services-service";
+import { adjustProductQuantity, type CreateProductInput, type ProductOrService, type UpdateProductInput } from "@/lib/services/products-services-service";
 import { useCompany } from "@/lib/company/company-provider";
+import { AdjustQuantityModal, ItemAuditLogModal } from "@/components/sales/item-dialogs";
 import { ItemFormPanel, type ItemKind } from "@/components/sales/item-form-panel";
 import { useSalesData } from "@/components/sales/use-sales-data";
 
@@ -64,12 +65,14 @@ export function ProductsServicesPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBatch, setShowBatch] = useState(false);
+  const [adjusting, setAdjusting] = useState<ProductOrService | null>(null);
+  const [auditFor, setAuditFor] = useState<ProductOrService | null>(null);
   const [kind, setKind] = useState<ItemKind>("SERVICE");
   // QBO's address (/items?jobId=sales-payments&itemId=new&itemType=SERVICE) and "Add product or service" open the form straight away.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") !== "1" && params.get("itemId") !== "new") return;
-    setKind(params.get("itemType") === "NON_INVENTORY" || params.get("type") === "product" ? "NON_INVENTORY" : "SERVICE");
+    setKind(params.get("itemType") === "INVENTORY" ? "INVENTORY" : params.get("itemType") === "NON_INVENTORY" || params.get("type") === "product" ? "NON_INVENTORY" : "SERVICE");
     setShowForm(true);
   }, []);
   const openForm = (next: ItemKind = "SERVICE") => { setKind(next); setShowForm(true); };
@@ -128,26 +131,30 @@ export function ProductsServicesPage() {
         </div>
         <Package className="hidden h-28 w-28 shrink-0 text-[var(--color-positive)] lg:block" aria-hidden="true" />
       </div>
-      <ItemFormPanel open={showForm} initialKind={kind} onClose={() => setShowForm(false)} onSave={saveItem} />
+      <ItemFormPanel open={showForm} initialKind={kind} parents={productsServices} onClose={() => setShowForm(false)} onSave={saveItem} />
       </>
     );
   }
 
+  const typeLabel = (type: ProductOrService["type"]) => (type === "SERVICE" ? "Service" : type === "INVENTORY" ? "Inventory" : "Non-Inventory");
+  // A sub-item is shown under its parent as "Parent:Child", the way QuickBooks names it.
+  const displayName = (i: ProductOrService) => { const parent = i.parentId ? productsServices.find((p) => p.id === i.parentId) : undefined; return parent ? `${parent.name}:${i.name}` : i.name; };
   const vendorName = (id?: string) => vendors.find((v) => v.id === id)?.name ?? "";
   const accountName = (id?: string) => accounts.find((a) => a.id === id)?.name ?? "";
   const cellText: Record<ItemColumnKey, (i: ProductOrService) => string> = {
-    name: (i) => i.name, description: (i) => i.description ?? "", category: (i) => i.category ?? "Uncategorized", sku: (i) => i.sku ?? "",
-    type: (i) => (i.type === "SERVICE" ? "Service" : "Non-Inventory"), price: (i) => (i.salesPrice != null ? formatMoney(i.salesPrice) : ""), cost: (i) => (i.purchaseCost != null ? formatMoney(i.purchaseCost) : ""),
-    taxable: (i) => (i.taxable ? "Yes" : "No"), income: (i) => accountName(i.incomeAccountId), expense: (i) => accountName(i.expenseAccountId), purchaseDescription: (i) => i.purchaseDescription ?? "", vendor: (i) => vendorName(i.preferredVendorId)
+    name: (i) => displayName(i), description: (i) => i.description ?? "", category: (i) => i.category ?? "Uncategorized", sku: (i) => i.sku ?? "",
+    type: (i) => typeLabel(i.type), price: (i) => (i.salesPrice != null ? formatMoney(i.salesPrice) : ""), cost: (i) => (i.purchaseCost != null ? formatMoney(i.purchaseCost) : ""),
+    taxable: (i) => (i.taxable ? "Yes" : "No"), income: (i) => accountName(i.incomeAccountId), expense: (i) => accountName(i.expenseAccountId), purchaseDescription: (i) => i.purchaseDescription ?? "", vendor: (i) => vendorName(i.preferredVendorId),
+    quantity: (i) => (i.type === "INVENTORY" ? String(i.quantityOnHand ?? 0) : ""), reorderPoint: (i) => (i.reorderPoint != null ? String(i.reorderPoint) : ""), className: (i) => i.className ?? "", locationName: (i) => i.locationName ?? "", asset: (i) => accountName(i.inventoryAssetAccountId)
   };
-  const sortValue = (i: ProductOrService, key: ItemColumnKey): string | number => (key === "price" ? i.salesPrice ?? -1 : key === "cost" ? i.purchaseCost ?? -1 : cellText[key](i).toLowerCase());
+  const sortValue = (i: ProductOrService, key: ItemColumnKey): string | number => (key === "price" ? i.salesPrice ?? -1 : key === "cost" ? i.purchaseCost ?? -1 : key === "quantity" ? i.quantityOnHand ?? -1 : key === "reorderPoint" ? i.reorderPoint ?? -1 : cellText[key](i).toLowerCase());
   const filtered = productsServices
     .filter((item) => (status === "all" ? true : status === "active" ? item.status === "ACTIVE" : item.status === "ARCHIVED"))
     .filter((item) => (typeFilter === "all" ? true : item.type === typeFilter))
     .filter((item) => (categoryFilter === "all" ? true : categoryFilter === "none" ? !item.category : item.category === categoryFilter || Boolean(item.category?.startsWith(`${categoryFilter}:`))))
     .filter((item) => {
       const q = search.trim().toLowerCase();
-      return !q || [item.name, item.sku, item.category, item.description].some((v) => v?.toLowerCase().includes(q));
+      return !q || [displayName(item), item.sku, item.category, item.description].some((v) => v?.toLowerCase().includes(q));
     })
     .sort((a, b) => {
       for (const sort of view.sorts) {
@@ -170,6 +177,14 @@ export function ProductsServicesPage() {
   const ROW_PAD = { roomy: "py-6", comfortable: "py-4", cozy: "py-2.5", compact: "py-1" }[view.rowHeight];
   const THUMB = view.rowHeight === "compact" ? "h-7 w-7" : view.rowHeight === "cozy" ? "h-9 w-9" : "h-12 w-12";
 
+  // The audit log keeps ids; show account, vendor and parent names instead.
+  const auditValue = (field: string, value: unknown): string => {
+    if (value == null || value === "") return "(none)";
+    if (field.endsWith("account")) return accountName(String(value)) || String(value);
+    if (field === "Preferred vendor") return vendorName(String(value)) || String(value);
+    if (field === "Parent item") return productsServices.find((p) => p.id === value)?.name ?? String(value);
+    return typeof value === "boolean" ? (value ? "Yes" : "No") : String(value);
+  };
   async function setStatus_(ids: string[], next: "ACTIVE" | "ARCHIVED") {
     try {
       for (const id of ids) await updateProductOrService(id, { status: next });
@@ -181,7 +196,7 @@ export function ProductsServicesPage() {
   }
   async function duplicate(item: ProductOrService) {
     try {
-      await addProductOrService({ name: `${item.name} (copy)`, type: item.type, description: item.description, salesPrice: item.salesPrice, incomeAccountId: item.incomeAccountId, taxable: item.taxable, category: item.category, purchaseDescription: item.purchaseDescription, purchaseCost: item.purchaseCost, expenseAccountId: item.expenseAccountId, preferredVendorId: item.preferredVendorId });
+      await addProductOrService({ name: `${item.name} (copy)`, type: item.type, description: item.description, salesPrice: item.salesPrice, incomeAccountId: item.incomeAccountId, taxable: item.taxable, category: item.category, purchaseDescription: item.purchaseDescription, purchaseCost: item.purchaseCost, expenseAccountId: item.expenseAccountId, preferredVendorId: item.preferredVendorId, parentId: item.parentId, className: item.className, locationName: item.locationName, ...(item.type === "INVENTORY" ? { quantityOnHand: item.quantityOnHand ?? 0, reorderPoint: item.reorderPoint, inventoryAssetAccountId: item.inventoryAssetAccountId } : {}) });
       toast({ variant: "success", title: "Item duplicated", description: "The SKU is left blank so it stays unique." });
     } catch (err) {
       toast({ variant: "error", title: "Could not duplicate this item", description: err instanceof Error ? err.message : undefined });
@@ -205,7 +220,7 @@ export function ProductsServicesPage() {
   async function saveEditedOrNew(input: CreateProductInput) {
     if (!editing) return saveItem(input);
     // Cleared optional fields are sent as null so they are removed, not left as they were.
-    await updateProductOrService(editing.id, { ...input, sku: input.sku ?? null, category: input.category ?? null, purchaseDescription: input.purchaseDescription ?? null, purchaseCost: input.purchaseCost ?? null, expenseAccountId: input.expenseAccountId ?? null, preferredVendorId: input.preferredVendorId ?? null });
+    await updateProductOrService(editing.id, { ...input, description: input.description ?? null, salesPrice: input.salesPrice ?? null, reorderPoint: input.reorderPoint ?? null, parentId: input.parentId ?? null, className: input.className ?? null, locationName: input.locationName ?? null, sku: input.sku ?? null, category: input.category ?? null, purchaseDescription: input.purchaseDescription ?? null, purchaseCost: input.purchaseCost ?? null, expenseAccountId: input.expenseAccountId ?? null, preferredVendorId: input.preferredVendorId ?? null });
     toast({ variant: "success", title: "Item updated" });
   }
   // Quick edit: changes are held as drafts until Save; Cancel throws them away.
@@ -219,13 +234,13 @@ export function ProductsServicesPage() {
     for (const [id, d] of Object.entries(drafts)) {
       const patch: UpdateProductInput = {};
       const num = (text: string) => (text.trim() === "" ? null : Number(text.replace(/[$,]/g, "")));
-      if (d.description !== undefined && d.description.trim()) patch.description = d.description.trim();
+      if (d.description !== undefined) patch.description = d.description.trim() || null;
       if (d.category !== undefined) patch.category = d.category || null;
       if (d.sku !== undefined) patch.sku = d.sku.trim() || null;
       if (d.purchaseDescription !== undefined) patch.purchaseDescription = d.purchaseDescription.trim() || null;
       if (d.income) patch.incomeAccountId = d.income;
       if (d.expense !== undefined) patch.expenseAccountId = d.expense || null;
-      if (d.price !== undefined) { const n = num(d.price); if (n !== null && !Number.isFinite(n)) return toast({ variant: "error", title: "Enter a valid price" }); if (n !== null) patch.salesPrice = n; }
+      if (d.price !== undefined) { const n = num(d.price); if (n !== null && !Number.isFinite(n)) return toast({ variant: "error", title: "Enter a valid price" }); patch.salesPrice = n; }
       if (d.cost !== undefined) { const n = num(d.cost); if (n !== null && !Number.isFinite(n)) return toast({ variant: "error", title: "Enter a valid cost" }); patch.purchaseCost = n; }
       if (Object.keys(patch).length) patches.push([id, patch]);
     }
@@ -248,7 +263,7 @@ export function ProductsServicesPage() {
   }
   async function makeNonInventory() {
     try {
-      for (const item of selectedItems) if (item.type === "SERVICE") await updateProductOrService(item.id, { type: "PRODUCT" });
+      for (const item of selectedItems) if (item.type === "INVENTORY") await updateProductOrService(item.id, { type: "PRODUCT" });
       toast({ variant: "success", title: "Changed to non-inventory" });
       setSelected(new Set());
     } catch (err) {
@@ -259,7 +274,7 @@ export function ProductsServicesPage() {
   const expenseOptions = accounts.filter((a) => a.status === "ACTIVE" && (a.category === "EXPENSE" || a.category === "OTHER_EXPENSE")).map((a) => ({ value: a.id, label: a.name }));
   const TH = "px-3 py-4 text-left text-sm font-semibold uppercase tracking-wide text-[var(--color-text-global)]";
   const TD = `px-3 ${ROW_PAD} align-middle text-sm text-[var(--color-text-primary)]`;
-  const RIGHT = (k: ItemColumnKey) => (k === "price" || k === "cost" ? " text-right" : k === "taxable" ? " text-center" : "");
+  const RIGHT = (k: ItemColumnKey) => (k === "price" || k === "cost" || k === "quantity" || k === "reorderPoint" ? " text-right" : k === "taxable" ? " text-center" : "");
   const updatedText = (() => { const minutes = Math.floor((Date.now() - updatedAt) / 60000); return minutes < 1 ? "Updated less than a minute ago" : `Updated ${minutes} minute${minutes === 1 ? "" : "s"} ago`; })();
   const filterControls: Record<string, React.ReactNode> = {
     search: (
@@ -275,7 +290,7 @@ export function ProductsServicesPage() {
       <div key="type" className="w-[200px]">
         <span className="mb-1 block text-sm text-[var(--color-text-primary)]">Type</span>
         <FilterSelect label="Type" value={typeFilter} onChange={(v) => { setTypeFilter(v); setPage(1); }}>
-          <option value="all">All</option><option value="PRODUCT">Non-Inventory</option><option value="SERVICE">Service</option>
+          <option value="all">All</option><option value="PRODUCT">Non-Inventory</option><option value="INVENTORY">Inventory</option><option value="SERVICE">Service</option>
         </FilterSelect>
       </div>
     ),
@@ -312,7 +327,7 @@ export function ProductsServicesPage() {
           />
           <DropdownMenu
             trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded bg-[#2d5a4b] px-4 text-base text-white">New product/service <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
-            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory item", onSelect: () => openForm("NON_INVENTORY") }, { label: "Batch import", onSelect: importItems }, { label: "Import from sales channel", disabled: true, onSelect: () => undefined }]}
+            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory item", onSelect: () => openForm("NON_INVENTORY") }, { label: "Inventory item", onSelect: () => openForm("INVENTORY") }, { label: "Batch import", onSelect: importItems }, { label: "Import from sales channel", disabled: true, onSelect: () => undefined }]}
           />
         </div>
       </div>
@@ -349,7 +364,9 @@ export function ProductsServicesPage() {
         </div>
       </div>
 
-      <ItemFormPanel open={showForm} initialKind={kind} item={editing} onClose={() => { setShowForm(false); setEditing(null); }} onSave={saveEditedOrNew} />
+      <AdjustQuantityModal item={adjusting} onClose={() => setAdjusting(null)} onSave={async (q) => { if (!adjusting) return; await adjustProductQuantity(adjusting.id, q); await refreshItems(); toast({ variant: "success", title: "Quantity updated" }); }} />
+      <ItemAuditLogModal item={auditFor} show={auditValue} onClose={() => setAuditFor(null)} />
+      <ItemFormPanel open={showForm} initialKind={kind} item={editing} parents={productsServices} onClose={() => { setShowForm(false); setEditing(null); }} onSave={saveEditedOrNew} />
       <Modal open={showAssign} onClose={() => setShowAssign(false)} title="Assign category" size="sm">
         <Select label="Category" value={assignCategory} onChange={setAssignCategory} options={categories.map((c) => ({ value: c.name, label: c.name }))} placeholder="Select a category" allowCustomValue={false} menuInPortal onAddNew={() => setShowNewCategory(true)} addNewLabel="Add new" />
         <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={() => setShowAssign(false)}>Cancel</Button><Button variant="primary" disabled={!assignCategory} onClick={() => void assignCategoryToSelected()}>Apply</Button></div>
@@ -365,7 +382,7 @@ export function ProductsServicesPage() {
           {[
             { label: selectedItems.every((i) => i.status === "ARCHIVED") ? "Make active" : "Make inactive", run: () => void setStatus_(selectedItems.map((i) => i.id), selectedItems.every((i) => i.status === "ARCHIVED") ? "ACTIVE" : "ARCHIVED") },
             { label: "Assign category", run: () => setShowAssign(true) },
-            ...(selectedItems.some((i) => i.type === "SERVICE") ? [{ label: "Make non-inventory", run: () => void makeNonInventory() }] : []),
+            ...(selectedItems.some((i) => i.type === "INVENTORY") ? [{ label: "Make non-inventory", run: () => void makeNonInventory() }] : []),
             { label: "Add to sales order", run: () => undefined, disabled: true },
             { label: "Delete", run: () => void deleteMany(selectedItems.map((i) => i.id)) }
           ].map((a) => (
@@ -423,7 +440,7 @@ export function ProductsServicesPage() {
                         return (
                           <td key={key} className={TD}>
                             <button type="button" onClick={() => { setEditing(item); setShowForm(true); }} className="flex items-center gap-3 text-left text-[var(--color-link-action)] hover:underline">
-                              {thumb}{item.name}{item.status === "ARCHIVED" ? <span className="rounded bg-[var(--color-container-background-accent)] px-1.5 text-xs text-[var(--color-text-primary)]">Inactive</span> : null}
+                              {thumb}{displayName(item)}{item.status === "ARCHIVED" ? <span className="rounded bg-[var(--color-container-background-accent)] px-1.5 text-xs text-[var(--color-text-primary)]">Inactive</span> : null}
                             </button>
                           </td>
                         );
@@ -437,8 +454,9 @@ export function ProductsServicesPage() {
                           trigger={(p) => <button type="button" aria-label={`More actions for ${item.name}`} {...p} className="border-l border-[var(--color-divider-tertiary)] pl-2 text-[var(--color-text-global)]"><ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
                           items={[
                             { label: "Run report", onSelect: () => router.push("/reports") },
+                            ...(item.type === "INVENTORY" ? [{ label: "Adjust quantity", onSelect: () => setAdjusting(item) }] : []),
                             { label: "Duplicate", onSelect: () => void duplicate(item) },
-                            { label: "View audit log", disabled: true, onSelect: () => undefined },
+                            { label: "View audit log", onSelect: () => setAuditFor(item) },
                             { label: item.status === "ARCHIVED" ? "Make active" : "Make inactive", onSelect: () => void setStatus_([item.id], item.status === "ARCHIVED" ? "ACTIVE" : "ARCHIVED") },
                             { label: "Delete", onSelect: () => void deleteMany([item.id]) }
                           ]}

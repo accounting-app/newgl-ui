@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, GripVertical, Plus, Trash2, X } from "lucide-react";
 import { Select } from "@/components/ui/select";
 
-export type ItemColumnKey = "name" | "description" | "category" | "sku" | "type" | "price" | "cost" | "taxable" | "income" | "expense" | "purchaseDescription" | "vendor";
+export type ItemColumnKey = "name" | "description" | "category" | "sku" | "type" | "price" | "cost" | "taxable" | "income" | "expense" | "purchaseDescription" | "vendor" | "quantity" | "reorderPoint" | "className" | "locationName" | "asset";
 export type ItemFilterKey = "search" | "type" | "status" | "category";
 export type RowHeight = "roomy" | "comfortable" | "cozy" | "compact";
 export type ItemsView = {
@@ -20,7 +20,8 @@ export type ItemsView = {
 
 export const COLUMN_LABEL: Record<ItemColumnKey, string> = {
   name: "Name", description: "Sales Description", category: "Category", sku: "SKU", type: "Type", price: "Price", cost: "Cost", taxable: "Taxable",
-  income: "Income Account", expense: "Expense Account", purchaseDescription: "Purchase Description", vendor: "Preferred Vendor"
+  income: "Income Account", expense: "Expense Account", purchaseDescription: "Purchase Description", vendor: "Preferred Vendor",
+  quantity: "Qty on hand", reorderPoint: "Reorder point", className: "Class", locationName: "Location", asset: "Inventory Asset Account"
 };
 const FILTER_LABEL: Record<ItemFilterKey, string> = { search: "Search", type: "Type", status: "Status", category: "Category" };
 
@@ -29,7 +30,7 @@ export const DEFAULT_ITEMS_VIEW: ItemsView = {
   pageSize: 50,
   rowHeight: "comfortable",
   alternate: false,
-  columns: (["name", "description", "category", "sku", "type", "price", "cost", "taxable", "income", "expense", "purchaseDescription", "vendor"] as ItemColumnKey[]).map((key) => ({ key, on: ["name", "description", "category", "sku", "type", "price", "cost", "taxable"].includes(key) })),
+  columns: (["name", "description", "category", "sku", "type", "price", "cost", "taxable", "income", "expense", "purchaseDescription", "vendor", "quantity", "reorderPoint", "className", "locationName", "asset"] as ItemColumnKey[]).map((key) => ({ key, on: ["name", "description", "category", "sku", "type", "price", "cost", "taxable"].includes(key) })),
   filters: (["search", "type", "status", "category"] as ItemFilterKey[]).map((key) => ({ key, on: true })),
   inlineEditing: false,
   groupByCategory: false

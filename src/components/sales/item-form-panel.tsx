@@ -7,6 +7,7 @@ import { InputField } from "@/components/ui/input-field";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { SuggestField, useUsedDetails } from "@/components/accounting/tags-field";
 import { CategoryFormPanel } from "@/components/sales/category-form-panel";
 import { useProductCategories } from "@/lib/hooks/use-product-categories";
 import { useVendors } from "@/lib/hooks/use-vendors";
@@ -14,10 +15,11 @@ import type { CreateProductInput, ProductOrService, ProductServiceType } from "@
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-export type ItemKind = "SERVICE" | "NON_INVENTORY";
+export type ItemKind = "SERVICE" | "NON_INVENTORY" | "INVENTORY";
 const KIND_OPTIONS = [
   { value: "SERVICE", label: "Service" },
-  { value: "NON_INVENTORY", label: "Non-inventory" }
+  { value: "NON_INVENTORY", label: "Non-inventory" },
+  { value: "INVENTORY", label: "Inventory" }
 ];
 const LABEL = "mb-1 block text-base text-[var(--color-text-primary)]";
 
@@ -38,7 +40,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * QuickBooks' "Add a new service / product" side panel (/items?itemId=new&itemType=...): Basic info, Sales and Purchasing.
  * Adding an image needs file storage, so it is left out.
  */
-export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, onSave }: { open: boolean; initialKind?: ItemKind; /** When set, the panel edits this item instead of adding one. */ item?: ProductOrService | null; onClose: () => void; onSave: (input: CreateProductInput) => Promise<void> }) {
+export function ItemFormPanel({ open, initialKind = "SERVICE", item, parents = [], onClose, onSave }: { open: boolean; initialKind?: ItemKind; /** When set, the panel edits this item instead of adding one. */ item?: ProductOrService | null; /** Items a sub-item can sit under (the page passes the top-level ones). */ parents?: ProductOrService[]; onClose: () => void; onSave: (input: CreateProductInput) => Promise<void> }) {
+  const used = useUsedDetails();
   const { items: vendors } = useVendors();
   const { categories, add: addCategory } = useProductCategories();
   const [showCategory, setShowCategory] = useState(false);
@@ -55,6 +58,14 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, on
   const [cost, setCost] = useState("");
   const [vendorId, setVendorId] = useState("");
   const [expenseId, setExpenseId] = useState("");
+  const [qty, setQty] = useState("");
+  const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10));
+  const [reorder, setReorder] = useState("");
+  const [assetId, setAssetId] = useState("");
+  const [isSub, setIsSub] = useState(false);
+  const [parentId, setParentId] = useState("");
+  const [className, setClassName] = useState("");
+  const [locationName, setLocationName] = useState("");
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +74,9 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, on
     if (!open) return;
     if (!item) return setKind(initialKind);
     // Editing: start from what is saved.
-    setKind(item.type === "SERVICE" ? "SERVICE" : "NON_INVENTORY");
+    setKind(item.type === "SERVICE" ? "SERVICE" : item.type === "INVENTORY" ? "INVENTORY" : "NON_INVENTORY");
+    setReorder(item.reorderPoint != null ? String(item.reorderPoint) : ""); setAssetId(item.inventoryAssetAccountId ?? "");
+    setIsSub(Boolean(item.parentId)); setParentId(item.parentId ?? ""); setClassName(item.className ?? ""); setLocationName(item.locationName ?? "");
     setName(item.name); setSku(item.sku ?? ""); setCategory(item.category ?? ""); setDescription(item.description ?? "");
     setPrice(item.salesPrice != null ? String(item.salesPrice) : ""); setIncomeId(item.incomeAccountId ?? "");
     const buysIt = Boolean(item.expenseAccountId || item.purchaseCost != null || item.purchaseDescription || item.preferredVendorId);
@@ -77,22 +90,27 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, on
 
   const incomeOptions = useMemo(() => accounts.filter((a) => a.status === "ACTIVE" && (a.category === "INCOME" || a.category === "OTHER_INCOME")).map((a) => ({ value: a.id, label: a.name })), [accounts]);
   const expenseOptions = useMemo(() => accounts.filter((a) => a.status === "ACTIVE" && (a.category === "EXPENSE" || a.category === "OTHER_EXPENSE")).map((a) => ({ value: a.id, label: a.name })), [accounts]);
+  const assetOptions = useMemo(() => accounts.filter((a) => a.status === "ACTIVE" && a.category === "OTHER_CURRENT_ASSET").map((a) => ({ value: a.id, label: a.name })), [accounts]);
+  const parentOptions = parents.filter((p) => p.id !== item?.id && !p.parentId).map((p) => ({ value: p.id, label: p.name }));
   const vendorOptions = useMemo(() => vendors.map((v) => ({ value: v.id, label: v.name })), [vendors]);
   // QuickBooks fills the income account with "Services" (or "Sales") until another is picked.
   useEffect(() => {
+    if (kind === "INVENTORY" && !assetId && assetOptions.length) setAssetId((assetOptions.find((o) => o.label === "Inventory Asset") ?? assetOptions[0]).value);
     if (!incomeId && incomeOptions.length) setIncomeId((incomeOptions.find((o) => o.label === (kind === "SERVICE" ? "Services" : "Sales")) ?? incomeOptions[0]).value);
-  }, [incomeOptions, kind, incomeId]);
+  }, [incomeOptions, assetOptions, kind, incomeId, assetId]);
 
   function reset() {
     setName(""); setSku(""); setCategory(""); setDescription(""); setPrice(""); setIncomeId(""); setBuys(false);
     setPurchaseDescription(""); setCost(""); setVendorId(""); setExpenseId(""); setTried(false); setError("");
+    setQty(""); setReorder(""); setAssetId(""); setIsSub(false); setParentId(""); setClassName(""); setLocationName("");
   }
 
   async function submit(after: "new" | "close") {
     setTried(true);
     setError("");
-    if (!name.trim() || !incomeId || (buys && !expenseId)) return;
-    const type: ProductServiceType = kind === "SERVICE" ? "SERVICE" : "PRODUCT";
+    const stock = kind === "INVENTORY" && !item;
+    if (!name.trim() || !incomeId || (buys && !expenseId) || (kind === "INVENTORY" && !assetId) || (stock && (qty.trim() === "" || !Number.isFinite(Number(qty)) || Number(qty) < 0)) || (isSub && !parentId)) return;
+    const type: ProductServiceType = kind === "SERVICE" ? "SERVICE" : kind === "INVENTORY" ? "INVENTORY" : "PRODUCT";
     setSaving(true);
     try {
       await onSave({
@@ -103,6 +121,10 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, on
         description: description.trim() || undefined,
         salesPrice: price.trim() && Number.isFinite(Number(price)) ? Number(price) : undefined,
         incomeAccountId: incomeId,
+        parentId: isSub ? parentId : undefined,
+        className: className.trim() || undefined,
+        locationName: locationName.trim() || undefined,
+        ...(kind === "INVENTORY" ? { inventoryAssetAccountId: assetId, reorderPoint: reorder.trim() && Number.isFinite(Number(reorder)) ? Number(reorder) : undefined, ...(stock ? { quantityOnHand: Number(qty), stockAsOf: asOf } : {}) } : {}),
         ...(!buys && item ? { purchaseDescription: undefined, purchaseCost: undefined, preferredVendorId: undefined, expenseAccountId: undefined } : {}),
         ...(buys ? { purchaseDescription: purchaseDescription.trim() || undefined, purchaseCost: cost.trim() && Number.isFinite(Number(cost)) ? Number(cost) : undefined, preferredVendorId: vendorId || undefined, expenseAccountId: expenseId } : {})
       });
@@ -116,7 +138,9 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, on
   }
 
   if (!open) return null;
-  const noun = kind === "SERVICE" ? "service" : "product";
+  const noun = kind === "SERVICE" ? "service" : kind === "INVENTORY" ? "inventory item" : "product";
+  // A service or non-inventory item can't start being counted, so "Inventory" is only offered for new items and for items already counted.
+  const kindOptions = item && item.type !== "INVENTORY" ? KIND_OPTIONS.filter((o) => o.value !== "INVENTORY") : KIND_OPTIONS;
   const categoryOptions = categories.map((c) => ({ value: c.name, label: c.name }));
   const bad = "border-[var(--color-negative)]";
   return (
@@ -136,7 +160,7 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, on
                   <InputField id="item-name" value={name} onChange={(e) => setName(e.target.value)} className={tried && !name.trim() ? bad : ""} />
                   {tried && !name.trim() ? <p className="mt-1 text-sm text-[var(--color-negative)]">Enter a name</p> : null}
                 </div>
-                <Select label="Item type" value={kind} onChange={(v) => setKind(v as ItemKind)} options={KIND_OPTIONS} placeholder="" allowCustomValue={false} />
+                <Select label="Item type" value={kind} onChange={(v) => setKind(v as ItemKind)} options={kindOptions} placeholder="" allowCustomValue={false} />
               </div>
               <div className="flex h-[180px] w-[180px] shrink-0 flex-col items-center justify-center rounded border border-dashed border-[var(--color-divider-tertiary)] text-center text-base text-[var(--color-text-primary)]" title="Adding an image isn't available yet">Images aren&apos;t available yet</div>
             </div>
@@ -148,7 +172,46 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, on
               <span title="A category is the way to classify the products and services you sell." className={`${LABEL} w-fit underline decoration-dotted underline-offset-4`}>Category</span>
               <Select value={category} onChange={setCategory} options={categoryOptions} placeholder="" allowCustomValue={false} onAddNew={() => setShowCategory(true)} addNewLabel="Add new" />
             </div>
+            <div className="mt-5">
+              <label className="flex items-center gap-3 text-lg text-[var(--color-text-global)]">
+                <input type="checkbox" checked={isSub} onChange={(e) => { setIsSub(e.target.checked); if (!e.target.checked) setParentId(""); }} className="h-5 w-5 accent-[#2d6b5a]" />
+                Is a sub-item
+              </label>
+              {isSub ? (
+                <div className="mt-3">
+                  <Select label="Parent item*" value={parentId} onChange={setParentId} options={parentOptions} placeholder="Select a parent item" allowCustomValue={false} />
+                  {tried && !parentId ? <p className="mt-1 text-sm text-[var(--color-negative)]">Select a parent item</p> : null}
+                </div>
+              ) : null}
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-6">
+              <SuggestField id="item-class" label="Class" value={className} onChange={setClassName} suggestions={used.classes} />
+              <SuggestField id="item-location" label="Location" value={locationName} onChange={setLocationName} suggestions={used.locations} />
+            </div>
           </Section>
+
+          {kind === "INVENTORY" ? (
+            <Section title="Inventory">
+              {item ? (
+                <p className="mb-5 text-base text-[var(--color-text-global)]">Quantity on hand: <strong>{item.quantityOnHand ?? 0}</strong>. To correct the count, use Adjust quantity in the list.</p>
+              ) : (
+                <div className="mb-5 grid grid-cols-2 gap-6">
+                  <div>
+                    <NumberField label="Initial quantity on hand*" value={qty} onChange={(e) => setQty(e.target.value)} />
+                    {tried && (qty.trim() === "" || Number(qty) < 0) ? <p className="mt-1 text-sm text-[var(--color-negative)]">Enter the quantity you have now</p> : null}
+                  </div>
+                  <InputField label="As of date" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-6">
+                <div>
+                  <Select label="Inventory asset account*" value={assetId} onChange={setAssetId} options={assetOptions} placeholder="Select an account" allowCustomValue={false} />
+                  {tried && !assetId ? <p className="mt-1 text-sm text-[var(--color-negative)]">Select an account</p> : null}
+                </div>
+                <NumberField label="Reorder point" value={reorder} onChange={(e) => setReorder(e.target.value)} />
+              </div>
+            </Section>
+          ) : null}
 
           <Section title="Sales">
             <Textarea label="Description" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
