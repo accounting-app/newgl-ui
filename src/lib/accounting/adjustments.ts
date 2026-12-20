@@ -1,0 +1,60 @@
+// Two journal-entry planners from RightTool: Reallocate (move part of a posted line to other accounts, classes or locations)
+// and the Balance Sheet adjustment tool. Both only build the postings of a NEW journal entry; nothing posted is rewritten.
+
+export type Side = "DEBIT" | "CREDIT";
+export type PlannedPosting = { accountId: string; type: Side; amount: number; description?: string; details?: Record<string, string> };
+const cents = (n: number) => Math.round(n * 100);
+
+export type ReallocateTarget = { accountId: string; percent: number; className?: string; location?: string };
+
+/**
+ * Moves `amount` off a line (the opposite side to the line) and spreads it over the targets by percent, on the line's own side.
+ * Percents must add up to 100; any odd cent lands on the last target.
+ */
+export function planReallocation(input: { sourceAccountId: string; sourceSide: Side; amount: number; sourceDetails?: Record<string, string>; targets: ReallocateTarget[]; memo?: string }): { postings: PlannedPosting[] } | { error: string } {
+  const total = cents(input.amount);
+  if (!(total > 0)) return { error: "Enter an amount above zero to move." };
+  const targets = input.targets.filter((t) => t.accountId && t.percent > 0);
+  if (targets.length === 0) return { error: "Add at least one destination with a percentage." };
+  const percentSum = Math.round(targets.reduce((s, t) => s + t.percent, 0) * 100) / 100;
+  if (percentSum !== 100) return { error: `The percentages add up to ${percentSum}, not 100.` };
+  const opposite: Side = input.sourceSide === "DEBIT" ? "CREDIT" : "DEBIT";
+  let left = total;
+  const moved = targets.map((t, i) => {
+    const part = i === targets.length - 1 ? left : Math.round((total * t.percent) / 100);
+    left -= part;
+    const details = { ...(t.className ? { class: t.className } : {}), ...(t.location ? { location: t.location } : {}) };
+    return { accountId: t.accountId, type: input.sourceSide, amount: part / 100, description: input.memo, ...(Object.keys(details).length ? { details } : {}) } as PlannedPosting;
+  });
+  if (moved.some((m) => m.amount <= 0)) return { error: "A percentage is too small to move even one cent." };
+  const sameAsSource = moved.every((m) => m.accountId === input.sourceAccountId && JSON.stringify(m.details ?? {}) === JSON.stringify(input.sourceDetails ?? {}));
+  if (sameAsSource) return { error: "Everything would move back to where it already is." };
+  return { postings: [{ accountId: input.sourceAccountId, type: opposite, amount: total / 100, description: input.memo, ...(input.sourceDetails ? { details: input.sourceDetails } : {}) }, ...moved] };
+}
+
+export type BalanceRow = { accountId: string; creditNormal: boolean; current: number; desired: number };
+
+/**
+ * Brings each account to its desired balance. An asset (debit normal) going up is a debit; a liability or equity going up is a credit.
+ * The difference goes to the offset account (Retained Earnings), so the entry always balances.
+ */
+export function planBalanceAdjustment(rows: BalanceRow[], offsetAccountId: string): { postings: PlannedPosting[] } | { error: string } {
+  const postings: PlannedPosting[] = [];
+  let net = 0; // debits minus credits, in cents
+  for (const r of rows) {
+    if (r.accountId === offsetAccountId) continue;
+    const delta = cents(r.desired) - cents(r.current);
+    if (delta === 0) continue;
+    const debit = r.creditNormal ? delta < 0 : delta > 0;
+    postings.push({ accountId: r.accountId, type: debit ? "DEBIT" : "CREDIT", amount: Math.abs(delta) / 100 });
+    net += debit ? Math.abs(delta) : -Math.abs(delta);
+  }
+  if (postings.length === 0) return { error: "No balances were changed." };
+  if (net !== 0) postings.push({ accountId: offsetAccountId, type: net > 0 ? "CREDIT" : "DEBIT", amount: Math.abs(net) / 100 });
+  return { postings };
+}
+
+export function postingsCsv(postings: PlannedPosting[], names: (id: string) => string): string {
+  const quote = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return [["Account", "Debits", "Credits", "Description"], ...postings.map((p) => [names(p.accountId), p.type === "DEBIT" ? p.amount.toFixed(2) : "", p.type === "CREDIT" ? p.amount.toFixed(2) : "", p.description ?? ""])].map((r) => r.map(quote).join(",")).join("\r\n");
+}
