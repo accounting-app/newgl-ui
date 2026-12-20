@@ -24,7 +24,7 @@ import type { CreateEstimateInput } from "@/lib/services/estimates-service";
  */
 export function useSalesData() {
   const { items: customers, hydrated: customersHydrated, add: addCustomerRaw, update: updateCustomer, remove: removeCustomer } = useCustomers();
-  const { items: productsServices, update: updateProductOrService, hydrated: productsHydrated, add: addProductRaw, update: updateProduct, remove: removeProduct } = useProductsServices();
+  const { items: productsServices, update: updateProductOrService, hydrated: productsHydrated, add: addProductRaw, update: updateProduct, remove: removeProduct, refresh: refreshProductsServices } = useProductsServices();
   const { items: invoices, hydrated: invoicesHydrated, add: addInvoiceRaw, update: updateInvoice, pay: payInvoice, remove: removeInvoice, refresh: refreshInvoices } = useInvoices();
   const { items: estimates, hydrated: estimatesHydrated, add: addEstimateRaw, update: updateEstimate, remove: removeEstimate } = useEstimates();
 
@@ -67,6 +67,7 @@ export function useSalesData() {
     payInvoice,
     removeInvoice,
     refreshInvoices,
+    refreshProductsServices,
     addProductOrService,
     updateProduct,
     removeProduct,

@@ -7,8 +7,10 @@ import { InputField } from "@/components/ui/input-field";
 import { NumberField } from "@/components/ui/number-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { CategoryFormPanel } from "@/components/sales/category-form-panel";
+import { useProductCategories } from "@/lib/hooks/use-product-categories";
 import { useVendors } from "@/lib/hooks/use-vendors";
-import type { CreateProductInput, ProductServiceType } from "@/lib/services/products-services-service";
+import type { CreateProductInput, ProductOrService, ProductServiceType } from "@/lib/services/products-services-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
@@ -36,8 +38,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * QuickBooks' "Add a new service / product" side panel (/items?itemId=new&itemType=...): Basic info, Sales and Purchasing.
  * Adding an image needs file storage, so it is left out.
  */
-export function ItemFormPanel({ open, initialKind = "SERVICE", onClose, onSave }: { open: boolean; initialKind?: ItemKind; onClose: () => void; onSave: (input: CreateProductInput) => Promise<void> }) {
+export function ItemFormPanel({ open, initialKind = "SERVICE", item, onClose, onSave }: { open: boolean; initialKind?: ItemKind; /** When set, the panel edits this item instead of adding one. */ item?: ProductOrService | null; onClose: () => void; onSave: (input: CreateProductInput) => Promise<void> }) {
   const { items: vendors } = useVendors();
+  const { categories, add: addCategory } = useProductCategories();
+  const [showCategory, setShowCategory] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [kind, setKind] = useState<ItemKind>(initialKind);
   const [name, setName] = useState("");
@@ -56,8 +60,16 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", onClose, onSave }
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (open) setKind(initialKind);
-  }, [open, initialKind]);
+    if (!open) return;
+    if (!item) return setKind(initialKind);
+    // Editing: start from what is saved.
+    setKind(item.type === "SERVICE" ? "SERVICE" : "NON_INVENTORY");
+    setName(item.name); setSku(item.sku ?? ""); setCategory(item.category ?? ""); setDescription(item.description ?? "");
+    setPrice(item.salesPrice != null ? String(item.salesPrice) : ""); setIncomeId(item.incomeAccountId ?? "");
+    const buysIt = Boolean(item.expenseAccountId || item.purchaseCost != null || item.purchaseDescription || item.preferredVendorId);
+    setBuys(buysIt); setPurchaseDescription(item.purchaseDescription ?? ""); setCost(item.purchaseCost != null ? String(item.purchaseCost) : "");
+    setVendorId(item.preferredVendorId ?? ""); setExpenseId(item.expenseAccountId ?? "");
+  }, [open, initialKind, item]);
   useEffect(() => {
     if (!open) return;
     void getServiceContainer().accountService.listAccounts().then(setAccounts).catch(() => setAccounts([]));
@@ -91,10 +103,11 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", onClose, onSave }
         description: description.trim() || undefined,
         salesPrice: price.trim() && Number.isFinite(Number(price)) ? Number(price) : undefined,
         incomeAccountId: incomeId,
+        ...(!buys && item ? { purchaseDescription: undefined, purchaseCost: undefined, preferredVendorId: undefined, expenseAccountId: undefined } : {}),
         ...(buys ? { purchaseDescription: purchaseDescription.trim() || undefined, purchaseCost: cost.trim() && Number.isFinite(Number(cost)) ? Number(cost) : undefined, preferredVendorId: vendorId || undefined, expenseAccountId: expenseId } : {})
       });
       reset();
-      if (after === "close") onClose();
+      if (after === "close" || item) onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save this item.");
     } finally {
@@ -104,13 +117,14 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", onClose, onSave }
 
   if (!open) return null;
   const noun = kind === "SERVICE" ? "service" : "product";
+  const categoryOptions = categories.map((c) => ({ value: c.name, label: c.name }));
   const bad = "border-[var(--color-negative)]";
   return (
     <div className="fixed inset-0 z-50 flex">
       <button type="button" aria-label="Close" onClick={onClose} className="h-full flex-1 bg-black/40" />
       <aside className="flex h-screen w-[1160px] max-w-full flex-col bg-[var(--color-container-background-secondary,#f4f5f8)] text-[var(--color-text-primary)] shadow-2xl">
         <header className="relative flex items-center justify-center bg-[var(--color-container-background-primary)] px-6 py-5">
-          <h2 className="text-xl text-[var(--color-text-global)]">Add a new {noun}</h2>
+          <h2 className="text-xl text-[var(--color-text-global)]">{item ? `Edit ${noun}` : `Add a new ${noun}`}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="absolute right-5 top-1/2 -translate-y-1/2 rounded border border-transparent p-1 text-[var(--color-text-global)] focus:border-[#2d6b5a]"><X className="h-6 w-6" aria-hidden="true" /></button>
         </header>
         <div className="flex-1 overflow-y-auto px-6 pt-6">
@@ -131,8 +145,8 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", onClose, onSave }
               <InputField id="item-sku" value={sku} onChange={(e) => setSku(e.target.value)} />
             </div>
             <div className="mt-5">
-              <label className={`${LABEL} underline decoration-dotted underline-offset-4`} htmlFor="item-category">Category</label>
-              <InputField id="item-category" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Use a colon for a subcategory, e.g. Clothing:Jackets" />
+              <span title="A category is the way to classify the products and services you sell." className={`${LABEL} w-fit underline decoration-dotted underline-offset-4`}>Category</span>
+              <Select value={category} onChange={setCategory} options={categoryOptions} placeholder="" allowCustomValue={false} onAddNew={() => setShowCategory(true)} addNewLabel="Add new" />
             </div>
           </Section>
 
@@ -171,11 +185,22 @@ export function ItemFormPanel({ open, initialKind = "SERVICE", onClose, onSave }
         <footer className="flex items-center justify-between border-t border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] px-8 py-4">
           <button type="button" onClick={onClose} className="text-lg text-[#0b5d4b] hover:underline dark:text-[var(--color-link-action)]">Cancel</button>
           <div className="flex gap-3">
-            <Button variant="secondary" disabled={saving} onClick={() => void submit("new")}>Save and new</Button>
+            {item ? null : <Button variant="secondary" disabled={saving} onClick={() => void submit("new")}>Save and new</Button>}
             <Button variant="primary" disabled={saving} onClick={() => void submit("close")}>{saving ? "Saving..." : "Save and close"}</Button>
           </div>
         </footer>
       </aside>
+      {showCategory ? (
+        <CategoryFormPanel
+          categories={categories}
+          onClose={() => setShowCategory(false)}
+          onSave={async (fullName) => {
+            const created = await addCategory(fullName);
+            setCategory(created.name);
+            setShowCategory(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
