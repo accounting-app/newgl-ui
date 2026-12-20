@@ -3,6 +3,8 @@
 import { Calendar } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { INPUT_BASE_CLASSES } from "@/components/ui/input-field";
+import { applyDateKey } from "@/lib/date-keys";
+import { localTodayIso } from "@/shared/utils/date";
 
 const toDisplay = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : "");
 
@@ -51,7 +53,19 @@ export function DateField({ value, onChange, id, className = "", disabled }: { v
           if (iso) onChange(iso);
         }}
         onBlur={commit}
-        onKeyDown={(event) => event.key === "Enter" && commit()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") return commit();
+          // QuickBooks' date keys (T, W, K, M, H, Y, R, +, -) in a date field.
+          if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+          // + - = only step the day when the field holds a whole date, so typing 12-20-2026 still works.
+          const typing = "+-=".includes(event.key) && !toIso(text);
+          if (typing) return;
+          const next = applyDateKey(event.key, toIso(text) ?? value, localTodayIso());
+          if (!next) return;
+          event.preventDefault();
+          setText(toDisplay(next));
+          onChange(next);
+        }}
         className={`${INPUT_BASE_CLASSES} h-8 w-full rounded pl-3 pr-9 text-[13px]`}
       />
       <button
