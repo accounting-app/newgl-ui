@@ -1,4 +1,4 @@
-import { Banknote, Link2, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, ScrollText, ShoppingCart, Sparkles, Users, Wallet } from "lucide-react";
+import { Banknote, Link2, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, MapPin, Package, Receipt, ScrollText, ShoppingCart, Sparkles, Tags, Users, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type AppNavItem = {
@@ -44,7 +44,9 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Receipts", href: "/all-apps/receipts", icon: Receipt },
       { label: "Reconcile", href: "/all-apps/reconcile", icon: ScrollText },
       { label: "Chart of Accounts", href: "/all-apps/chart-of-accounts", icon: Building2 },
-      { label: "Bank Rules", href: "/all-apps/bank-rules", icon: Landmark }
+      { label: "Bank Rules", href: "/all-apps/bank-rules", icon: Landmark },
+      { label: "Classes", href: "/class", icon: Tags },
+      { label: "Locations", href: "/location", icon: MapPin }
       // Recurring Transactions is hidden from this menu (QBO's Accounting menu no longer lists it). The page at
       // /all-apps/recurring-transactions, its templates and the links to it from the customer page are untouched.
     ]

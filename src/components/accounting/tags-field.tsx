@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { INPUT_BASE_CLASSES } from "@/components/ui/input-field";
 import { parseTags } from "@/lib/accounting/tags";
+import { listTrackingItems } from "@/lib/services/tracking-lists-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 
 /** Tags, class and location values already used on saved transactions: the suggestions the fields offer. */
@@ -24,6 +25,10 @@ export function useUsedDetails() {
           }
         }
         setUsed({ tags: [...tags].sort(), classes: [...classes].sort(), locations: [...locations].sort() });
+        // The names kept on the Classes and Locations lists are offered too (active ones).
+        Promise.all([listTrackingItems("class"), listTrackingItems("location")])
+          .then(([cl, lo]) => setUsed((cur) => ({ ...cur, classes: [...new Set([...cur.classes, ...cl.filter((i) => i.active).map((i) => i.name)])].sort(), locations: [...new Set([...cur.locations, ...lo.filter((i) => i.active).map((i) => i.name)])].sort() })))
+          .catch(() => undefined);
       })
       .catch(() => undefined);
   }, []);
