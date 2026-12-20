@@ -26,7 +26,7 @@ import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { adjustProductQuantity, type CreateProductInput, type ProductOrService, type UpdateProductInput } from "@/lib/services/products-services-service";
 import { useCompany } from "@/lib/company/company-provider";
-import { AdjustQuantityModal, ItemAuditLogModal } from "@/components/sales/item-dialogs";
+import { AdjustQuantityModal, BulkAdjustQuantitiesModal, ItemAuditLogModal } from "@/components/sales/item-dialogs";
 import { ItemFormPanel, type ItemKind } from "@/components/sales/item-form-panel";
 import { useSalesData } from "@/components/sales/use-sales-data";
 
@@ -66,6 +66,7 @@ export function ProductsServicesPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBatch, setShowBatch] = useState(false);
   const [adjusting, setAdjusting] = useState<ProductOrService | null>(null);
+  const [bulkAdjustOpen, setBulkAdjustOpen] = useState(false);
   const [auditFor, setAuditFor] = useState<ProductOrService | null>(null);
   const [kind, setKind] = useState<ItemKind>("SERVICE");
   // QBO's address (/items?jobId=sales-payments&itemId=new&itemType=SERVICE) and "Add product or service" open the form straight away.
@@ -327,7 +328,7 @@ export function ProductsServicesPage() {
           />
           <DropdownMenu
             trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded bg-[#2d5a4b] px-4 text-base text-white">New product/service <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
-            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory item", onSelect: () => openForm("NON_INVENTORY") }, { label: "Inventory item", onSelect: () => openForm("INVENTORY") }, { label: "Batch import", onSelect: importItems }, { label: "Import from sales channel", disabled: true, onSelect: () => undefined }]}
+            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory item", onSelect: () => openForm("NON_INVENTORY") }, { label: "Inventory item", onSelect: () => openForm("INVENTORY") }, { label: "Batch import", onSelect: importItems }, { label: "Adjust all quantities", onSelect: () => setBulkAdjustOpen(true) }, { label: "Import from sales channel", disabled: true, onSelect: () => undefined }]}
           />
         </div>
       </div>
@@ -364,6 +365,7 @@ export function ProductsServicesPage() {
         </div>
       </div>
 
+      <BulkAdjustQuantitiesModal items={productsServices} open={bulkAdjustOpen} onClose={() => setBulkAdjustOpen(false)} onSave={async (changes) => { for (const c of changes) await adjustProductQuantity(c.id, c.quantity); await refreshItems(); toast({ variant: "success", title: `${changes.length} quantit${changes.length === 1 ? "y" : "ies"} updated` }); }} />
       <AdjustQuantityModal item={adjusting} onClose={() => setAdjusting(null)} onSave={async (q) => { if (!adjusting) return; await adjustProductQuantity(adjusting.id, q); await refreshItems(); toast({ variant: "success", title: "Quantity updated" }); }} />
       <ItemAuditLogModal item={auditFor} show={auditValue} onClose={() => setAuditFor(null)} />
       <ItemFormPanel open={showForm} initialKind={kind} item={editing} parents={productsServices} onClose={() => { setShowForm(false); setEditing(null); }} onSave={saveEditedOrNew} />

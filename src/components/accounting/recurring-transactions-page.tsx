@@ -27,6 +27,27 @@ export function RecurringTransactionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  // RightTool "Batch Delete Recurring Transactions", with pause and resume as well.
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const tickedItems = (items ?? []).filter((t) => ticked.has(t.id));
+  async function batch(action: "delete" | "pause" | "resume") {
+    if (tickedItems.length === 0) return;
+    if (action === "delete" && !(await requestConfirmation({ title: `Delete ${tickedItems.length} recurring template${tickedItems.length === 1 ? "" : "s"}?`, message: "They stop recurring. Transactions they already created stay.", confirmLabel: "Delete" }))) return;
+    setBatchBusy(true);
+    let done = 0;
+    for (const t of tickedItems) {
+      try {
+        if (action === "delete") await deleteRecurring(t.id);
+        else if (t.mode !== "UNSCHEDULED") await updateRecurring(t.id, { enabled: action === "resume" });
+        done += 1;
+      } catch { /* counted below */ }
+    }
+    setBatchBusy(false);
+    setTicked(new Set());
+    await refresh();
+    toast(done === tickedItems.length ? { variant: "success", title: `${done} template${done === 1 ? "" : "s"} ${action === "delete" ? "deleted" : action === "pause" ? "paused" : "resumed"}` } : { variant: "error", title: `${done} of ${tickedItems.length} done` });
+  }
   const rootRef = useRef<HTMLDivElement>(null);
   const today = new Date().toLocaleDateString("en-CA");
 
@@ -97,9 +118,19 @@ export function RecurringTransactionsPage() {
         </div>
       ) : (
         <div className="overflow-x-auto">
+          {tickedItems.length > 0 ? (
+            <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm">
+              <span className="font-medium">{tickedItems.length} selected</span>
+              <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batch("pause")}>Pause</Button>
+              <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batch("resume")}>Resume</Button>
+              <Button size="sm" variant="secondary" disabled={batchBusy} onClick={() => void batch("delete")}>Delete</Button>
+              <button type="button" onClick={() => setTicked(new Set())} className="text-[var(--color-link-action)] hover:underline">Clear</button>
+            </div>
+          ) : null}
           <table className="w-full min-w-[1000px] border-collapse text-sm">
             <thead>
               <tr className="border-b-2 border-[var(--color-divider-tertiary)]">
+                <th className="w-10 px-3 py-3"><input type="checkbox" aria-label="Select all" checked={items.length > 0 && items.every((t) => ticked.has(t.id))} onChange={(e) => setTicked(e.target.checked ? new Set(items.map((t) => t.id)) : new Set())} /></th>
                 <th className={TH}>Template name</th>
                 <th className={TH}>Type</th>
                 <th className={TH}>Txn type</th>
@@ -117,6 +148,7 @@ export function RecurringTransactionsPage() {
                 const s = status(t);
                 return (
                   <tr key={t.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
+                    <td className="px-3 py-3"><input type="checkbox" aria-label={`Select ${t.name}`} checked={ticked.has(t.id)} onChange={() => setTicked((cur) => { const next = new Set(cur); if (next.has(t.id)) next.delete(t.id); else next.add(t.id); return next; })} /></td>
                     <td className="px-3 py-3 font-medium text-[var(--color-text-global)]">{t.name}</td>
                     <td className="px-3 py-3">{MODE_LABEL[t.mode]}</td>
                     <td className="px-3 py-3">{KIND_LABEL[t.kind]}</td>
