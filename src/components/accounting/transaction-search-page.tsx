@@ -19,6 +19,11 @@ import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Transaction } from "@/modules/accounting/domain/models";
 import { formatUsDate } from "@/shared/utils/date";
 
+/** The ledger stores a full timestamp; show it as a US date. */
+function modifiedLabel(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}/.test(value) ? formatUsDate(value.slice(0, 10)) : value;
+}
+
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const PAGE_SIZE = 50;
 const HEAD = "px-3 py-4 text-left text-sm font-semibold uppercase tracking-wide text-[var(--color-text-global)]";
@@ -95,7 +100,7 @@ export function TransactionSearchPage() {
   }
   function exportCsv() {
     const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
-    const lines = [["Date", "Type", "Ref no.", "Contact", "Due date", "Balance", "Amount", "Memo", "Last modified", "Status"], ...rows.map((r) => [formatUsDate(r.date), SEARCH_TYPE_LABEL[r.type], r.ref, r.contact, r.dueDate ? formatUsDate(r.dueDate) : "", r.balance.toFixed(2), r.amount.toFixed(2), r.memo, r.modified, r.status])];
+    const lines = [["Date", "Type", "Ref no.", "Contact", "Due date", "Balance", "Amount", "Memo", "Last modified", "Status"], ...rows.map((r) => [formatUsDate(r.date), SEARCH_TYPE_LABEL[r.type], r.ref, r.contact, r.dueDate ? formatUsDate(r.dueDate) : "", r.balance.toFixed(2), r.amount.toFixed(2), r.memo, modifiedLabel(r.modified), r.status])];
     const url = URL.createObjectURL(new Blob([lines.map((l) => l.map(escape).join(",")).join("\n")], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
@@ -184,7 +189,7 @@ export function TransactionSearchPage() {
                 <td className={`${CELL} text-right`}>{money(r.balance)}</td>
                 <td className={`${CELL} text-right`}>{money(r.amount)}</td>
                 {showMemo ? <td className={`${CELL} max-w-[260px] truncate`}>{r.memo}</td> : null}
-                <td className={CELL}>{r.modified}</td>
+                <td className={CELL}>{modifiedLabel(r.modified)}</td>
                 <td className={CELL}>{r.status}</td>
               </tr>
             ))}
