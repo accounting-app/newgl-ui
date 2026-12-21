@@ -751,7 +751,7 @@ export function BillsPage() {
                   }`}
                 >
                   <td className={`${cellPadding} align-top`}>
-                    <input type="checkbox" className="qbo-checkbox" aria-label="Select bill" checked={selected.has(bill.id)} onChange={(e) => toggleRow(bill.id, (e.nativeEvent as MouseEvent).shiftKey)} />
+                    <input type="checkbox" className="qbo-checkbox" aria-label="Select bill" onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} checked={selected.has(bill.id)} onChange={(e) => toggleRow(bill.id, (e.nativeEvent as MouseEvent).shiftKey)} />
                   </td>
                   {visibleColumns.map((id) => (
                     <td

@@ -287,17 +287,17 @@ export function PayBillsFormPage() {
           <thead>
             <tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left">
               <th className="w-12 px-3 py-4"><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.filter((b) => ready(b.id)).map((b) => b.id)))} aria-label="Select all bills" className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></th>
-              <th className={TH}>Payee</th>
-              {show("ref") ? <th className={`${TH} w-[9%]`}>Ref no.</th> : null}
-              {show("billDate") ? <th className={`${TH} w-[11%]`}>Bill date</th> : null}
-              <th className={`${TH} w-[11%]`}>Due date ↑</th>
-              {show("status") ? <th className={`${TH} w-[15%]`}>Status</th> : null}
-              {show("approval") ? <th className={`${TH} w-[10%] text-right`}>Bill approval</th> : null}
-              <th className={`${TH} w-[11%] text-right`}>Open balance</th>
-              {show("credit") ? <th className={`${TH} w-[10%] text-right`}>Credit applied</th> : null}
-              <th className={`${TH} w-[9%] text-right`}>Payment</th>
-              {show("total") ? <th className={`${TH} w-[10%] text-right`}>Total amount</th> : null}
-              <th className={`${TH} w-[7%] text-right`}>Action</th>
+              <th className={`${TH} w-[16%]`}>Payee</th>
+              {show("ref") ? <th className={`${TH} w-[8%]`}>Ref no.</th> : null}
+              {show("billDate") ? <th className={`${TH} w-[9%]`}>Bill date</th> : null}
+              <th className={`${TH} w-[9%]`}>Due date ↑</th>
+              {show("status") ? <th className={`${TH} w-[12%]`}>Status</th> : null}
+              {show("approval") ? <th className={`${TH} w-[9%] text-right`}>Bill approval</th> : null}
+              <th className={`${TH} w-[9%] text-right`}>Open balance</th>
+              {show("credit") ? <th className={`${TH} w-[9%] text-right`}>Credit applied</th> : null}
+              <th className={`${TH} w-[8%] text-right`}>Payment</th>
+              {show("total") ? <th className={`${TH} w-[9%] text-right`}>Total amount</th> : null}
+              <th className={`${TH} w-[6%] text-right`}>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -305,7 +305,7 @@ export function PayBillsFormPage() {
               <tr><td colSpan={12 - hiddenColumns.length} className="py-14 text-center"><p className="text-2xl font-semibold text-[var(--color-text-global)]">No results found</p><p className="mt-1">Remove some filters or try a different search</p></td></tr>
             ) : rows.map((b) => (
               <tr key={b.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                <td className="px-3 py-3"><input type="checkbox" checked={picked.has(b.id)} onChange={(e) => { const shift = (e.nativeEvent as MouseEvent).shiftKey && lastBillRef.current; if (shift) { const ids = rows.map((r) => r.id); const x = ids.indexOf(lastBillRef.current!), y = ids.indexOf(b.id); const want = !picked.has(b.id); setPicked((cur) => { const next = new Set(cur); for (const k of ids.slice(Math.min(x, y), Math.max(x, y) + 1)) { if (!ready(k)) continue; if (want) next.add(k); else next.delete(k); } return next; }); } else toggle(b.id); lastBillRef.current = b.id; }} aria-label={`Pay ${vendorName(b.vendorId)} bill ${b.billNumber ?? ""}`} className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></td>
+                <td className="px-3 py-3"><input type="checkbox" onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} checked={picked.has(b.id)} onChange={(e) => { const shift = (e.nativeEvent as MouseEvent).shiftKey && lastBillRef.current; if (shift) { const ids = rows.map((r) => r.id); const x = ids.indexOf(lastBillRef.current!), y = ids.indexOf(b.id); const want = !picked.has(b.id); setPicked((cur) => { const next = new Set(cur); for (const k of ids.slice(Math.min(x, y), Math.max(x, y) + 1)) { if (!ready(k)) continue; if (want) next.add(k); else next.delete(k); } return next; }); } else toggle(b.id); lastBillRef.current = b.id; }} aria-label={`Pay ${vendorName(b.vendorId)} bill ${b.billNumber ?? ""}`} className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></td>
                 <td className="truncate px-3 py-3">{vendorName(b.vendorId)}</td>
                 {show("ref") ? <td className="truncate px-3 py-3">{b.billNumber ?? ""}</td> : null}
                 {show("billDate") ? <td className="px-3 py-3">{display(b.billDate)}</td> : null}

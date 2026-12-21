@@ -1203,6 +1203,7 @@ export function BankTransactionsPage() {
                     <input
                       type="checkbox"
                       aria-label="Select transaction"
+                      onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
                       checked={selectedIds.has(txn.id)}
                       onChange={(event) => {
                         // RightTool shift-click: hold Shift to tick everything from the last ticked row to this one.
