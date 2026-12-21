@@ -19,7 +19,7 @@ import type { ReportType } from "@/constants/reports";
 import { buildHierarchyRowsMulti, neededParentNames, type HierarchyRow } from "@/lib/accounting/account-hierarchy";
 import type { ReportValueColumn } from "@/components/reports/report-account-rows";
 import { ReportSection } from "@/components/reports/report-section";
-import { ReportAccountRows, ReportFormatContext, ReportRowMenuContext, ReportRowNotesContext, type FormatValue } from "@/components/reports/report-account-rows";
+import { ReportAccountRows, ReportFormatContext, ReportRowMenuContext, ReportRowNotesContext, ReportSortContext, type FormatValue } from "@/components/reports/report-account-rows";
 import { ProfitLossTable } from "@/components/reports/profit-loss-table";
 import { ReportHeaderBar } from "@/components/reports/report-header-bar";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
@@ -46,6 +46,7 @@ import { DEFAULT_REPORT_SETTINGS, formatReportAmount, preparedText, type ReportS
 import { rowsToCsv, rowsToTsv, tableToRows } from "@/lib/reports/table-export";
 import { getTransactionsForAccount } from "@/lib/accounting/drill-down";
 import type { DrillTransaction } from "@/lib/accounting/drill-down";
+import { isCreditNormalCategory } from "@/modules/accounting/presentation/transaction-type-policy";
 import { loadOptions } from "@/lib/display-options";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
@@ -647,6 +648,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [collapsedAccounts, setCollapsedAccounts] = useState<Set<string>>(new Set());
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
   const drillOldestFirst = useMemo(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.drillOldestFirst), []);
+  const drillDebitCredit = useMemo(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.drillDebitCredit), []);
   const drillHide = useMemo(() => (typeof window === "undefined" ? [] : loadOptions().reportPreset.drillHide), []);
   // RightTool report presets (Options page): the defaults a report opens with.
   const reportPreset = useMemo(() => (typeof window === "undefined" ? null : loadOptions().reportPreset), []);
@@ -656,6 +658,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [density, setDensity] = useState<Density>("compact");
   const [zoom, setZoom] = useState(100);
   const [tick, setTick] = useState(0);
+  const [sortDesc, setSortDesc] = useState(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.enabled && loadOptions().reportPreset.sortTotalDesc));
   // RightTool "Batch edit inside reports": tick drill-down rows, then change their memo or payee together.
   const [pickedTxns, setPickedTxns] = useState<Set<string>>(new Set());
   const [batchField, setBatchField] = useState<"memo" | "payee">("memo");
@@ -769,6 +772,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
       const start = new Date(end.getFullYear(), end.getMonth() - 11, 1);
       setReportPeriod("custom"); setFromDate(isoDate(start)); setToDate(isoDate(end));
     } else if (p.period) handlePeriodChange(p.period);
+    setSortDesc(p.sortTotalDesc);
     setDensity(p.density);
     setZoom(p.zoom);
     if (p.note.trim() && !reportNotes[reportType]) setReportNotes((cur) => ({ ...cur, [reportType]: p.note.trim() }));
@@ -1178,6 +1182,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     <ReportFormatContext.Provider value={formatRow}>
     <ReportRowNotesContext.Provider value={reconciledNotes}>
     <ReportRowMenuContext.Provider value={(row, x, y) => setRowMenu({ row, x, y })}>
+    <ReportSortContext.Provider value={sortDesc}>
     <main className="tw-override main bg-[var(--color-container-background-primary)] text-sm text-[var(--color-text-primary)]">
       <ReportHeaderBar
         period={reportPeriod}
@@ -1208,6 +1213,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           { label: "Print", onSelect: () => window.print() },
           { label: "Print Landscape", onSelect: () => printLandscape() },
           { label: "Run my report preset", onSelect: runReportPreset },
+          { label: sortDesc ? "Sort accounts A to Z" : "Sort accounts by total (biggest first)", onSelect: () => setSortDesc((v) => !v) },
           { label: settings.visual.totalColumn ? "Hide Total column" : "Show Total column", onSelect: () => setSettings({ ...settings, visual: { ...settings.visual, totalColumn: !settings.visual.totalColumn } }) },
           { label: isPl ? "Open Balance Sheet (same dates)" : "Open Profit and Loss (same dates)", onSelect: () => router.push(`${isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}${reportQueryString ? `?${reportQueryString}` : ""}`) }
         ]}
@@ -1306,7 +1312,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                           {drillHide.includes("date") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Date</th>}
                           {drillHide.includes("description") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Description</th>}
                           {drillHide.includes("ref") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Ref #</th>}
-                          <th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Amount</th>
+                          {drillDebitCredit ? <><th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Debit</th><th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Credit</th></> : <th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Amount</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -1316,7 +1322,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                             {drillHide.includes("date") ? null : <td className="px-3 py-1 text-[var(--color-text-primary)]">{formatDate(txn.date)}</td>}
                             {drillHide.includes("description") ? null : <td className="px-3 py-1 text-[var(--color-text-primary)]">{txn.memo || "—"}</td>}
                             {drillHide.includes("ref") ? null : <td className="px-3 py-1 text-[var(--color-text-disabled)]">{txn.referenceNumber || "—"}</td>}
-                            <td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{formatMoney(Math.abs(txn.amount))}</td>
+                            {drillDebitCredit ? (() => { const creditNormal = isCreditNormalCategory(accounts.find((a) => a.name === row.name)?.category ?? "BANK"); const debit = creditNormal ? txn.amount < 0 : txn.amount > 0; return <><td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{debit ? formatMoney(Math.abs(txn.amount)) : ""}</td><td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{debit ? "" : formatMoney(Math.abs(txn.amount))}</td></>; })() : <td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{formatMoney(Math.abs(txn.amount))}</td>}
                           </tr>
                         ))}
                       </tbody>
@@ -1328,6 +1334,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                           <td className="px-3 py-1 text-right font-semibold text-[var(--color-text-primary)]">
                             {formatMoney(Math.abs(row.amount))}
                           </td>
+                          {drillDebitCredit ? <td /> : null}
                         </tr>
                       </tfoot>
                     </table>
@@ -1563,6 +1570,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         </ul>
       );
     })() : null}
+    </ReportSortContext.Provider>
     </ReportRowMenuContext.Provider>
     </ReportRowNotesContext.Provider>
     </ReportFormatContext.Provider>

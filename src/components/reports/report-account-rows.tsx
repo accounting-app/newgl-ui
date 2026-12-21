@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { filterCollapsed } from "@/lib/accounting/account-hierarchy";
+import { filterCollapsed, sortRowsByTotalDesc } from "@/lib/accounting/account-hierarchy";
 import type { HierarchyRow, HierarchyRowWithValues } from "@/lib/accounting/account-hierarchy";
 
 export type ReportValueColumn = { key: string; format: "money" | "percent" };
@@ -14,6 +14,8 @@ export const ReportFormatContext = createContext<FormatValue | null>(null);
 /** A short note shown after an account's name (the Balance Sheet's "reconciled through" dates), keyed by the row's full name. */
 /** RightTool right-click on a report number: the page shows a small menu for that row. */
 export const ReportRowMenuContext = createContext<((row: HierarchyRow, x: number, y: number) => void) | null>(null);
+/** RightTool "Sort Total Descending": biggest account first within each group. */
+export const ReportSortContext = createContext(false);
 export const ReportRowNotesContext = createContext<ReadonlyMap<string, string>>(new Map());
 
 type ReportAccountRowsProps = {
@@ -81,7 +83,8 @@ export function ReportAccountRows({
   const menuProps = (row: HierarchyRow) => (openMenu ? { onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMenu(row, e.clientX, e.clientY); } } : {});
   const fromContext = useContext(ReportFormatContext);
   const formatValue = formatProp ?? fromContext ?? undefined;
-  const visible = filterCollapsed(rows, collapsedNames);
+  const sortDesc = useContext(ReportSortContext);
+  const visible = filterCollapsed(sortDesc ? sortRowsByTotalDesc(rows as HierarchyRowWithValues[]) : rows, collapsedNames);
   const show = (value: number, format: "money" | "percent") => formatValue?.(value, format) ?? { text: formatCell(value, format), negative: false };
   const red = (negative: boolean) => (negative ? "text-red-600" : "");
 
