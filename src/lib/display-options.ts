@@ -12,6 +12,8 @@ export type DisplayOptions = {
   /** RightTool report presets: defaults every summary report opens with. */
   reportPreset: ReportPreset;
   /** RightTool custom prints: a line added at the top and bottom of everything printed from forms. */
+  /** Word the void memo starts with instead of VOIDED. */
+  voidLabel: string;
   printHeader: string;
   printFooter: string;
   cleanCategories: boolean; // "1234 Travel: Meals" shows as "1234 Meals" in bank feeds
@@ -40,7 +42,7 @@ export type ReportPreset = {
 };
 export const DEFAULT_REPORT_PRESET: ReportPreset = { enabled: false, method: "cash", negativeRed: false, negative: "minus", showRows: "active", showColumns: "active", decimals: 2, collapseRows: false, period: "", compareTo: "none", density: "compact", zoom: 100, note: "", drillOldestFirst: false, drillHide: [] };
 
-export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, printHeader: "", printFooter: "", cleanCategories: false, reportPreset: DEFAULT_REPORT_PRESET, favorites: [] };
+export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, voidLabel: "", printHeader: "", printFooter: "", cleanCategories: false, reportPreset: DEFAULT_REPORT_PRESET, favorites: [] };
 const KEY = "newgl:display-options:v1";
 export const OPTIONS_EVENT = "newgl:display-options";
 

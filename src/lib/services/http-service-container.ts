@@ -1,3 +1,4 @@
+import { loadOptions } from "@/lib/display-options";
 import { BASE_API_URL } from "@/configuration";
 import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { createClient } from "@/lib/supabase/client";
@@ -250,7 +251,9 @@ export class HttpTransactionService implements TransactionService {
   }
 
   voidTransaction(id: string): Promise<Transaction> {
-    return request(this.baseUrl, `/transactions/${id}/void`, { method: "POST" });
+    // RightTool custom void memo name (Options page).
+    const label = typeof window === "undefined" ? "" : loadOptions().voidLabel.trim();
+    return request(this.baseUrl, `/transactions/${id}/void${label ? `?label=${encodeURIComponent(label)}` : ""}`, { method: "POST" });
   }
 
   reverseTransaction(id: string): Promise<Transaction> {
