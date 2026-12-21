@@ -11,6 +11,7 @@ import { useCompany } from "@/lib/company/company-provider";
 import { debtSchedule, monthlyPayment } from "@/lib/accounting/debt-schedule";
 import { updateBody } from "@/lib/accounting/find-replace";
 import { downloadCsv } from "@/lib/export/list-export";
+import { useVendors } from "@/lib/hooks/use-vendors";
 import { useCustomers } from "@/lib/hooks/use-customers";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { listInvoices, type Invoice } from "@/lib/services/invoices-service";
@@ -20,7 +21,7 @@ import type { Account, Transaction } from "@/modules/accounting/domain/models";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const show = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
-const TABS = [["debt", "Debt schedule"], ["collections", "Collections"], ["accruals", "Accruals"], ["jenums", "Journal numbers"]] as const;
+const TABS = [["debt", "Debt schedule"], ["collections", "Collections"], ["accruals", "Accruals"], ["jenums", "Journal numbers"], ["status", "Customer and vendor status"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** RightTool SuperTools that work on data we already keep: Business Debt Schedule, Collections Manager, Accruals Manager and the JE Num Editor. */
@@ -32,7 +33,7 @@ export function AccountantToolsPage() {
       <div className="mb-5 flex flex-wrap gap-2">
         {TABS.map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)} className={`rounded-full border px-4 py-1.5 text-sm ${tab === v ? "border-[var(--color-qbo-green)] bg-[var(--color-container-background-secondary)] font-medium text-[var(--color-text-global)]" : "border-[var(--color-divider-tertiary)] text-[var(--color-text-primary)]"}`}>{l}</button>)}
       </div>
-      {tab === "debt" ? <Debt /> : tab === "collections" ? <Collections /> : tab === "accruals" ? <Accruals /> : <JeNumbers />}
+      {tab === "debt" ? <Debt /> : tab === "collections" ? <Collections /> : tab === "accruals" ? <Accruals /> : tab === "status" ? <ContactStatus /> : <JeNumbers />}
     </div>
   );
 }
@@ -177,6 +178,39 @@ function JeNumbers() {
             <tr key={t.id} className="border-b border-[var(--color-divider-tertiary)]"><td className="py-1.5">{show(t.transactionDate)}</td><td className="truncate">{t.memo ?? ""}</td><td className="py-1"><input aria-label="Journal number" value={values[t.id] ?? t.referenceNumber ?? ""} onChange={(e) => setValues({ ...values, [t.id]: e.target.value })} className="h-8 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" /></td></tr>
           ))}
         </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** RightTool's Edit Customers Status and Edit Vendors Status: make many active or inactive in one go. */
+function ContactStatus() {
+  const { toast } = useToast();
+  const customers = useCustomers();
+  const vendors = useVendors();
+  const [kind, setKind] = useState<"customers" | "vendors">("customers");
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState<"ALL" | "ACTIVE" | "ARCHIVED">("ALL");
+  const list = (kind === "customers" ? customers.items : vendors.items).filter((c) => show === "ALL" || c.status === show);
+  async function apply(status: "ACTIVE" | "ARCHIVED") {
+    setBusy(true);
+    let done = 0;
+    for (const id of ticked) { try { if (kind === "customers") await customers.update(id, { status }); else await vendors.update(id, { status }); done += 1; } catch { /* counted below */ } }
+    setBusy(false);
+    toast(done === ticked.size ? { variant: "success", title: `${done} made ${status === "ACTIVE" ? "active" : "inactive"}` } : { variant: "error", title: `${done} of ${ticked.size} done` });
+    setTicked(new Set());
+  }
+  return (
+    <div className="max-w-3xl">
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        {(["customers", "vendors"] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setTicked(new Set()); }} className={`rounded-full border px-3 py-1 ${kind === k ? "border-[var(--color-qbo-green)] font-medium" : "border-[var(--color-divider-tertiary)]"}`}>{k === "customers" ? "Customers" : "Vendors"}</button>)}
+        <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as typeof show)} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2"><option value="ALL">All</option><option value="ACTIVE">Active</option><option value="ARCHIVED">Inactive</option></select>
+        {ticked.size > 0 ? <><span className="font-medium">{ticked.size} selected</span><Button size="sm" variant="secondary" disabled={busy} onClick={() => void apply("ARCHIVED")}>Make inactive</Button><Button size="sm" variant="secondary" disabled={busy} onClick={() => void apply("ACTIVE")}>Make active</Button></> : null}
+      </div>
+      <table className="w-full text-sm">
+        <thead><tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left text-xs uppercase"><th className="w-8 py-2"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every((c) => ticked.has(c.id))} onChange={(e) => setTicked(e.target.checked ? new Set(list.map((c) => c.id)) : new Set())} /></th><th>Name</th><th>Status</th></tr></thead>
+        <tbody>{list.map((c) => <tr key={c.id} className="border-b border-[var(--color-divider-tertiary)]"><td className="py-1.5"><input type="checkbox" aria-label={`Select ${c.name}`} checked={ticked.has(c.id)} onChange={() => setTicked((cur) => { const n = new Set(cur); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })} /></td><td>{c.name}</td><td>{c.status === "ACTIVE" ? "Active" : "Inactive"}</td></tr>)}</tbody>
       </table>
     </div>
   );

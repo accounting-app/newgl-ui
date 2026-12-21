@@ -50,3 +50,13 @@ test("balance on a date", () => {
   expect(balanceAsOf("cash", false, "2026-12-31", txns)).toBe(70);
   expect(balanceAsOf("eq", true, "2026-12-31", txns)).toBe(70);
 });
+
+import { netDebitInRange } from "./adjustments";
+test("net debit in a date range", () => {
+  const txns = [
+    { status: "POSTED", transactionDate: "2026-01-05", postings: [{ accountId: "rent", type: "DEBIT", amount: 100 }] },
+    { status: "POSTED", transactionDate: "2026-02-05", postings: [{ accountId: "rent", type: "DEBIT", amount: 40 }, { accountId: "rent", type: "CREDIT", amount: 10 }] }
+  ];
+  expect(netDebitInRange("rent", "2026-02-01", "2026-02-28", txns)).toBe(30);
+  expect(netDebitInRange("rent", "2026-01-01", "2026-12-31", txns)).toBe(130);
+});

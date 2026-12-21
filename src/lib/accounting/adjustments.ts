@@ -83,3 +83,13 @@ export function balanceAsOf(accountId: string, creditNormal: boolean, asOf: stri
   }
   return (creditNormal ? -net : net) / 100;
 }
+
+/** What an account's live posted entries add up to between two dates: debits minus credits (positive = net debit). */
+export function netDebitInRange(accountId: string, from: string, to: string, txns: Parameters<typeof balanceAsOf>[3]): number {
+  let net = 0;
+  for (const t of txns) {
+    if (t.status !== "POSTED" || t.reversedAt || t.transactionDate < from || t.transactionDate > to) continue;
+    for (const p of t.postings) if (p.accountId === accountId) net += (p.type === "DEBIT" ? 1 : -1) * Math.round(p.amount * 100);
+  }
+  return net / 100;
+}

@@ -8,7 +8,7 @@ import { DateField } from "@/components/ui/date-field";
 import { InputField } from "@/components/ui/input-field";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
-import { balanceAsOf, planBalanceAdjustment, planReallocation, postingsCsv, type PlannedPosting, type ReallocateTarget, type Side } from "@/lib/accounting/adjustments";
+import { balanceAsOf, netDebitInRange, planBalanceAdjustment, planReallocation, postingsCsv, type PlannedPosting, type ReallocateTarget, type Side } from "@/lib/accounting/adjustments";
 import { localTodayIso } from "@/shared/utils/date";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { isCreditNormalCategory } from "@/modules/accounting/presentation/transaction-type-policy";
@@ -26,7 +26,7 @@ function download(csv: string, name: string) {
 
 /** Journal-entry tools from RightTool: Reallocate and the Balance Sheet adjustment. Both preview a NEW journal entry; nothing already posted is rewritten. */
 export function AdjustmentToolsPage() {
-  const [tab, setTab] = useState<"reallocate" | "balance">("reallocate");
+  const [tab, setTab] = useState<"reallocate" | "balance" | "account">("reallocate");
   const [accounts, setAccounts] = useState<Account[]>([]);
   useEffect(() => { getServiceContainer().accountService.listAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
   const tabButton = (value: typeof tab, label: string) => (
@@ -35,8 +35,8 @@ export function AdjustmentToolsPage() {
   return (
     <div className="px-8 py-6">
       <h1 className={`${PAGE_TITLE_CLASS} mb-4`}>Adjustment tools</h1>
-      <div className="mb-5 flex gap-2">{tabButton("reallocate", "Reallocate")}{tabButton("balance", "Balance Sheet adjustment")}</div>
-      {tab === "reallocate" ? <Reallocate accounts={accounts} /> : <BalanceAdjust accounts={accounts} />}
+      <div className="mb-5 flex gap-2">{tabButton("reallocate", "Reallocate")}{tabButton("balance", "Balance Sheet adjustment")}{tabButton("account", "Allocate an account")}</div>
+      {tab === "reallocate" ? <Reallocate accounts={accounts} /> : tab === "balance" ? <BalanceAdjust accounts={accounts} /> : <AllocateAccount accounts={accounts} />}
     </div>
   );
 }
@@ -225,6 +225,63 @@ function BalanceAdjust({ accounts }: { accounts: Account[] }) {
       <Button variant="primary" onClick={preview}>Preview journal entry</Button>
       {error ? <p role="alert" className="mt-3 text-sm text-[var(--color-negative)]">{error}</p> : null}
       {plan ? <PostingsPreview postings={plan} accounts={accounts} onPost={() => void post()} busy={busy} csvName="balance-adjustment" /> : null}
+    </div>
+  );
+}
+
+/** RightTool's Report Allocation Journal: take what an account came to over a period and spread it by percent over other accounts, classes or locations. */
+function AllocateAccount({ accounts }: { accounts: Account[] }) {
+  const { toast } = useToast();
+  const [txns, setTxns] = useState<Transaction[]>([]);
+  const [source, setSource] = useState("");
+  const [from, setFrom] = useState(() => `${localTodayIso().slice(0, 4)}-01-01`);
+  const [to, setTo] = useState(() => localTodayIso());
+  const [date, setDate] = useState(() => localTodayIso());
+  const [targets, setTargets] = useState<(ReallocateTarget & { id: number })[]>([{ id: 1, accountId: "", percent: 100 }]);
+  const [plan, setPlan] = useState<PlannedPosting[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getServiceContainer().transactionService.listTransactions({ status: "POSTED" }).then(setTxns).catch(() => setTxns([])); }, []);
+  const options = useMemo(() => accounts.filter((a) => a.status === "ACTIVE").sort((a, b) => a.name.localeCompare(b.name)).map((a) => ({ value: a.id, label: a.name })), [accounts]);
+  const net = source ? netDebitInRange(source, from, to, txns) : 0;
+  function preview() {
+    if (!source) return setError("Choose the account to spread.");
+    if (net === 0) return setError("That account has nothing in this period.");
+    const result = planReallocation({ sourceAccountId: source, sourceSide: net > 0 ? "DEBIT" : "CREDIT", amount: Math.abs(net), targets, memo: `Allocation of ${accounts.find((a) => a.id === source)?.name ?? "account"} ${show(from)} to ${show(to)}` });
+    if ("error" in result) { setPlan(null); setError(result.error); } else { setError(""); setPlan(result.postings); }
+  }
+  async function post() {
+    if (!plan) return;
+    setBusy(true);
+    try { await postJournal(date, "Allocation journal", plan); toast({ variant: "success", title: "Journal entry posted" }); setPlan(null); }
+    catch (err) { toast({ variant: "error", title: "Could not post", description: err instanceof Error ? err.message : undefined }); }
+    finally { setBusy(false); }
+  }
+  const total = Math.round(targets.reduce((s, t) => s + (Number(t.percent) || 0), 0) * 100) / 100;
+  return (
+    <div>
+      <p className="mb-3 text-sm text-[var(--color-text-primary)]">Pick an account and a period. Whatever it came to is spread by percentage as a new journal entry, so you can see and post it. Nothing posted is changed.</p>
+      <div className="mb-3 flex flex-wrap items-end gap-4">
+        <div className="w-72"><Select label="Account" value={source} onChange={(v) => { setSource(v); setPlan(null); }} options={options} placeholder="Choose an account" allowCustomValue={false} menuInPortal /></div>
+        <div className="w-44"><label className="mb-1 block text-sm text-[var(--color-text-primary)]">From</label><DateField value={from} onChange={(v) => { setFrom(v); setPlan(null); }} /></div>
+        <div className="w-44"><label className="mb-1 block text-sm text-[var(--color-text-primary)]">To</label><DateField value={to} onChange={(v) => { setTo(v); setPlan(null); }} /></div>
+        <div className="w-44"><label className="mb-1 block text-sm text-[var(--color-text-primary)]">Journal date</label><DateField value={date} onChange={setDate} /></div>
+      </div>
+      {source ? <p className="mb-3 text-sm">In this period the account came to <strong>{money(Math.abs(net))}</strong> {net >= 0 ? "(debit)" : "(credit)"}.</p> : null}
+      <p className="mb-2 text-sm font-semibold text-[var(--color-text-global)]">Spread it over (percentages add up to 100, now {total})</p>
+      {targets.map((t) => (
+        <div key={t.id} className="mb-2 flex flex-wrap items-end gap-3">
+          <div className="w-64"><Select label="" value={t.accountId} onChange={(v) => { setTargets(targets.map((x) => (x.id === t.id ? { ...x, accountId: v } : x))); setPlan(null); }} options={options} placeholder="Account" allowCustomValue={false} menuInPortal /></div>
+          <div className="w-24"><InputField label="" aria-label="Percent" inputMode="decimal" value={String(t.percent)} onChange={(e) => { setTargets(targets.map((x) => (x.id === t.id ? { ...x, percent: Number(e.target.value) || 0 } : x))); setPlan(null); }} /></div>
+          <div className="w-36"><InputField label="" aria-label="Class" placeholder="Class" value={t.className ?? ""} onChange={(e) => setTargets(targets.map((x) => (x.id === t.id ? { ...x, className: e.target.value } : x)))} /></div>
+          <div className="w-36"><InputField label="" aria-label="Location" placeholder="Location" value={t.location ?? ""} onChange={(e) => setTargets(targets.map((x) => (x.id === t.id ? { ...x, location: e.target.value } : x)))} /></div>
+          {targets.length > 1 ? <button type="button" onClick={() => setTargets(targets.filter((x) => x.id !== t.id))} className="pb-2 text-sm text-[var(--color-negative)] hover:underline">Remove</button> : null}
+        </div>
+      ))}
+      <button type="button" onClick={() => setTargets([...targets, { id: Math.max(...targets.map((t) => t.id)) + 1, accountId: "", percent: 0 }])} className="mb-4 text-sm text-[var(--color-link-action)] hover:underline">+ Add destination</button>
+      <div><Button variant="primary" onClick={preview}>Preview journal entry</Button></div>
+      {error ? <p role="alert" className="mt-3 text-sm text-[var(--color-negative)]">{error}</p> : null}
+      {plan ? <PostingsPreview postings={plan} accounts={accounts} onPost={() => void post()} busy={busy} csvName="allocation" /> : null}
     </div>
   );
 }
