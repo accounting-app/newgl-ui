@@ -646,6 +646,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   });
   const [collapsedAccounts, setCollapsedAccounts] = useState<Set<string>>(new Set());
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
+  const drillOldestFirst = useMemo(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.drillOldestFirst), []);
+  const drillHide = useMemo(() => (typeof window === "undefined" ? [] : loadOptions().reportPreset.drillHide), []);
   // RightTool report presets (Options page): the defaults a report opens with.
   const reportPreset = useMemo(() => (typeof window === "undefined" ? null : loadOptions().reportPreset), []);
   const [settings, setSettings] = useState<ReportSettings>(() => (reportPreset?.enabled ? { ...DEFAULT_REPORT_SETTINGS, data: { ...DEFAULT_REPORT_SETTINGS.data, negativeRed: reportPreset.negativeRed, negative: reportPreset.negative, showRows: reportPreset.showRows, showColumns: reportPreset.showColumns, decimals: reportPreset.decimals } } : DEFAULT_REPORT_SETTINGS));
@@ -762,7 +764,14 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   // RightTool "Run Presets": put the dates, comparison, number format and collapse from the Options page on this report now.
   function runReportPreset() {
     const p = loadOptions().reportPreset;
-    if (p.period) handlePeriodChange(p.period);
+    if (p.period === "rolling_12") {
+      const end = new Date(); end.setDate(0); // last day of last month
+      const start = new Date(end.getFullYear(), end.getMonth() - 11, 1);
+      setReportPeriod("custom"); setFromDate(isoDate(start)); setToDate(isoDate(end));
+    } else if (p.period) handlePeriodChange(p.period);
+    setDensity(p.density);
+    setZoom(p.zoom);
+    if (p.note.trim() && !reportNotes[reportType]) setReportNotes((cur) => ({ ...cur, [reportType]: p.note.trim() }));
     setCompareTo(p.compareTo);
     setAccountingMethod(p.method);
     setSettings((cur) => ({ ...cur, data: { ...cur.data, negativeRed: p.negativeRed, negative: p.negative, showRows: p.showRows, showColumns: p.showColumns, decimals: p.decimals } }));
@@ -1026,10 +1035,11 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     if (!drillSection) return new Map();
     const map = new Map<string, DrillTransaction[]>();
     for (const row of drillSection.rows) {
-      map.set(row.name, getTransactionsForAccount(row.name, postings, accounts, fromDate, toDate));
+      const list = getTransactionsForAccount(row.name, postings, accounts, fromDate, toDate);
+      map.set(row.name, drillOldestFirst ? [...list].sort((a, b) => a.date.localeCompare(b.date)) : list);
     }
     return map;
-  }, [drillSection, postings, accounts, fromDate, toDate]);
+  }, [drillSection, postings, accounts, fromDate, toDate, drillOldestFirst]);
 
   const isPl = reportType === "profit_loss";
   // RightTool "Reconcile dates in Balance Sheet": the last statement date next to each bank and card account.
@@ -1293,9 +1303,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                       <thead>
                         <tr className="border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)]">
                           <th className="w-8 px-3 py-1" />
-                          <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Date</th>
-                          <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Description</th>
-                          <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Ref #</th>
+                          {drillHide.includes("date") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Date</th>}
+                          {drillHide.includes("description") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Description</th>}
+                          {drillHide.includes("ref") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Ref #</th>}
                           <th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Amount</th>
                         </tr>
                       </thead>
@@ -1303,16 +1313,16 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                         {txns.map((txn) => (
                           <tr key={txn.transactionId} className="border-b border-[var(--color-container-background-secondary)]">
                             <td className="px-3 py-1"><input type="checkbox" aria-label="Select transaction" checked={pickedTxns.has(txn.transactionId)} onChange={() => setPickedTxns((cur) => { const next = new Set(cur); if (next.has(txn.transactionId)) next.delete(txn.transactionId); else next.add(txn.transactionId); return next; })} /></td>
-                            <td className="px-3 py-1 text-[var(--color-text-primary)]">{formatDate(txn.date)}</td>
-                            <td className="px-3 py-1 text-[var(--color-text-primary)]">{txn.memo || "—"}</td>
-                            <td className="px-3 py-1 text-[var(--color-text-disabled)]">{txn.referenceNumber || "—"}</td>
+                            {drillHide.includes("date") ? null : <td className="px-3 py-1 text-[var(--color-text-primary)]">{formatDate(txn.date)}</td>}
+                            {drillHide.includes("description") ? null : <td className="px-3 py-1 text-[var(--color-text-primary)]">{txn.memo || "—"}</td>}
+                            {drillHide.includes("ref") ? null : <td className="px-3 py-1 text-[var(--color-text-disabled)]">{txn.referenceNumber || "—"}</td>}
                             <td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{formatMoney(Math.abs(txn.amount))}</td>
                           </tr>
                         ))}
                       </tbody>
                       <tfoot>
                         <tr className="border-t border-[var(--color-divider-tertiary)]">
-                          <td colSpan={4} className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">
+                          <td colSpan={4 - drillHide.length} className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">
                             Total
                           </td>
                           <td className="px-3 py-1 text-right font-semibold text-[var(--color-text-primary)]">

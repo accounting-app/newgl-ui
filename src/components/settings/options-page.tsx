@@ -66,13 +66,18 @@ export function OptionsPage() {
             ["Rows", "showRows", [["active", "Active"], ["all", "All"], ["nonzero", "Non-zero"]]],
             ["Columns", "showColumns", [["active", "Active"], ["all", "All"], ["nonzero", "Non-zero"]]],
             ["Decimals", "decimals", [["2", "Cents (2)"], ["0", "Whole dollars"]]],
-            ["Report dates", "period", [["", "Leave as is"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["this_year_to_date", "This year to date"]]],
+            ["Report dates", "period", [["", "Leave as is"], ["rolling_12", "Last 12 full months"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["this_year_to_date", "This year to date"]]],
+            ["Report view", "density", [["compact", "Compact"], ["comfortable", "Comfortable"]]],
+            ["Zoom", "zoom", [["80", "80%"], ["90", "90%"], ["100", "100%"], ["110", "110%"], ["125", "125%"]]],
             ["Compare to", "compareTo", [["none", "Nothing"], ["previous_period", "Previous period"], ["previous_year", "Previous year"], ["year_to_date", "Year to date"]]]
           ] as [string, keyof ReportPreset, [string, string][]][]).map(([label, key, choices]) => (
             <label key={key} className="flex items-center justify-between gap-3">{label}
-              <select value={String(o.reportPreset[key])} onChange={(e) => set({ reportPreset: { ...o.reportPreset, [key]: key === "decimals" ? Number(e.target.value) : e.target.value } })} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2">{choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <select value={String(o.reportPreset[key])} onChange={(e) => set({ reportPreset: { ...o.reportPreset, [key]: key === "decimals" || key === "zoom" ? Number(e.target.value) : e.target.value } })} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2">{choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             </label>
           ))}
+          <label className="col-span-2 flex items-center gap-3">Printable note<input aria-label="Printable note" value={o.reportPreset.note} onChange={(e) => set({ reportPreset: { ...o.reportPreset, note: e.target.value } })} placeholder="Put on a report that has no note yet" className="h-8 flex-1 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" /></label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.drillOldestFirst} onChange={(e) => set({ reportPreset: { ...o.reportPreset, drillOldestFirst: e.target.checked } })} />Drill-downs: oldest first</label>
+          <span className="flex items-center gap-3">Drill-downs: leave out{(["date", "description", "ref"] as const).map((c) => <label key={c} className="flex items-center gap-1"><input type="checkbox" checked={o.reportPreset.drillHide.includes(c)} onChange={(e) => set({ reportPreset: { ...o.reportPreset, drillHide: e.target.checked ? [...o.reportPreset.drillHide, c] : o.reportPreset.drillHide.filter((x) => x !== c) } })} />{c === "ref" ? "Ref #" : c[0]!.toUpperCase() + c.slice(1)}</label>)}</span>
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.collapseRows} onChange={(e) => set({ reportPreset: { ...o.reportPreset, collapseRows: e.target.checked } })} />Start with rows collapsed</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.negativeRed} onChange={(e) => set({ reportPreset: { ...o.reportPreset, negativeRed: e.target.checked } })} />Negative numbers in red</label>
         </div>
