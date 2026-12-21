@@ -1,3 +1,4 @@
+import { loadOptions } from "@/lib/display-options";
 import { amountInWords } from "@/lib/print/amount-in-words";
 import { DEFAULT_CHECK_SETTINGS, type CheckPrintSettings } from "@/lib/print/check-settings";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
@@ -208,6 +209,11 @@ export function printHtml(html: string): void {
     view.focus();
     view.print();
   };
-  frame.srcdoc = html;
+  const { printHeader, printFooter } = loadOptions();
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const withText = html
+    .replace(/<body([^>]*)>/i, (m) => (printHeader.trim() ? `${m}<p style="text-align:center;font:600 14px sans-serif;margin:0 0 12px">${esc(printHeader.trim())}</p>` : m))
+    .replace(/<\/body>/i, (m) => (printFooter.trim() ? `<p style="text-align:center;font:12px sans-serif;margin:16px 0 0">${esc(printFooter.trim())}</p>${m}` : m));
+  frame.srcdoc = withText;
   document.body.appendChild(frame);
 }

@@ -60,3 +60,13 @@ test("net debit in a date range", () => {
   expect(netDebitInRange("rent", "2026-02-01", "2026-02-28", txns)).toBe(30);
   expect(netDebitInRange("rent", "2026-01-01", "2026-12-31", txns)).toBe(130);
 });
+
+import { parseTrialBalance } from "./adjustments";
+test("trial balance paste becomes a balanced entry", () => {
+  const accts = [{ id: "cash", name: "Cash" }, { id: "loan", name: "Bank Loan" }, { id: "obe", name: "Opening Balance Equity" }];
+  const r = parseTrialBalance("Account,Debit,Credit\nCash,1000,\nBank Loan,,400\nGhost,5,\n", accts, "obe");
+  expect(r.unmatched).toEqual(["Ghost"]);
+  expect(r.difference).toBe(600);
+  expect(r.postings.map((p) => [p.accountId, p.type, p.amount])).toEqual([["cash", "DEBIT", 1000], ["loan", "CREDIT", 400], ["obe", "CREDIT", 600]]);
+  expect(parseTrialBalance("Cash\t$1,000.00\t", accts, "obe").postings[0]).toMatchObject({ accountId: "cash", amount: 1000 });
+});

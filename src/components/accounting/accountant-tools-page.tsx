@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { debtSchedule, monthlyPayment } from "@/lib/accounting/debt-schedule";
 import { updateBody } from "@/lib/accounting/find-replace";
+import { parseTrialBalance } from "@/lib/accounting/adjustments";
 import { planLineBatch, type BatchItem } from "@/lib/accounting/line-batch";
 import { downloadCsv } from "@/lib/export/list-export";
 import { useVendors } from "@/lib/hooks/use-vendors";
@@ -22,7 +23,7 @@ import type { Account, Transaction } from "@/modules/accounting/domain/models";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const show = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
-const TABS = [["debt", "Debt schedule"], ["collections", "Collections"], ["accruals", "Accruals"], ["jenums", "Journal numbers"], ["status", "Customer and vendor status"], ["lines", "Line batcher"]] as const;
+const TABS = [["debt", "Debt schedule"], ["collections", "Collections"], ["accruals", "Accruals"], ["jenums", "Journal numbers"], ["status", "Customer and vendor status"], ["lines", "Line batcher"], ["tb", "Trial balance import"], ["audit", "Audit log"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** RightTool SuperTools that work on data we already keep: Business Debt Schedule, Collections Manager, Accruals Manager and the JE Num Editor. */
@@ -34,7 +35,7 @@ export function AccountantToolsPage() {
       <div className="mb-5 flex flex-wrap gap-2">
         {TABS.map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)} className={`rounded-full border px-4 py-1.5 text-sm ${tab === v ? "border-[var(--color-qbo-green)] bg-[var(--color-container-background-secondary)] font-medium text-[var(--color-text-global)]" : "border-[var(--color-divider-tertiary)] text-[var(--color-text-primary)]"}`}>{l}</button>)}
       </div>
-      {tab === "debt" ? <Debt /> : tab === "collections" ? <Collections /> : tab === "accruals" ? <Accruals /> : tab === "status" ? <ContactStatus /> : tab === "lines" ? <LineBatcher /> : <JeNumbers />}
+      {tab === "debt" ? <Debt /> : tab === "collections" ? <Collections /> : tab === "accruals" ? <Accruals /> : tab === "status" ? <ContactStatus /> : tab === "lines" ? <LineBatcher /> : tab === "tb" ? <TrialBalanceImport /> : tab === "audit" ? <AuditLog /> : <JeNumbers />}
     </div>
   );
 }
@@ -285,6 +286,68 @@ function LineBatcher() {
         </tbody>
       </table>
       {plan.length > 200 ? <p className="mt-2 text-sm text-[var(--color-text-primary)]">Showing the first 200 of {plan.length}. All of them are applied.</p> : null}
+    </div>
+  );
+}
+
+/** RightTool's Trial Balance Injector: paste a trial balance (Account, Debit, Credit) and post it as one journal entry; the difference goes to the equity account you choose. */
+function TrialBalanceImport() {
+  const { toast } = useToast();
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [text, setText] = useState("");
+  const [offset, setOffset] = useState("");
+  const [date, setDate] = useState(() => localTodayIso());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getServiceContainer().accountService.listAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
+  const equity = accounts.filter((a) => a.status === "ACTIVE" && a.category === "EQUITY").map((a) => ({ value: a.id, label: a.name }));
+  useEffect(() => { if (!offset) { const o = accounts.find((a) => a.category === "EQUITY" && /opening balance/i.test(a.name)); if (o) setOffset(o.id); } }, [accounts, offset]);
+  const result = useMemo(() => (offset && text.trim() ? parseTrialBalance(text, accounts.filter((a) => a.status === "ACTIVE"), offset) : null), [text, accounts, offset]);
+  const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? id;
+  async function post() {
+    if (!result || result.postings.length < 2) return;
+    setBusy(true);
+    try {
+      const svc = getServiceContainer().transactionService;
+      const t = await svc.createTransaction({ type: "JOURNAL_ENTRY", transactionDate: date, memo: "Trial balance import", accountLabel: "Split", postings: result.postings } as never);
+      await svc.postTransaction(t.id);
+      toast({ variant: "success", title: "Journal entry posted" });
+      setText("");
+    } catch (err) { toast({ variant: "error", title: "Could not post", description: err instanceof Error ? err.message : undefined }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="max-w-3xl">
+      <p className="mb-3 text-sm text-[var(--color-text-primary)]">Paste a trial balance with the columns Account, Debit, Credit (copied from a spreadsheet or a CSV). Accounts are matched by name. Check the entry below before you post it.</p>
+      <textarea aria-label="Trial balance" value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={"Account\tDebit\tCredit\nCash\t1000\t\nBank Loan\t\t400"} className="mb-3 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent p-2 font-mono text-sm" />
+      <div className="mb-3 flex flex-wrap items-end gap-4">
+        <div className="w-72"><Select label="Difference goes to" value={offset} onChange={setOffset} options={equity} placeholder="Equity account" allowCustomValue={false} menuInPortal /></div>
+        <div className="w-44"><label className="mb-1 block text-sm">Journal date</label><DateField value={date} onChange={setDate} /></div>
+      </div>
+      {result ? (
+        <div className="mb-3 text-sm">
+          {result.unmatched.length > 0 ? <p className="mb-2 text-[var(--color-negative)]">Not found, so left out: {result.unmatched.join(", ")}</p> : null}
+          <table className="mb-3 w-full"><tbody>{result.postings.map((p, i) => <tr key={i} className="border-b border-[var(--color-divider-tertiary)]"><td className="py-1">{name(p.accountId)}</td><td className="text-right">{p.type === "DEBIT" ? money(p.amount) : ""}</td><td className="text-right">{p.type === "CREDIT" ? money(p.amount) : ""}</td></tr>)}</tbody></table>
+          <Button variant="primary" disabled={busy || result.postings.length < 2} onClick={() => void post()}>{busy ? "Posting..." : "Post journal entry"}</Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** RightTool's Audit Log with the transaction date filter: who touched which entries and when, filtered by the entry's own date as well. */
+function AuditLog() {
+  const [txns, setTxns] = useState<Transaction[] | null>(null);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  useEffect(() => { getServiceContainer().transactionService.listTransactions().then(setTxns).catch(() => setTxns([])); }, []);
+  const rows = useMemo(() => (txns ?? []).filter((t) => (!from || t.transactionDate >= from) && (!to || t.transactionDate <= to)).flatMap((t) => (t.auditLog ?? []).map((e) => ({ t, e }))).sort((a, b) => b.e.timestamp.localeCompare(a.e.timestamp)).slice(0, 500), [txns, from, to]);
+  return (
+    <div className="max-w-4xl">
+      <div className="mb-3 flex items-end gap-4"><div className="w-44"><label className="mb-1 block text-sm">Transaction date from</label><DateField value={from} onChange={setFrom} /></div><div className="w-44"><label className="mb-1 block text-sm">to</label><DateField value={to} onChange={setTo} /></div></div>
+      <table className="w-full text-sm">
+        <thead><tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left text-xs uppercase"><th className="py-2">When</th><th>Event</th><th>Type</th><th>Transaction date</th><th>Payee</th></tr></thead>
+        <tbody>{txns === null ? <tr><td colSpan={5} className="py-8 text-center">Loading…</td></tr> : rows.length === 0 ? <tr><td colSpan={5} className="py-8 text-center text-[var(--color-text-primary)]">Nothing in this range.</td></tr> : rows.map(({ t, e }, i) => <tr key={`${t.id}-${i}`} className="border-b border-[var(--color-divider-tertiary)]"><td className="py-1.5">{new Date(e.timestamp).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</td><td className="capitalize">{e.action}</td><td>{t.type.toLowerCase().replaceAll("_", " ")}</td><td>{show(t.transactionDate)}</td><td>{t.payee ?? ""}</td></tr>)}</tbody>
+      </table>
     </div>
   );
 }

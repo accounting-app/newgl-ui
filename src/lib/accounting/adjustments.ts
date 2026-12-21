@@ -93,3 +93,33 @@ export function netDebitInRange(accountId: string, from: string, to: string, txn
   }
   return net / 100;
 }
+
+export type TbResult = { postings: PlannedPosting[]; unmatched: string[]; difference: number };
+
+/**
+ * RightTool's Trial Balance Injector: lines of "Account, Debit, Credit" (comma or tab separated; a header line is skipped)
+ * become one journal entry. Names are matched ignoring case; anything left over is put on the offset account so the entry balances.
+ */
+export function parseTrialBalance(text: string, accounts: { id: string; name: string }[], offsetId: string): TbResult {
+  const byName = new Map(accounts.map((a) => [a.name.trim().toLowerCase(), a.id]));
+  const postings: PlannedPosting[] = [];
+  const unmatched: string[] = [];
+  let net = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    const cells = (raw.includes("\t") ? raw.split("\t") : raw.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"')) ?? []).map((c) => c.trim());
+    const [name = "", d = "", c = ""] = cells;
+    const num = (v: string) => Number(v.replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "-$1"));
+    const debit = d ? num(d) : 0;
+    const credit = c ? num(c) : 0;
+    if (!name || Number.isNaN(debit) || Number.isNaN(credit) || (debit === 0 && credit === 0)) { if (name && !/^account$/i.test(name) && (d || c) && !(Number.isNaN(debit) && Number.isNaN(credit))) unmatched.push(name); continue; }
+    const id = byName.get(name.toLowerCase());
+    if (!id || id === offsetId) { unmatched.push(name); continue; }
+    const net1 = Math.round(debit * 100) - Math.round(credit * 100);
+    if (net1 > 0) postings.push({ accountId: id, type: "DEBIT", amount: net1 / 100 });
+    else if (net1 < 0) postings.push({ accountId: id, type: "CREDIT", amount: -net1 / 100 });
+    net += net1;
+  }
+  if (net !== 0) postings.push({ accountId: offsetId, type: net > 0 ? "CREDIT" : "DEBIT", amount: Math.abs(net) / 100 });
+  return { postings, unmatched, difference: net / 100 };
+}

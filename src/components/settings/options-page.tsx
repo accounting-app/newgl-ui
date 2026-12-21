@@ -56,6 +56,11 @@ export function OptionsPage() {
         <input aria-label="Default year" inputMode="numeric" placeholder="this year" value={o.defaultYear || ""} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "").slice(0, 4)); set({ defaultYear: n >= 1900 ? n : 0 }); }} className="h-9 w-28 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" />
         <span className="ml-3 text-[var(--color-text-primary)]">For example, 3/5 becomes 3/5 of this year. Leave empty for the current year.</span>
       </div>
+      <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Printing</h2>
+      <div className="grid grid-cols-2 gap-4 border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
+        <label>Line at the top of printed forms<input aria-label="Print header" value={o.printHeader} onChange={(e) => set({ printHeader: e.target.value })} className="mt-1 h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" /></label>
+        <label>Line at the bottom (for example payment terms)<input aria-label="Print footer" value={o.printFooter} onChange={(e) => set({ printFooter: e.target.value })} className="mt-1 h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" /></label>
+      </div>
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Report presets</h2>
       <label className="flex items-start gap-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm"><input type="checkbox" className="mt-1" checked={o.reportPreset.enabled} onChange={(e) => set({ reportPreset: { ...o.reportPreset, enabled: e.target.checked } })} /><span><span className="block font-medium text-[var(--color-text-global)]">Open every Profit and Loss and Balance Sheet with these settings</span><span className="text-[var(--color-text-primary)]">Method, number format, rows and columns apply when a report opens. Dates, comparison and collapsed rows apply when you choose Run my report preset in the report's actions menu.</span></span></label>
       {o.reportPreset.enabled ? (
