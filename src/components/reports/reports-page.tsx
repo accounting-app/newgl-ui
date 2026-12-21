@@ -629,6 +629,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     if (!searchParams.get("accountingMethod") && typeof window !== "undefined") { const p = loadOptions().reportPreset; if (p.enabled) return p.method; }
     return parseAccountingMethod(searchParams);
   });
+  // (the preset's dates, comparison and collapse apply once, when the report first loads without its own dates)
   const [displayColumnsBy, setDisplayColumnsBy] = useState<string>(() => parseDisplayColumnsBy(searchParams));
   const [compareTo, setCompareTo] = useState<string>(() => parseCompareTo(searchParams));
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -757,6 +758,17 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     const url = reportQueryString ? `${basePath}?${reportQueryString}` : basePath;
     router.replace(url, { scroll: false });
   }, [reportQueryString, reportType, router]);
+
+  // RightTool "Run Presets": put the dates, comparison, number format and collapse from the Options page on this report now.
+  function runReportPreset() {
+    const p = loadOptions().reportPreset;
+    if (p.period) handlePeriodChange(p.period);
+    setCompareTo(p.compareTo);
+    setAccountingMethod(p.method);
+    setSettings((cur) => ({ ...cur, data: { ...cur.data, negativeRed: p.negativeRed, negative: p.negative, showRows: p.showRows, showColumns: p.showColumns, decimals: p.decimals } }));
+    setOpenSections((cur) => Object.fromEntries(Object.keys(cur).map((k) => [k, !p.collapseRows])));
+    toast({ variant: "success", title: "Report preset applied", description: "Change the preset on the Options page." });
+  }
 
   function handlePeriodChange(value: string) {
     const preset = value as ReportPeriodPreset;
@@ -1185,6 +1197,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           { label: "Copy Report to Clipboard", onSelect: () => void copyReport() },
           { label: "Print", onSelect: () => window.print() },
           { label: "Print Landscape", onSelect: () => printLandscape() },
+          { label: "Run my report preset", onSelect: runReportPreset },
           { label: settings.visual.totalColumn ? "Hide Total column" : "Show Total column", onSelect: () => setSettings({ ...settings, visual: { ...settings.visual, totalColumn: !settings.visual.totalColumn } }) },
           { label: isPl ? "Open Balance Sheet (same dates)" : "Open Profit and Loss (same dates)", onSelect: () => router.push(`${isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}${reportQueryString ? `?${reportQueryString}` : ""}`) }
         ]}

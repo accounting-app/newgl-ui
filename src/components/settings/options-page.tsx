@@ -57,7 +57,7 @@ export function OptionsPage() {
         <span className="ml-3 text-[var(--color-text-primary)]">For example, 3/5 becomes 3/5 of this year. Leave empty for the current year.</span>
       </div>
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Report presets</h2>
-      <label className="flex items-start gap-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm"><input type="checkbox" className="mt-1" checked={o.reportPreset.enabled} onChange={(e) => set({ reportPreset: { ...o.reportPreset, enabled: e.target.checked } })} /><span><span className="block font-medium text-[var(--color-text-global)]">Open every Profit and Loss and Balance Sheet with these settings</span><span className="text-[var(--color-text-primary)]">Applies when a report opens without its own settings. Change them for one report from Customize.</span></span></label>
+      <label className="flex items-start gap-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm"><input type="checkbox" className="mt-1" checked={o.reportPreset.enabled} onChange={(e) => set({ reportPreset: { ...o.reportPreset, enabled: e.target.checked } })} /><span><span className="block font-medium text-[var(--color-text-global)]">Open every Profit and Loss and Balance Sheet with these settings</span><span className="text-[var(--color-text-primary)]">Method, number format, rows and columns apply when a report opens. Dates, comparison and collapsed rows apply when you choose Run my report preset in the report's actions menu.</span></span></label>
       {o.reportPreset.enabled ? (
         <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
           {([
@@ -65,12 +65,15 @@ export function OptionsPage() {
             ["Negative numbers", "negative", [["minus", "-100.00"], ["parens", "(100.00)"], ["trailing", "100.00-"]]],
             ["Rows", "showRows", [["active", "Active"], ["all", "All"], ["nonzero", "Non-zero"]]],
             ["Columns", "showColumns", [["active", "Active"], ["all", "All"], ["nonzero", "Non-zero"]]],
-            ["Decimals", "decimals", [["2", "Cents (2)"], ["0", "Whole dollars"]]]
+            ["Decimals", "decimals", [["2", "Cents (2)"], ["0", "Whole dollars"]]],
+            ["Report dates", "period", [["", "Leave as is"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["this_year_to_date", "This year to date"]]],
+            ["Compare to", "compareTo", [["none", "Nothing"], ["previous_period", "Previous period"], ["previous_year", "Previous year"], ["year_to_date", "Year to date"]]]
           ] as [string, keyof ReportPreset, [string, string][]][]).map(([label, key, choices]) => (
             <label key={key} className="flex items-center justify-between gap-3">{label}
               <select value={String(o.reportPreset[key])} onChange={(e) => set({ reportPreset: { ...o.reportPreset, [key]: key === "decimals" ? Number(e.target.value) : e.target.value } })} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2">{choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             </label>
           ))}
+          <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.collapseRows} onChange={(e) => set({ reportPreset: { ...o.reportPreset, collapseRows: e.target.checked } })} />Start with rows collapsed</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.negativeRed} onChange={(e) => set({ reportPreset: { ...o.reportPreset, negativeRed: e.target.checked } })} />Negative numbers in red</label>
         </div>
       ) : null}

@@ -23,8 +23,11 @@ export type ReportPreset = {
   showColumns: "active" | "all" | "nonzero";
   decimals: 0 | 2;
   collapseRows: boolean;
+  /** "" = leave the report's own dates. */
+  period: "" | "this_month" | "last_month" | "this_quarter" | "last_quarter" | "this_year" | "last_year" | "this_year_to_date";
+  compareTo: "none" | "previous_period" | "previous_year" | "year_to_date";
 };
-export const DEFAULT_REPORT_PRESET: ReportPreset = { enabled: false, method: "cash", negativeRed: false, negative: "minus", showRows: "active", showColumns: "active", decimals: 2, collapseRows: false };
+export const DEFAULT_REPORT_PRESET: ReportPreset = { enabled: false, method: "cash", negativeRed: false, negative: "minus", showRows: "active", showColumns: "active", decimals: 2, collapseRows: false, period: "", compareTo: "none" };
 
 export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, cleanCategories: false, reportPreset: DEFAULT_REPORT_PRESET, favorites: [] };
 const KEY = "newgl:display-options:v1";
