@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { ALL_APPS_CATEGORIES } from "@/constants/apps";
-import { DEFAULT_OPTIONS, loadOptions, saveOptions, type DisplayOptions } from "@/lib/display-options";
+import { DEFAULT_OPTIONS, loadOptions, saveOptions, type DisplayOptions, type ReportPreset } from "@/lib/display-options";
 
 const SHORTCUTS: [string, string][] = [
   ["Ctrl/Cmd + Shift + D, or \\", "Reconcile and register: delete the highlighted row"],
@@ -56,6 +56,24 @@ export function OptionsPage() {
         <input aria-label="Default year" inputMode="numeric" placeholder="this year" value={o.defaultYear || ""} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "").slice(0, 4)); set({ defaultYear: n >= 1900 ? n : 0 }); }} className="h-9 w-28 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" />
         <span className="ml-3 text-[var(--color-text-primary)]">For example, 3/5 becomes 3/5 of this year. Leave empty for the current year.</span>
       </div>
+      <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Report presets</h2>
+      <label className="flex items-start gap-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm"><input type="checkbox" className="mt-1" checked={o.reportPreset.enabled} onChange={(e) => set({ reportPreset: { ...o.reportPreset, enabled: e.target.checked } })} /><span><span className="block font-medium text-[var(--color-text-global)]">Open every Profit and Loss and Balance Sheet with these settings</span><span className="text-[var(--color-text-primary)]">Applies when a report opens without its own settings. Change them for one report from Customize.</span></span></label>
+      {o.reportPreset.enabled ? (
+        <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
+          {([
+            ["Accounting method", "method", [["cash", "Cash"], ["accrual", "Accrual"]]],
+            ["Negative numbers", "negative", [["minus", "-100.00"], ["parens", "(100.00)"], ["trailing", "100.00-"]]],
+            ["Rows", "showRows", [["active", "Active"], ["all", "All"], ["nonzero", "Non-zero"]]],
+            ["Columns", "showColumns", [["active", "Active"], ["all", "All"], ["nonzero", "Non-zero"]]],
+            ["Decimals", "decimals", [["2", "Cents (2)"], ["0", "Whole dollars"]]]
+          ] as [string, keyof ReportPreset, [string, string][]][]).map(([label, key, choices]) => (
+            <label key={key} className="flex items-center justify-between gap-3">{label}
+              <select value={String(o.reportPreset[key])} onChange={(e) => set({ reportPreset: { ...o.reportPreset, [key]: key === "decimals" ? Number(e.target.value) : e.target.value } })} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2">{choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            </label>
+          ))}
+          <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.negativeRed} onChange={(e) => set({ reportPreset: { ...o.reportPreset, negativeRed: e.target.checked } })} />Negative numbers in red</label>
+        </div>
+      ) : null}
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Favourite pages</h2>
       <p className="mb-2 text-sm text-[var(--color-text-primary)]">Right-click on empty space in any page to jump to these. Tick the pages you want.</p>
       <div className="mb-6 grid max-h-72 grid-cols-2 gap-x-6 overflow-auto rounded border border-[var(--color-divider-tertiary)] p-3 text-sm">

@@ -9,10 +9,24 @@ export type DisplayOptions = {
   accent: string; // "" = default, else a #rrggbb colour for buttons and highlights
   blackWhite: boolean; // black and white buttons
   defaultYear: number; // 0 = current year, used when a date is typed without a year
+  /** RightTool report presets: defaults every summary report opens with. */
+  reportPreset: ReportPreset;
   cleanCategories: boolean; // "1234 Travel: Meals" shows as "1234 Meals" in bank feeds
   favorites: string[]; // menu page links shown in the right-click menu
 };
-export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, cleanCategories: false, favorites: [] };
+export type ReportPreset = {
+  enabled: boolean;
+  method: "cash" | "accrual";
+  negativeRed: boolean;
+  negative: "minus" | "parens" | "trailing";
+  showRows: "active" | "all" | "nonzero";
+  showColumns: "active" | "all" | "nonzero";
+  decimals: 0 | 2;
+  collapseRows: boolean;
+};
+export const DEFAULT_REPORT_PRESET: ReportPreset = { enabled: false, method: "cash", negativeRed: false, negative: "minus", showRows: "active", showColumns: "active", decimals: 2, collapseRows: false };
+
+export const DEFAULT_OPTIONS: DisplayOptions = { fontSize: 100, colorBlindNegatives: false, highContrast: false, skipDeleteConfirm: false, landscapePrint: false, sidebarWidth: 72, accent: "", blackWhite: false, defaultYear: 0, cleanCategories: false, reportPreset: DEFAULT_REPORT_PRESET, favorites: [] };
 const KEY = "newgl:display-options:v1";
 export const OPTIONS_EVENT = "newgl:display-options";
 
@@ -21,7 +35,7 @@ export function loadOptions(): DisplayOptions {
   try {
     const raw = JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Partial<DisplayOptions>;
     const size = Number(raw.fontSize);
-    return { ...DEFAULT_OPTIONS, ...raw, fontSize: Number.isFinite(size) ? Math.min(150, Math.max(80, size)) : 100, favorites: Array.isArray(raw.favorites) ? raw.favorites : [] };
+    return { ...DEFAULT_OPTIONS, ...raw, fontSize: Number.isFinite(size) ? Math.min(150, Math.max(80, size)) : 100, favorites: Array.isArray(raw.favorites) ? raw.favorites : [], reportPreset: { ...DEFAULT_REPORT_PRESET, ...(raw.reportPreset ?? {}) } };
   } catch {
     return DEFAULT_OPTIONS;
   }

@@ -46,6 +46,7 @@ import { DEFAULT_REPORT_SETTINGS, formatReportAmount, preparedText, type ReportS
 import { rowsToCsv, rowsToTsv, tableToRows } from "@/lib/reports/table-export";
 import { getTransactionsForAccount } from "@/lib/accounting/drill-down";
 import type { DrillTransaction } from "@/lib/accounting/drill-down";
+import { loadOptions } from "@/lib/display-options";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, LedgerPosting, Transaction } from "@/modules/accounting/domain/models";
@@ -624,9 +625,10 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [toDate, setToDate] = useState(() =>
     parseReportPeriod(searchParams) === "custom" ? searchParams.get("to") ?? "" : ""
   );
-  const [accountingMethod, setAccountingMethod] = useState<AccountingMethod>(() =>
-    parseAccountingMethod(searchParams)
-  );
+  const [accountingMethod, setAccountingMethod] = useState<AccountingMethod>(() => {
+    if (!searchParams.get("accountingMethod") && typeof window !== "undefined") { const p = loadOptions().reportPreset; if (p.enabled) return p.method; }
+    return parseAccountingMethod(searchParams);
+  });
   const [displayColumnsBy, setDisplayColumnsBy] = useState<string>(() => parseDisplayColumnsBy(searchParams));
   const [compareTo, setCompareTo] = useState<string>(() => parseCompareTo(searchParams));
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -643,7 +645,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   });
   const [collapsedAccounts, setCollapsedAccounts] = useState<Set<string>>(new Set());
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
-  const [settings, setSettings] = useState<ReportSettings>(DEFAULT_REPORT_SETTINGS);
+  // RightTool report presets (Options page): the defaults a report opens with.
+  const reportPreset = useMemo(() => (typeof window === "undefined" ? null : loadOptions().reportPreset), []);
+  const [settings, setSettings] = useState<ReportSettings>(() => (reportPreset?.enabled ? { ...DEFAULT_REPORT_SETTINGS, data: { ...DEFAULT_REPORT_SETTINGS.data, negativeRed: reportPreset.negativeRed, negative: reportPreset.negative, showRows: reportPreset.showRows, showColumns: reportPreset.showColumns, decimals: reportPreset.decimals } } : DEFAULT_REPORT_SETTINGS));
   const [customizing, setCustomizing] = useState(false);
   const [, setManagementReports] = useManagementReports();
   const [density, setDensity] = useState<Density>("compact");
