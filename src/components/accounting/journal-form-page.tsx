@@ -469,7 +469,7 @@ export function JournalFormPage() {
     <div className="ml-auto flex flex-wrap items-center justify-end gap-8">
       <Button variant="secondary" className="!rounded-md" onClick={closePage}>Cancel</Button>
       {txnId ? null : <button type="button" onClick={() => resetForm()} className={FOOTER_LINK}>Clear</button>}
-      <button type="button" onClick={() => void printSaved(loaded)} className={`${FOOTER_LINK} !text-[var(--color-negative)]`}>RightTool Print</button>
+      <button type="button" onClick={() => void printSaved(loaded)} className={`${FOOTER_LINK} !text-[var(--color-negative)]`}>Custom print</button>
       <button type="button" onClick={reverseEntry} className={FOOTER_LINK}>Reverse</button>
       <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />

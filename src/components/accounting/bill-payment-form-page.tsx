@@ -357,7 +357,7 @@ export function BillPaymentFormPage() {
   const footer = (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-8">
       <button type="button" onClick={closePage} className={OUTLINE_BUTTON}>Cancel</button>
-      <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the payment first, then copy it"} onClick={() => loaded && router.push(`/billpayment?copyFrom=${encodeURIComponent(loaded.id)}`)} className={FOOTER_RT}>RightTool Copy</button>
+      <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the payment first, then copy it"} onClick={() => loaded && router.push(`/billpayment?copyFrom=${encodeURIComponent(loaded.id)}`)} className={FOOTER_RT}>Copy payment</button>
       <button type="button" onClick={() => void printRemittance()} className={FOOTER_RT}>Remittance</button>
       <button type="button" onClick={() => void printSaved(loaded, "check")} className={FOOTER_LINK}>Print check</button>
       <OrderChecksLink className={FOOTER_LINK} />
