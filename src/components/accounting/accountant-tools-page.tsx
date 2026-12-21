@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { debtSchedule, monthlyPayment } from "@/lib/accounting/debt-schedule";
 import { updateBody } from "@/lib/accounting/find-replace";
+import { planLineBatch, type BatchItem } from "@/lib/accounting/line-batch";
 import { downloadCsv } from "@/lib/export/list-export";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { useCustomers } from "@/lib/hooks/use-customers";
@@ -21,7 +22,7 @@ import type { Account, Transaction } from "@/modules/accounting/domain/models";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const show = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
-const TABS = [["debt", "Debt schedule"], ["collections", "Collections"], ["accruals", "Accruals"], ["jenums", "Journal numbers"], ["status", "Customer and vendor status"]] as const;
+const TABS = [["debt", "Debt schedule"], ["collections", "Collections"], ["accruals", "Accruals"], ["jenums", "Journal numbers"], ["status", "Customer and vendor status"], ["lines", "Line batcher"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** RightTool SuperTools that work on data we already keep: Business Debt Schedule, Collections Manager, Accruals Manager and the JE Num Editor. */
@@ -33,7 +34,7 @@ export function AccountantToolsPage() {
       <div className="mb-5 flex flex-wrap gap-2">
         {TABS.map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)} className={`rounded-full border px-4 py-1.5 text-sm ${tab === v ? "border-[var(--color-qbo-green)] bg-[var(--color-container-background-secondary)] font-medium text-[var(--color-text-global)]" : "border-[var(--color-divider-tertiary)] text-[var(--color-text-primary)]"}`}>{l}</button>)}
       </div>
-      {tab === "debt" ? <Debt /> : tab === "collections" ? <Collections /> : tab === "accruals" ? <Accruals /> : tab === "status" ? <ContactStatus /> : <JeNumbers />}
+      {tab === "debt" ? <Debt /> : tab === "collections" ? <Collections /> : tab === "accruals" ? <Accruals /> : tab === "status" ? <ContactStatus /> : tab === "lines" ? <LineBatcher /> : <JeNumbers />}
     </div>
   );
 }
@@ -212,6 +213,78 @@ function ContactStatus() {
         <thead><tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left text-xs uppercase"><th className="w-8 py-2"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every((c) => ticked.has(c.id))} onChange={(e) => setTicked(e.target.checked ? new Set(list.map((c) => c.id)) : new Set())} /></th><th>Name</th><th>Status</th></tr></thead>
         <tbody>{list.map((c) => <tr key={c.id} className="border-b border-[var(--color-divider-tertiary)]"><td className="py-1.5"><input type="checkbox" aria-label={`Select ${c.name}`} checked={ticked.has(c.id)} onChange={() => setTicked((cur) => { const n = new Set(cur); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })} /></td><td>{c.name}</td><td>{c.status === "ACTIVE" ? "Active" : "Inactive"}</td></tr>)}</tbody>
       </table>
+    </div>
+  );
+}
+
+type UndoBatch = { at: string; items: { id: string; before: Transaction["postings"] }[] };
+
+/** RightTool SuperBatch / Transaction Line Batcher: change the account, class or location on matching lines of posted transactions. Preview first; the last batch can be undone. */
+function LineBatcher() {
+  const { activeCompany } = useCompany();
+  const { toast } = useToast();
+  const [txns, setTxns] = useState<Transaction[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [payee, setPayee] = useState("");
+  const [onlyAccount, setOnlyAccount] = useState("");
+  const [newAccount, setNewAccount] = useState("");
+  const [newClass, setNewClass] = useState("");
+  const [newLocation, setNewLocation] = useState("");
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [undo, setUndo] = usePersistedJSON<UndoBatch | null>(activeCompany ? companyScopedKey(activeCompany.name, "line-batch-undo") : "newgl:phase1:pending:line-batch-undo", null);
+  const load = () => getServiceContainer().transactionService.listTransactions({ status: "POSTED" }).then(setTxns).catch(() => setTxns([]));
+  useEffect(() => { void load(); getServiceContainer().accountService.listAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
+  const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? id;
+  const opts = accounts.filter((a) => a.status === "ACTIVE").sort((a, b) => a.name.localeCompare(b.name)).map((a) => ({ value: a.id, label: a.name }));
+  const plan: BatchItem[] = useMemo(() => planLineBatch(txns, { from: from || undefined, to: to || undefined, payee, accountId: onlyAccount || undefined }, { accountId: newAccount || undefined, className: newClass.trim() ? newClass.trim() : undefined, location: newLocation.trim() ? newLocation.trim() : undefined }), [txns, from, to, payee, onlyAccount, newAccount, newClass, newLocation]);
+  const chosen = plan.filter((p) => !skipped.has(p.transactionId));
+  async function run(items: { id: string; postings: Transaction["postings"] }[], record: boolean) {
+    setBusy(true);
+    const svc = getServiceContainer().transactionService;
+    const saved: UndoBatch["items"] = [];
+    let done = 0;
+    for (const it of items) {
+      const t = txns.find((x) => x.id === it.id);
+      if (!t) continue;
+      try { await svc.updateTransaction(it.id, { ...updateBody(t, []), postings: it.postings } as never); saved.push({ id: it.id, before: t.postings }); done += 1; } catch { /* counted below */ }
+    }
+    setBusy(false);
+    if (record) setUndo({ at: new Date().toISOString(), items: saved }); else setUndo(null);
+    toast(done === items.length ? { variant: "success", title: `${done} transaction${done === 1 ? "" : "s"} ${record ? "changed" : "restored"}` } : { variant: "error", title: `${done} of ${items.length} done` });
+    setSkipped(new Set());
+    await load();
+  }
+  const apply = () => { if (window.confirm(`Change the lines of ${chosen.length} posted transaction${chosen.length === 1 ? "" : "s"}? You can undo this batch afterwards from this page.`)) void run(chosen.map((p) => ({ id: p.transactionId, postings: p.after })), true); };
+  return (
+    <div className="max-w-5xl">
+      <p className="mb-3 text-sm text-[var(--color-text-primary)]">Change the account, class or location on lines of posted transactions in place. Amounts never change. Look at the list, untick any you don&apos;t want, then apply. The last batch can be undone.</p>
+      <div className="mb-3 grid grid-cols-4 gap-3">
+        <div><label className="mb-1 block text-sm">From</label><DateField value={from} onChange={setFrom} /></div>
+        <div><label className="mb-1 block text-sm">To</label><DateField value={to} onChange={setTo} /></div>
+        <InputField label="Payee contains" value={payee} onChange={(e) => setPayee(e.target.value)} />
+        <Select label="Only lines on account" value={onlyAccount} onChange={setOnlyAccount} options={opts} placeholder="Any account" allowCustomValue={false} menuInPortal />
+        <Select label="Move them to account" value={newAccount} onChange={setNewAccount} options={opts} placeholder="No change" allowCustomValue={false} menuInPortal />
+        <InputField label="Set class to" value={newClass} onChange={(e) => setNewClass(e.target.value)} />
+        <InputField label="Set location to" value={newLocation} onChange={(e) => setNewLocation(e.target.value)} />
+      </div>
+      <div className="mb-3 flex items-center gap-3">
+        <Button variant="primary" disabled={chosen.length === 0 || busy} onClick={apply}>{busy ? "Working..." : `Apply to ${chosen.length}`}</Button>
+        {undo && undo.items.length > 0 ? <Button variant="secondary" disabled={busy} onClick={() => void run(undo.items.map((i) => ({ id: i.id, postings: i.before })), false)}>Undo last batch ({undo.items.length})</Button> : null}
+      </div>
+      <table className="w-full text-sm">
+        <thead><tr className="border-b-2 border-[var(--color-divider-tertiary)] text-left text-xs uppercase"><th className="w-8 py-2"><input type="checkbox" aria-label="Select all" checked={plan.length > 0 && chosen.length === plan.length} onChange={(e) => setSkipped(e.target.checked ? new Set() : new Set(plan.map((p) => p.transactionId)))} /></th><th>Date</th><th>Payee</th><th>Lines</th><th>Now</th><th>Will be</th></tr></thead>
+        <tbody>
+          {plan.length === 0 ? <tr><td colSpan={6} className="py-8 text-center text-[var(--color-text-primary)]">Choose what to change and which transactions to look at.</td></tr> : plan.slice(0, 200).map((p) => {
+            const i = p.before.findIndex((b, k) => JSON.stringify(b) !== JSON.stringify(p.after[k]));
+            const d = (x?: Transaction["postings"][number]) => (x ? `${name(x.accountId)}${x.details?.class ? ` / ${x.details.class}` : ""}${x.details?.location ? ` / ${x.details.location}` : ""}` : "");
+            return <tr key={p.transactionId} className="border-b border-[var(--color-divider-tertiary)]"><td className="py-1.5"><input type="checkbox" aria-label="Apply to this one" checked={!skipped.has(p.transactionId)} onChange={() => setSkipped((cur) => { const n = new Set(cur); if (n.has(p.transactionId)) n.delete(p.transactionId); else n.add(p.transactionId); return n; })} /></td><td>{show(p.date)}</td><td>{p.payee}</td><td>{p.lines}</td><td>{d(p.before[i])}</td><td>{d(p.after[i])}</td></tr>;
+          })}
+        </tbody>
+      </table>
+      {plan.length > 200 ? <p className="mt-2 text-sm text-[var(--color-text-primary)]">Showing the first 200 of {plan.length}. All of them are applied.</p> : null}
     </div>
   );
 }
