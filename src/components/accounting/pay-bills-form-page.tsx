@@ -321,6 +321,10 @@ export function PayBillsFormPage() {
                   ) : (
                     <button type="button" onClick={() => toggle(b.id)} className="text-[var(--color-link-action)] hover:underline">{picked.has(b.id) ? "Unselect" : "Select"}</button>
                   )}
+                  {" "}
+                  {!waitingFor(approvals.settings, approvals.state, b.id) ? (
+                    <button type="button" title="Opens a vendor credit for this vendor, ready to fill in" onClick={() => { try { window.localStorage.setItem("newgl:credit-copy:v1:vendorcredit", JSON.stringify({ payee: vendorName(b.vendorId), memo: `Credit for bill ${b.billNumber ?? ""}`.trim(), lines: [{ accountId: "", description: `Bill ${b.billNumber ?? ""}`.trim(), amount: b.openBalance.toFixed(2) }] })); } catch { /* opens empty */ } window.open("/vendorcredit?copy=1", "_blank"); }} className="ml-3 text-[var(--color-link-action)] hover:underline">Credit</button>
+                  ) : null}
                 </td>
               </tr>
             ))}
