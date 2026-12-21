@@ -146,6 +146,7 @@ export function PayBillsFormPage() {
   const allPicked = rows.length > 0 && rows.filter((b) => ready(b.id)).every((b) => picked.has(b.id)) && rows.some((b) => ready(b.id));
 
   const closePage = () => leaveFormPage(router);
+  const lastBillRef = useRef<string | null>(null);
   const toggle = (id: string) => setPicked((current) => {
     if (!current.has(id) && !ready(id)) { toast({ variant: "error", title: "This bill needs approval before it can be paid" }); return current; }
     const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -304,7 +305,7 @@ export function PayBillsFormPage() {
               <tr><td colSpan={12 - hiddenColumns.length} className="py-14 text-center"><p className="text-2xl font-semibold text-[var(--color-text-global)]">No results found</p><p className="mt-1">Remove some filters or try a different search</p></td></tr>
             ) : rows.map((b) => (
               <tr key={b.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                <td className="px-3 py-3"><input type="checkbox" checked={picked.has(b.id)} onChange={() => toggle(b.id)} aria-label={`Pay ${vendorName(b.vendorId)} bill ${b.billNumber ?? ""}`} className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></td>
+                <td className="px-3 py-3"><input type="checkbox" checked={picked.has(b.id)} onChange={(e) => { const shift = (e.nativeEvent as MouseEvent).shiftKey && lastBillRef.current; if (shift) { const ids = rows.map((r) => r.id); const x = ids.indexOf(lastBillRef.current!), y = ids.indexOf(b.id); const want = !picked.has(b.id); setPicked((cur) => { const next = new Set(cur); for (const k of ids.slice(Math.min(x, y), Math.max(x, y) + 1)) { if (!ready(k)) continue; if (want) next.add(k); else next.delete(k); } return next; }); } else toggle(b.id); lastBillRef.current = b.id; }} aria-label={`Pay ${vendorName(b.vendorId)} bill ${b.billNumber ?? ""}`} className="h-5 w-5 cursor-pointer accent-[var(--color-ui-primary)]" /></td>
                 <td className="truncate px-3 py-3">{vendorName(b.vendorId)}</td>
                 {show("ref") ? <td className="truncate px-3 py-3">{b.billNumber ?? ""}</td> : null}
                 {show("billDate") ? <td className="px-3 py-3">{display(b.billDate)}</td> : null}

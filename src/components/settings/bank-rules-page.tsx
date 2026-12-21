@@ -147,6 +147,7 @@ export function BankRulesPage() {
   // RightTool "Batch Edit Rules" and its list filters.
   const [ruleFilter, setRuleFilter] = useState<"all" | "auto" | "disabled" | "enabled">("all");
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const lastRuleRef = useRef<string | null>(null);
   const [batchTarget, setBatchTarget] = useState("");
   const [batchBusy, setBatchBusy] = useState(false);
   const shownRules = rules.filter((r) => ruleFilter === "all" || (ruleFilter === "auto" ? r.autoPost : ruleFilter === "disabled" ? !r.enabled : r.enabled));
@@ -562,7 +563,7 @@ export function BankRulesPage() {
           <ul className="flex flex-col divide-y divide-[var(--color-container-background-secondary)]">
             {shownRules.map((rule) => (
               <li key={rule.id} className="flex items-center justify-between gap-4 py-3">
-                <input type="checkbox" aria-label={`Select ${rule.name}`} checked={ticked.has(rule.id)} onChange={() => setTicked((cur) => { const next = new Set(cur); if (next.has(rule.id)) next.delete(rule.id); else next.add(rule.id); return next; })} />
+                <input type="checkbox" aria-label={`Select ${rule.name}`} checked={ticked.has(rule.id)} onChange={(e) => { const ids = shownRules.map((r) => r.id); const a = (e.nativeEvent as MouseEvent).shiftKey && lastRuleRef.current ? ids.indexOf(lastRuleRef.current) : -1; const b = ids.indexOf(rule.id); const want = !ticked.has(rule.id); lastRuleRef.current = rule.id; setTicked((cur) => { const next = new Set(cur); const range = a >= 0 ? ids.slice(Math.min(a, b), Math.max(a, b) + 1) : [rule.id]; for (const k of range) { if (want) next.add(k); else next.delete(k); } return next; }); }} />
                 <div className="mr-auto">
                   <p className="text-sm font-medium text-[var(--color-text-global)]">
                     {rule.name}
