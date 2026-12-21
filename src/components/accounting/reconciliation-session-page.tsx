@@ -1,5 +1,6 @@
 "use client";
 
+import { formatUsDate } from "@/shared/utils/date";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -548,7 +549,7 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-[var(--color-text-global)]">{account.name}</h1>
-          <p className="text-sm text-[var(--color-text-primary)]">Statement ending date: {statement.endingDate}</p>
+          <p className="text-sm text-[var(--color-text-primary)]">Statement ending date: {formatUsDate(statement.endingDate)}</p>
         </div>
         <div className="flex items-center gap-2 no-print">
           <Button variant="secondary" onClick={openEditInfo}>
@@ -831,10 +832,10 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
                   >
                     <td className="p-2 align-top text-[13px] text-[var(--color-text-primary)]">
                       <Link href={`${registerLink}&tx=${entry.transactionId}`} target="_blank" className="hover:text-[var(--color-link-action)] hover:underline" title="Open this transaction in the register">
-                        {entry.date}
+                        {formatUsDate(entry.date)}
                       </Link>
                     </td>
-                    {visibleColumns.has("clearedDate") ? <td className={`${cell} text-[var(--color-text-primary)]`}>{checked ? endingDate : ""}</td> : null}
+                    {visibleColumns.has("clearedDate") ? <td className={`${cell} text-[var(--color-text-primary)]`}>{checked ? formatUsDate(endingDate) : ""}</td> : null}
                     {visibleColumns.has("type") ? <td className={`${cell} text-[var(--color-text-primary)]`}>{prettifyType(entry.transactionType)}</td> : null}
                     {visibleColumns.has("ref") ? <td className={`${cell} text-[var(--color-text-primary)]`}>{entry.refNumber ?? ""}</td> : null}
                     {visibleColumns.has("account") ? <td className={`${cell} text-[var(--color-text-primary)]`}>{entry.accountLabel ?? ""}</td> : null}
