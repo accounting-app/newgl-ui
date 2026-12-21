@@ -1,5 +1,6 @@
 "use client";
 
+import { loadOptions } from "@/lib/display-options";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -225,7 +226,7 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
           <textarea
             ref={memoRef}
             id={`memo-${txn.id}`}
-            rows={3}
+            rows={loadOptions().largeMemo ? 8 : 3}
             value={txn.memo ?? ""}
             placeholder={txn.description}
             onChange={(event) => onChange({ memo: event.target.value })}

@@ -466,6 +466,7 @@ export function BankTransactionsPage() {
   const [splitTxnId, setSplitTxnId] = useState<string | null>(null);
   // Ticked rows (by id) drive the bar at the bottom: Post/Exclude on Pending, Undo on Posted.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const lastTickedRef = useRef<string | null>(null);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const today = localTodayIso();
@@ -1203,14 +1204,21 @@ export function BankTransactionsPage() {
                       type="checkbox"
                       aria-label="Select transaction"
                       checked={selectedIds.has(txn.id)}
-                      onChange={() =>
+                      onChange={(event) => {
+                        // RightTool shift-click: hold Shift to tick everything from the last ticked row to this one.
+                        const shift = (event.nativeEvent as MouseEvent).shiftKey && lastTickedRef.current;
+                        const ids = pagedTxns.map((r) => r.id);
+                        const a = shift ? ids.indexOf(lastTickedRef.current!) : -1;
+                        const b2 = ids.indexOf(txn.id);
+                        const wanted = !selectedIds.has(txn.id);
                         setSelectedIds((current) => {
                           const next = new Set(current);
-                          if (next.has(txn.id)) next.delete(txn.id);
-                          else next.add(txn.id);
+                          const range = a >= 0 ? ids.slice(Math.min(a, b2), Math.max(a, b2) + 1) : [txn.id];
+                          for (const id of range) { if (wanted) next.add(id); else next.delete(id); }
                           return next;
-                        })
-                      }
+                        });
+                        lastTickedRef.current = txn.id;
+                      }}
                     />
                   </td>
                   <td className={`${CELL} whitespace-nowrap font-medium text-[var(--color-text-global)]`}>{formatDisplayDate(txn.date)}</td>
@@ -1238,14 +1246,20 @@ export function BankTransactionsPage() {
                       type="checkbox"
                       aria-label="Select transaction"
                       checked={selectedIds.has(txn.id)}
-                      onChange={() =>
+                      onChange={(event) => {
+                        const shift = (event.nativeEvent as MouseEvent).shiftKey && lastTickedRef.current;
+                        const ids = pagedTxns.map((r) => r.id);
+                        const a = shift ? ids.indexOf(lastTickedRef.current!) : -1;
+                        const b2 = ids.indexOf(txn.id);
+                        const wanted = !selectedIds.has(txn.id);
                         setSelectedIds((current) => {
                           const next = new Set(current);
-                          if (next.has(txn.id)) next.delete(txn.id);
-                          else next.add(txn.id);
+                          const range = a >= 0 ? ids.slice(Math.min(a, b2), Math.max(a, b2) + 1) : [txn.id];
+                          for (const id of range) { if (wanted) next.add(id); else next.delete(id); }
                           return next;
-                        })
-                      }
+                        });
+                        lastTickedRef.current = txn.id;
+                      }}
                     />
                   </td>
                   <td className={`${CELL} whitespace-nowrap font-medium text-[var(--color-text-global)]`}>{formatDisplayDate(txn.date)}</td>
