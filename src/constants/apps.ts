@@ -53,7 +53,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Vendor certificates", href: "/coi", icon: ShieldCheck },
       { label: "Backup", href: "/backup", icon: Download },
       { label: "Reports side by side", href: "/split-reports", icon: Columns2 },
-      { label: "Accountant tools", href: "/accountant-tools", icon: Calculator }
+      { label: "Accountant tools", href: "/accountant-tools", icon: Calculator },
+      { label: "Saved reports", href: "/saved-reports", icon: FileText }
       // Recurring Transactions is hidden from this menu (QBO's Accounting menu no longer lists it). The page at
       // /all-apps/recurring-transactions, its templates and the links to it from the customer page are untouched.
     ]
