@@ -17,11 +17,14 @@ import { SEARCH_TYPE_LABEL, filterSearchRows, isoFromQboDate, qboDateFromIso, se
 import { printHtml } from "@/lib/print/transaction-print";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Transaction } from "@/modules/accounting/domain/models";
-import { formatUsDate } from "@/shared/utils/date";
+import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 
 /** The ledger stores a full timestamp; show it as a US date. */
+// A full timestamp (UTC) is shown as the date in the user's own time zone, so an evening edit isn't dated tomorrow.
 function modifiedLabel(value: string): string {
-  return /^\d{4}-\d{2}-\d{2}/.test(value) ? formatUsDate(value.slice(0, 10)) : value;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return value;
+  const stamp = new Date(value);
+  return formatUsDate(value.length > 10 && !Number.isNaN(stamp.getTime()) ? localTodayIso(stamp) : value.slice(0, 10));
 }
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
