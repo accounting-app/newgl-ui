@@ -138,7 +138,7 @@ export async function request<T>(baseUrl: string, path: string, init?: RequestIn
       // Changing a reconciled transaction is a warning, not a lock (same as
       // QBO): ask once, and on "OK" repeat the same request confirmed.
       if (response.status === 409 && payload.code === "RECONCILED_TRANSACTION" && !confirmedReconciled && typeof window !== "undefined") {
-        if (await requestConfirmation({
+        if (loadOptions().skipReconciledWarning || await requestConfirmation({
             title: "This transaction has been reconciled",
             message: typeof payload.error === "string" ? payload.error : "Changing it can make your reconciliation reports out of balance. Continue?",
             confirmLabel: "Change anyway"

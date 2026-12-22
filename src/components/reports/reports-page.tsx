@@ -1134,6 +1134,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         {!isPl && filteredBy === "class" ? " Class is recorded on lines only, so a Balance Sheet by class need not balance." : ""}
       </p>
     ) : null}
+    {loadOptions().reportPreset.footnote.trim() ? <p data-testid="report-footnote" className="mt-4 text-sm italic text-[var(--color-text-primary)] print:hidden">{loadOptions().reportPreset.footnote}</p> : null}
     {reportNotes[reportType] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{reportNotes[reportType]}</p> : null}
     {noteOpen ? (
       <div className="mt-6 print:hidden">

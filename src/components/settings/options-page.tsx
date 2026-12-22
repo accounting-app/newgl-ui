@@ -20,7 +20,7 @@ export function OptionsPage() {
   const [o, setO] = useState<DisplayOptions>(DEFAULT_OPTIONS);
   useEffect(() => setO(loadOptions()), []);
   const set = (patch: Partial<DisplayOptions>) => { const next = { ...o, ...patch }; setO(next); saveOptions(next); };
-  const toggle = (key: "colorBlindNegatives" | "highContrast" | "skipDeleteConfirm" | "landscapePrint" | "cleanCategories" | "largeMemo", label: string, hint: string) => (
+  const toggle = (key: "colorBlindNegatives" | "highContrast" | "skipDeleteConfirm" | "skipReconciledWarning" | "autoCloseNav" | "largeDrawers" | "landscapePrint" | "cleanCategories" | "largeMemo", label: string, hint: string) => (
     <label className="flex items-start gap-3 border-b border-[var(--color-divider-tertiary)] py-3 text-sm">
       <input type="checkbox" className="mt-1" checked={o[key]} onChange={(e) => set({ [key]: e.target.checked })} />
       <span><span className="block font-medium text-[var(--color-text-global)]">{label}</span><span className="text-[var(--color-text-primary)]">{hint}</span></span>
@@ -49,6 +49,9 @@ export function OptionsPage() {
       {toggle("highContrast", "Black text", "Darkens grey text for easier reading.")}
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Behaviour</h2>
       {toggle("skipDeleteConfirm", "Skip the confirmation on Delete", "Delete buttons act at once, without asking. Posting, voiding and other confirmations still ask.")}
+      {toggle("skipReconciledWarning", "Skip the reconciled-transaction warning", "Changing a transaction you already reconciled saves at once, without asking \"Change anyway?\". Your reconciliation reports can go out of balance, so use this with care.")}
+      {toggle("autoCloseNav", "Close the All apps menu after picking a page", "The sub menu on the left folds away as soon as you open a page, leaving more room.")}
+      {toggle("largeDrawers", "Larger side panels", "Customer, vendor, invoice and other panels that slide in from the right open wider.")}
       {toggle("cleanCategories", "Clean category names in bank feeds", "Shows \"1234 Travel Expenses: Meals\" as \"1234 Meals\" in the bank transactions list.")}
       {toggle("largeMemo", "Larger memo box in bank feeds", "Makes the memo box on a bank transaction taller.")}
       {toggle("landscapePrint", "Print landscape by default", "Every print uses landscape pages.")}
@@ -86,6 +89,7 @@ export function OptionsPage() {
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.drillOldestFirst} onChange={(e) => set({ reportPreset: { ...o.reportPreset, drillOldestFirst: e.target.checked } })} />Drill-downs: oldest first</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.drillDebitCredit} onChange={(e) => set({ reportPreset: { ...o.reportPreset, drillDebitCredit: e.target.checked } })} />Drill-downs: Debit and Credit columns</label>
           <span className="flex items-center gap-3">Drill-downs: leave out{(["date", "description", "ref"] as const).map((c) => <label key={c} className="flex items-center gap-1"><input type="checkbox" checked={o.reportPreset.drillHide.includes(c)} onChange={(e) => set({ reportPreset: { ...o.reportPreset, drillHide: e.target.checked ? [...o.reportPreset.drillHide, c] : o.reportPreset.drillHide.filter((x) => x !== c) } })} />{c === "ref" ? "Ref #" : c[0]!.toUpperCase() + c.slice(1)}</label>)}</span>
+          <label className="col-span-2 flex items-center gap-3">Footnote (on screen only)<input aria-label="Report footnote" value={o.reportPreset.footnote} onChange={(e) => set({ reportPreset: { ...o.reportPreset, footnote: e.target.value } })} className="h-9 flex-1 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" /></label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.sortTotalDesc} onChange={(e) => set({ reportPreset: { ...o.reportPreset, sortTotalDesc: e.target.checked } })} />Biggest accounts first</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.collapseRows} onChange={(e) => set({ reportPreset: { ...o.reportPreset, collapseRows: e.target.checked } })} />Start with rows collapsed</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={o.reportPreset.negativeRed} onChange={(e) => set({ reportPreset: { ...o.reportPreset, negativeRed: e.target.checked } })} />Negative numbers in red</label>
