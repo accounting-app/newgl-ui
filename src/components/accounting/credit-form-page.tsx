@@ -27,6 +27,9 @@ import { useVendors } from "@/lib/hooks/use-vendors";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
 import { updateDocument } from "@/lib/services/documents-service";
+import { allocateCost } from "@/lib/accounting/adjustments";
+import { ExpensePasteModal } from "@/components/accounting/expense-paste-modal";
+import type { PastedLine } from "@/components/accounting/expense-paste-modal";
 
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const OUTLINE_BUTTON = "rounded-md border-2 border-[var(--color-ui-primary)] px-4 py-1.5 font-medium text-[var(--color-ui-primary)] hover:bg-[var(--color-action-passive-subtle-hover)]";
@@ -41,6 +44,7 @@ const KINDS = {
   paydown: { title: "Pay Down Credit Card", type: "TRANSFER", contact: "none", payeeLabel: "Payee", lineLabel: "", doneLabel: "Credit card payment saved" }
 } as const satisfies Record<CreditKind, unknown>;
 
+const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const LINK_BUTTON = "font-medium text-[var(--color-ui-primary)] hover:underline disabled:opacity-50";
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -75,6 +79,8 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
   const [amount, setAmount] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeLineId, setActiveLineId] = useState<number | null>(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
 
   useEffect(() => {
     services.accountService.listAccounts().then(setAccounts).catch(() => setAccounts([]));
@@ -179,6 +185,55 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
   const total = kind === "paydown" ? cents(amount) : lines.reduce((sum, l) => sum + cents(l.amount), 0);
   const updateLine = (id: number, patch: Partial<Line>) => setLines((current) => current.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   const closePage = () => leaveFormPage(router);
+
+  // The same line tools the expense and bill forms have.
+  const blank = (): Line => ({ id: 0, accountId: "", description: "", amount: "" });
+  const renumber = (rows: Line[]) => rows.map((l, i) => ({ ...l, id: i + 1 }));
+  const clearAllLines = () => setLines(blankLines());
+  const clearZeroLines = () =>
+    setLines((current) => {
+      const kept = current.filter((l) => cents(l.amount) > 0 || l.accountId || l.description);
+      return renumber(kept.length >= 2 ? kept : [...kept, ...Array.from({ length: 2 - kept.length }, blank)]);
+    });
+  const copyDown = (field: "accountId" | "description") =>
+    setLines((current) => {
+      const at = current.findIndex((l) => l.id === activeLineId);
+      if (at < 0) return current;
+      return current.map((l, i) => (i > at ? { ...l, [field]: current[at]![field] } : l));
+    });
+  const allocateExtraCost = () => {
+    const text = window.prompt("Extra cost to spread over the lines by amount", "");
+    const extra = Math.round(Number(text) * 100);
+    if (!text || !Number.isFinite(extra) || extra === 0) return;
+    if (!lines.some((l) => cents(l.amount) > 0)) return toast({ variant: "error", title: "Enter amounts on the lines first" });
+    setLines((current) => {
+      const next = allocateCost(current.map((l) => cents(l.amount)), extra);
+      return current.map((l, i) => (cents(l.amount) > 0 ? { ...l, amount: (next[i]! / 100).toFixed(2) } : l));
+    });
+  };
+  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
+  const download = (name: string, text: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const exportCsv = () => {
+    const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const rows = [[rules.lineLabel, "Description", "Amount"], ...lines.filter((l) => l.accountId || l.description || l.amount).map((l) => [accountName(l.accountId), l.description, l.amount])];
+    download(`${kind}-lines.csv`, rows.map((r) => r.map(escape).join(",")).join("\n"));
+  };
+  const applyPasted = (pasted: PastedLine[]) => {
+    if (pasted.length === 0) return;
+    const next = pasted.map((p, i) => ({ id: i + 1, accountId: p.categoryAccountId, description: p.description, amount: p.amount }));
+    while (next.length < 3) next.push({ ...blank(), id: next.length + 1 });
+    setLines(next);
+    const missing = pasted.filter((p) => !p.categoryAccountId).length;
+    if (missing > 0) toast({ variant: "info", title: missing === 1 ? "1 line still needs an account" : `${missing} lines still need an account` });
+  };
+  const exportAccountList = () => download("accounts.csv", ["Account", ...lineOptions.map((o) => `"${o.label.replaceAll('"', '""')}"`)].join("\n"));
 
   async function ensure(category: "ACCOUNTS_PAYABLE" | "ACCOUNTS_RECEIVABLE") {
     const found = category === "ACCOUNTS_PAYABLE" ? findPayableAccount(accounts) : findReceivableAccount(accounts);
@@ -300,6 +355,7 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
       <div className="mx-auto max-w-[1100px] space-y-6 px-6 py-6">
         {loadError ? <p role="alert" className="text-sm text-[var(--color-negative)]">{loadError}</p> : null}
         {error ? <p role="alert" className="text-sm text-[var(--color-negative)]">{error}</p> : null}
+        <ExpensePasteModal open={pasteOpen} accounts={lineOptions.map((o) => ({ id: o.value, name: o.label }))} onClose={() => setPasteOpen(false)} onApply={applyPasted} onExportList={exportAccountList} />
         <SendEmailDialog request={emailRequest} onClose={() => { setEmailRequest(null); closePage(); }} />
         {tpl.active ? (
           <div>
@@ -355,7 +411,7 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
             </thead>
             <tbody>
               {lines.map((line, index) => (
-                <tr key={line.id} className="border-b border-[var(--color-divider-tertiary)]">
+                <tr key={line.id} onFocus={() => setActiveLineId(line.id)} className="border-b border-[var(--color-divider-tertiary)]">
                   <td className="px-2 py-2">{index + 1}</td>
                   <td className="px-2 py-2"><Select value={line.accountId} onChange={(v) => updateLine(line.id, { accountId: v.startsWith("product:") ? (products.find((p) => `product:${p.id}` === v)?.incomeAccountId ?? "") : v })} options={creditLineOptions} placeholder="" allowCustomValue={false} /></td>
                   <td className="px-2 py-2"><InputField aria-label={`Line ${index + 1} description`} value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></td>
@@ -369,7 +425,16 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
           </table>
         )}
         {kind === "paydown" ? null : (
-          <button type="button" onClick={() => setLines((current) => [...current, { id: Math.max(0, ...current.map((l) => l.id)) + 1, accountId: "", description: "", amount: "" }])} className="text-sm font-medium text-[var(--color-ui-primary)] hover:underline">+ Add lines</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setLines((current) => [...current, { id: Math.max(0, ...current.map((l) => l.id)) + 1, accountId: "", description: "", amount: "" }])} className="mr-2 text-sm font-medium text-[var(--color-ui-primary)] hover:underline">+ Add lines</button>
+            <button type="button" className={RT_BUTTON} onClick={clearAllLines}>Clear all lines</button>
+            <button type="button" className={RT_BUTTON} onClick={clearZeroLines}>Clear 0 Value Lines</button>
+            <button type="button" className={RT_BUTTON} onClick={allocateExtraCost}>Allocate extra cost</button>
+            <button type="button" disabled={activeLineId === null} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => copyDown("accountId")}>Copy category down</button>
+            <button type="button" disabled={activeLineId === null} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => copyDown("description")}>Copy description down</button>
+            <button type="button" className={RT_BUTTON} onClick={exportCsv}>Export CSV</button>
+            <button type="button" className={RT_BUTTON} onClick={() => setPasteOpen(true)}>Paste From Excel</button>
+          </div>
         )}
 
         <div className="flex flex-wrap items-start justify-between gap-6">
