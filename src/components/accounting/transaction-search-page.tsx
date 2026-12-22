@@ -74,6 +74,30 @@ export function TransactionSearchPage() {
     setTransactions(await services.transactionService.listTransactions());
   }
 
+  // RightTool "Batch Delete In Search": delete every ticked transaction in one go (reconciled ones are refused by the service).
+  async function deletePicked() {
+    const ids = [...picked];
+    const ok = await requestConfirmation({ title: `Delete ${ids.length} transaction${ids.length === 1 ? "" : "s"}?`, message: "They are removed from the books. Reconciled transactions are not deleted. You can undo this from Settings > Ledger > Version history.", confirmLabel: "Delete", warning: true });
+    if (!ok) return;
+    setBusy(true);
+    // The search lists transactions; the register service deletes register entries, so find each one's entry first.
+    try {
+      const entryIds: string[] = [];
+      for (const id of ids) {
+        const { registerEntries } = await services.registerService.getTransactionDetail(id);
+        if (registerEntries[0]) entryIds.push(registerEntries[0].id);
+      }
+      if (entryIds.length === 0) throw new Error("None of the ticked transactions has a register entry to delete.");
+      await services.registerService.batchDeleteRegisterEntries(entryIds);
+      toast({ variant: "success", title: `${entryIds.length} deleted` });
+    } catch (err) {
+      toast({ variant: "error", title: "Could not delete", description: err instanceof Error ? err.message : undefined });
+    }
+    setBusy(false);
+    setPicked(new Set());
+    setTransactions(await services.transactionService.listTransactions());
+  }
+
   useEffect(() => {
     services.transactionService.listTransactions().then(setTransactions).catch(() => setTransactions([]));
   }, [services, activeCompany?.name]);
@@ -165,7 +189,8 @@ export function TransactionSearchPage() {
       {picked.size > 0 ? (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm">
           <span className="font-medium">{picked.size} selected</span>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void voidPicked()}>{busy ? "Voiding..." : "Void selected"}</Button>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void voidPicked()}>{busy ? "Working..." : "Void selected"}</Button>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void deletePicked()}>Delete selected</Button>
           <button type="button" onClick={() => setPicked(new Set())} className="text-[var(--color-link-action)] hover:underline">Clear</button>
         </div>
       ) : null}

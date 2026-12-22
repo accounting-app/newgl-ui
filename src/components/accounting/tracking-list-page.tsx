@@ -64,7 +64,7 @@ export function TrackingListPage({ kind }: { kind: TrackingKind }) {
   }
 
   return (
-    <>
+    <div className="px-8 py-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>{word.many}</h1>
         <div className="flex gap-3">
@@ -112,8 +112,8 @@ export function TrackingListPage({ kind }: { kind: TrackingKind }) {
       {editing ? <ItemModal kind={kind} items={items} item={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await refresh(); }} /> : null}
       {mergeOpen ? <MergeModal kind={kind} items={items} picked={picked} onClose={() => setMergeOpen(false)} onDone={async () => { setMergeOpen(false); setSelected(new Set()); await refresh(); }} /> : null}
       {batchOpen ? <BatchModal kind={kind} items={items} picked={picked} onClose={() => setBatchOpen(false)} onDone={async () => { setBatchOpen(false); setSelected(new Set()); await refresh(); }} /> : null}
-      {importOpen ? <ImportModal kind={kind} onClose={() => setImportOpen(false)} onDone={async (n) => { setImportOpen(false); await refresh(); toast({ variant: "success", title: `${n} ${n === 1 ? word.one : word.one + "s"} added` }); }} /> : null}
-    </>
+      {importOpen ? <ImportModal kind={kind} onClose={() => setImportOpen(false)} onDone={async (n) => { setImportOpen(false); await refresh(); toast({ variant: "success", title: `${n} ${n === 1 ? word.one : word.many.toLowerCase()} added` }); }} /> : null}
+    </div>
   );
 }
 
