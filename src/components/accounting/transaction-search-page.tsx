@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download, Printer, X } from "lucide-react";
@@ -58,6 +59,7 @@ export function TransactionSearchPage() {
   // RightTool "Batch Delete In Search": tick the results and void them together (the books keep the voided entry, as with a single void).
   const { toast } = useToast();
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const tickPicked = useRangeSelect(() => shown.filter((r) => !r.status).map((r) => r.id), setPicked);
   const [busy, setBusy] = useState(false);
   async function voidPicked() {
     const ids = [...picked];
@@ -183,7 +185,7 @@ export function TransactionSearchPage() {
             {transactions !== null && shown.length === 0 ? <tr><td colSpan={11} className="py-12 text-center text-lg text-[var(--color-text-global)]">No transactions match this search.</td></tr> : null}
             {shown.map((r) => (
               <tr key={r.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                <td className="px-2">{r.status ? null : <input type="checkbox" aria-label="Select transaction" checked={picked.has(r.id)} onChange={() => setPicked((cur) => { const next = new Set(cur); if (next.has(r.id)) next.delete(r.id); else next.add(r.id); return next; })} />}</td>
+                <td className="px-2">{r.status ? null : <input type="checkbox" aria-label="Select transaction" checked={picked.has(r.id)} onMouseDown={keepShiftClick} onChange={(e) => tickPicked(r.id, e.target.checked, e)} />}</td>
                 <td className={CELL}>{formatUsDate(r.date)}</td>
                 <td className={CELL}>{SEARCH_TYPE_LABEL[r.type]}</td>
                 <td className={CELL}>{r.ref}</td>

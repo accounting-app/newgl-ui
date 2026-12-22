@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { keepShiftClick } from "@/lib/range-select";
 import { DateField } from "@/components/ui/date-field";
 import { downloadCsv } from "@/lib/export/list-export";
 import { filterUndeposited, undepositedList, type UndepositedItem } from "@/lib/accounting/undeposited";
@@ -19,6 +20,7 @@ type Props = {
 /** The payments waiting in Undeposited Funds: tick the ones in this deposit. Hide or show it, filter by start date and method, export the list. */
 export function UndepositedPanel({ items, methods, selectedIds, onToggle, onToggleAll }: Props) {
   const [visible, setVisible] = useState(true);
+  const lastTicked = useRef<string | null>(null);
   const [from, setFrom] = useState("");
   const [method, setMethod] = useState("");
   const shown = useMemo(() => filterUndeposited(items, { from, method }), [items, from, method]);
@@ -72,7 +74,15 @@ export function UndepositedPanel({ items, methods, selectedIds, onToggle, onTogg
                 <tbody>
                   {shown.map((i) => (
                     <tr key={i.id} className="cursor-pointer border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]" onClick={() => onToggle(i)}>
-                      <td className="px-2 py-2"><input type="checkbox" aria-label={`Include ${i.payee || "payment"} ${show(i.date)}`} checked={selectedIds.has(i.id)} onChange={() => onToggle(i)} onClick={(e) => e.stopPropagation()} /></td>
+                      <td className="px-2 py-2"><input type="checkbox" aria-label={`Include ${i.payee || "payment"} ${show(i.date)}`} checked={selectedIds.has(i.id)} onMouseDown={keepShiftClick} onChange={(e) => {
+                        // RightTool shift-click: hold Shift to tick every payment from the last ticked one to this one.
+                        const ids = shown.map((x) => x.id);
+                        const a = (e.nativeEvent as MouseEvent).shiftKey && lastTicked.current ? ids.indexOf(lastTicked.current) : -1;
+                        const b = ids.indexOf(i.id);
+                        if (a >= 0 && b >= 0) onToggleAll(shown.slice(Math.min(a, b), Math.max(a, b) + 1), e.target.checked);
+                        else onToggle(i);
+                        lastTicked.current = i.id;
+                      }} onClick={(e) => e.stopPropagation()} /></td>
                       <td className="px-2 py-2">{show(i.date)}</td>
                       <td className="truncate px-2 py-2">{i.payee}</td>
                       <td className="truncate px-2 py-2">{i.ref}</td>

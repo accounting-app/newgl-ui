@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { externalServices } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
@@ -211,6 +212,7 @@ export function VendorsPage() {
   // -- Row selection, Print, Export and batch actions --
   const [selected, setSelected] = useState<Set<string>>(new Set());
   useEffect(() => setSelected(new Set()), [search, listSettings.includeInactive, page]);
+  const tickRow = useRangeSelect(useMemo(() => visibleVendors.map((v) => v.id), [visibleVendors]), setSelected);
   function toggleRow(id: string) {
     setSelected((current) => {
       const next = new Set(current);
@@ -539,7 +541,7 @@ export function VendorsPage() {
                   className="cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]"
                 >
                   <td className="p-2 align-top">
-                    <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${vendor.name}`} checked={selected.has(vendor.id)} onChange={() => toggleRow(vendor.id)} />
+                    <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${vendor.name}`} checked={selected.has(vendor.id)} onMouseDown={keepShiftClick} onChange={(e) => tickRow(vendor.id, e.target.checked, e)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
                     <Link href={`/vendordetail?nameId=${encodeURIComponent(vendor.id)}`} className="font-medium text-[var(--color-text-global)] hover:underline">

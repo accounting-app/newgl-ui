@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
@@ -142,6 +143,7 @@ export function SalesTransactionsPage() {
     printHtml(`<h2>Sales transactions</h2><table border="1" cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:13px"><tr><th>Date</th><th>Type</th><th>No.</th><th>Customer</th><th>Memo</th><th>Amount</th><th>Status</th></tr>${list.map((r) => `<tr><td>${formatUsDate(r.date)}</td><td>${SALES_KIND_LABEL[r.kind]}</td><td>${esc(r.number)}</td><td>${esc(r.customer)}</td><td>${esc(r.memo ?? "")}</td><td align="right">${formatMoney(r.amount)}</td><td>${r.status}</td></tr>`).join("")}</table>`);
   }
   const selectedRows = filtered.filter((r) => picked.has(r.id));
+  const tickPicked = useRangeSelect(useMemo(() => filtered.map((r) => r.id), [filtered]), setPicked);
   const togglePicked = (id: string) => setPicked((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
 
   if (!activeCompany || transactions === null) {
@@ -303,7 +305,7 @@ export function SalesTransactionsPage() {
               const printable = row.kind === "INVOICE" || row.kind === "SALES_RECEIPT";
               return (
                 <tr key={row.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                  <td className={CELL}><input type="checkbox" aria-label={`Select ${SALES_KIND_LABEL[row.kind]} ${row.number}`} checked={picked.has(row.id)} onChange={() => togglePicked(row.id)} className="h-5 w-5" /></td>
+                  <td className={CELL}><input type="checkbox" aria-label={`Select ${SALES_KIND_LABEL[row.kind]} ${row.number}`} checked={picked.has(row.id)} onMouseDown={keepShiftClick} onChange={(e) => tickPicked(row.id, e.target.checked, e)} className="h-5 w-5" /></td>
                   <td className={CELL}>{formatUsDate(row.date).replace(/(\d{2})\/(\d{2})\/\d{2}(\d{2})/, "$1/$2/$3")}</td>
                   <td className={CELL}>{SALES_KIND_LABEL[row.kind]}</td>
                   <td className={CELL}>{row.number}</td>

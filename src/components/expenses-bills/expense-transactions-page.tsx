@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -302,6 +303,7 @@ export function ExpenseTransactionsPage() {
   const pageRows = expenseRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const allPageSelected = pageRows.length > 0 && pageRows.every((row) => selected.has(row.txn.id));
   useEffect(() => setPage(1), [typeFilter, dateRange, categoryFilter, vendorFilter]);
+  const tickRow = useRangeSelect(useMemo(() => expenseRows.map((r) => r.txn.id), [expenseRows]), setSelected);
   function toggleRow(id: string) {
     setSelected((current) => {
       const next = new Set(current);
@@ -604,7 +606,7 @@ export function ExpenseTransactionsPage() {
                 return (
                   <tr key={row.txn.id} className={`border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${row.txn.type === "BILL_PAYMENT" ? "bg-[var(--color-container-background-accent)]" : ""}`}>
                     <td className="px-3 py-2.5 align-middle">
-                      <input type="checkbox" className="qbo-checkbox" aria-label="Select transaction" checked={selected.has(row.txn.id)} onChange={() => toggleRow(row.txn.id)} />
+                      <input type="checkbox" className="qbo-checkbox" aria-label="Select transaction" checked={selected.has(row.txn.id)} onMouseDown={keepShiftClick} onChange={(e) => tickRow(row.txn.id, e.target.checked, e)} />
                     </td>
                     {COLUMN_ORDER.filter((id) => visibleColumns.includes(id)).map((id) => (
                       <td key={id} className="border-l border-[var(--color-divider-tertiary)] px-3 py-2.5 align-middle text-sm text-[var(--color-text-primary)]">

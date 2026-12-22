@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -29,6 +30,7 @@ export function RecurringTransactionsPage() {
   const [running, setRunning] = useState(false);
   // RightTool "Batch Delete Recurring Transactions", with pause and resume as well.
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const tickTemplate = useRangeSelect(() => (items ?? []).map((t) => t.id), setTicked);
   const [batchBusy, setBatchBusy] = useState(false);
   const tickedItems = (items ?? []).filter((t) => ticked.has(t.id));
   async function batch(action: "delete" | "pause" | "resume") {
@@ -148,7 +150,7 @@ export function RecurringTransactionsPage() {
                 const s = status(t);
                 return (
                   <tr key={t.id} className="border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                    <td className="px-3 py-3"><input type="checkbox" aria-label={`Select ${t.name}`} checked={ticked.has(t.id)} onChange={() => setTicked((cur) => { const next = new Set(cur); if (next.has(t.id)) next.delete(t.id); else next.add(t.id); return next; })} /></td>
+                    <td className="px-3 py-3"><input type="checkbox" aria-label={`Select ${t.name}`} checked={ticked.has(t.id)} onMouseDown={keepShiftClick} onChange={(e) => tickTemplate(t.id, e.target.checked, e)} /></td>
                     <td className="px-3 py-3 font-medium text-[var(--color-text-global)]">{t.name}</td>
                     <td className="px-3 py-3">{MODE_LABEL[t.mode]}</td>
                     <td className="px-3 py-3">{KIND_LABEL[t.kind]}</td>

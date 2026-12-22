@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -273,6 +274,7 @@ function ChartOfAccountsMain() {
   );
   const allSelected = shownAccountIds.length > 0 && shownAccountIds.every((id) => selectedIds.has(id));
   const someSelected = shownAccountIds.some((id) => selectedIds.has(id));
+  const tickSelected = useRangeSelect(shownAccountIds, setSelectedIds);
   function toggleSelected(id: string) {
     setSelectedIds((current) => {
       const next = new Set(current);
@@ -785,7 +787,7 @@ function ChartOfAccountsMain() {
                     batchDrafts={batchDrafts}
                     onBatchDraftChange={(id, value) => setBatchDrafts((current) => ({ ...current, [id]: value }))}
                     selectedIds={selectedIds}
-                    onToggleSelected={toggleSelected}
+                    onToggleSelected={tickSelected}
                     onRemember={rememberLast}
                   />
                 )
@@ -839,7 +841,7 @@ function SectionRows({
   batchDrafts: Record<string, string>;
   onBatchDraftChange: (accountId: string, value: string) => void;
   selectedIds: Set<string>;
-  onToggleSelected: (accountId: string) => void;
+  onToggleSelected: (accountId: string, wanted: boolean, event: { nativeEvent?: Event }) => void;
   onRemember: (accountId: string) => void;
 }) {
   return (
@@ -856,7 +858,8 @@ function SectionRows({
                 aria-label={`Select ${row.label}`}
                 disabled={!account}
                 checked={account ? selectedIds.has(account.id) : false}
-                onChange={() => account && onToggleSelected(account.id)}
+                onMouseDown={keepShiftClick}
+                onChange={(event) => account && onToggleSelected(account.id, event.target.checked, event)}
               />
             </td>
             <td className="border-l border-[var(--color-table-divider)] px-[10px] py-0 align-middle text-sm leading-[21px]">

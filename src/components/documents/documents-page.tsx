@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -137,6 +138,7 @@ export function DocumentsPage({ kind }: { kind: DocumentKind }) {
   // RightTool "PO Status Manager": filter by status and change many at once.
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const tickDoc = useRangeSelect(() => shown.map((d) => d.id), setTicked);
   const shown = (documents ?? []).filter((d) => statusFilter === "ALL" || d.status === statusFilter);
   async function batch(action: "OPEN" | "CLOSED" | "DELETE") {
     const list = shown.filter((d) => ticked.has(d.id));
@@ -190,7 +192,7 @@ export function DocumentsPage({ kind }: { kind: DocumentKind }) {
               <tr><td colSpan={8} className="py-10 text-center text-[var(--color-text-primary)]">{failed ? "These couldn't be loaded. Refresh to try again." : documents === null ? "Loading…" : `No ${config.plural.toLowerCase()} yet.`}</td></tr>
             ) : shown.map((document) => (
               <tr key={document.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
-                <td className="p-2 align-top"><input type="checkbox" aria-label="Select" checked={ticked.has(document.id)} onChange={() => setTicked((cur) => { const n = new Set(cur); if (n.has(document.id)) n.delete(document.id); else n.add(document.id); return n; })} /></td>
+                <td className="p-2 align-top"><input type="checkbox" aria-label="Select" checked={ticked.has(document.id)} onMouseDown={keepShiftClick} onChange={(e) => tickDoc(document.id, e.target.checked, e)} /></td>
                 <td className="p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(document.docDate)}</td>
                 <td className={TD}>{document.docNumber || "--"}</td>
                 <td className={`${TD} font-medium`}>{contactName(document.contactId)}</td>

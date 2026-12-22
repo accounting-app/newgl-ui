@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CheckCircle2, ChevronDown, ChevronUp, Settings } from "lucide-react";
@@ -108,6 +109,7 @@ export function InvoiceList() {
   const chosen = invoices.filter((i) => selected.has(i.id));
 
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
+  const tickInvoice = useRangeSelect(useMemo(() => shown.map((i) => i.id), [shown]), setSelected);
   const toggle = (id: string) => setSelected((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const dirty = view.balance !== saved.balance || view.dueDate !== saved.dueDate || view.invoiceNumber !== saved.invoiceNumber || view.rows !== saved.rows;
 
@@ -266,7 +268,7 @@ export function InvoiceList() {
               const voided = invoice.status === "VOID";
               return (
                 <tr key={invoice.id} className="border-b border-[var(--color-divider-tertiary)] text-base text-[var(--color-text-primary)] hover:bg-[var(--color-table-row-hover)]">
-                  <td className="px-3 py-4"><Checkbox checked={selected.has(invoice.id)} onChange={() => toggle(invoice.id)} aria-label={`Select invoice ${invoice.invoiceNumber ?? ""}`} /></td>
+                  <td className="px-3 py-4"><Checkbox checked={selected.has(invoice.id)} onMouseDown={keepShiftClick} onChange={(e) => tickInvoice(invoice.id, e.target.checked, e)} aria-label={`Select invoice ${invoice.invoiceNumber ?? ""}`} /></td>
                   <td className="px-3 py-4">{formatUsDate(invoice.invoiceDate)}</td>
                   {view.invoiceNumber ? <td className="px-3 py-4">{invoice.invoiceNumber ?? ""}</td> : null}
                   <td className="px-3 py-4">{customerName(invoice.customerId)}</td>

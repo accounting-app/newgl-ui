@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { externalServices } from "@/lib/external-services";
 import { ReceiptsEmailDialog } from "@/components/accounting/receipts-email-dialog";
@@ -187,6 +188,7 @@ export function ReceiptsPage() {
   const visible = tab === "review" ? forReview : reviewed;
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const tickReceipt = useRangeSelect(() => pageRows.map((r) => r.id), setSelected);
   useEffect(() => setSelected(new Set()), [tab, page, vendorFilter, paymentFilter, categoryFilter, dateFrom, dateTo, minAmount, maxAmount]);
   function toggleRow(id: string) {
     setSelected((current) => {
@@ -585,7 +587,7 @@ export function ReceiptsPage() {
               pageRows.map((receipt) => (
                 <tr key={receipt.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" className="qbo-checkbox" aria-label="Select receipt" checked={selected.has(receipt.id)} onChange={() => toggleRow(receipt.id)} />
+                    <input type="checkbox" className="qbo-checkbox" aria-label="Select receipt" checked={selected.has(receipt.id)} onMouseDown={keepShiftClick} onChange={(e) => tickReceipt(receipt.id, e.target.checked, e)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-global)]">
                     <button type="button" onClick={() => handleView(receipt)} className="text-left hover:underline">

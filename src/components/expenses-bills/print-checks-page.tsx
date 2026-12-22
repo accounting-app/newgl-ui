@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export function PrintChecksPage() {
   const [accountId, setAccountId] = useState("");
   const [start, setStart] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const tickPicked = useRangeSelect(() => rows.map((t) => t.id), setPicked);
   const [printed, setPrinted] = useState<{ checks: Transaction[]; numbers: string[] } | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -141,7 +143,7 @@ export function PrintChecksPage() {
             <tbody>
               {rows.map((txn) => (
                 <tr key={txn.id} className="border-b border-[var(--color-divider-tertiary)]">
-                  <td className="py-2"><input type="checkbox" className="qbo-checkbox" aria-label={`Select the check to ${txn.payee ?? "no payee"}`} checked={picked.has(txn.id)} onChange={() => setPicked((current) => { const next = new Set(current); if (next.has(txn.id)) next.delete(txn.id); else next.add(txn.id); return next; })} /></td>
+                  <td className="py-2"><input type="checkbox" className="qbo-checkbox" aria-label={`Select the check to ${txn.payee ?? "no payee"}`} checked={picked.has(txn.id)} onMouseDown={keepShiftClick} onChange={(e) => tickPicked(txn.id, e.target.checked, e)} /></td>
                   <td className="py-2">{`${txn.transactionDate.slice(5, 7)}/${txn.transactionDate.slice(8, 10)}/${txn.transactionDate.slice(0, 4)}`}</td>
                   <td className="py-2">{txn.type === "BILL_PAYMENT" ? "Bill payment" : txn.type === "CHECK" ? "Check" : "Expense"}</td>
                   <td className="py-2">{txn.payee ?? ""}</td>

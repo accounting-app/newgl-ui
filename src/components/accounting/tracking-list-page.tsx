@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ export function TrackingListPage({ kind }: { kind: TrackingKind }) {
   const [loaded, setLoaded] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const tickItem = useRangeSelect(() => visible.map((i) => i.id), setSelected);
   const [editing, setEditing] = useState<"new" | TrackingItem | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -94,7 +96,7 @@ export function TrackingListPage({ kind }: { kind: TrackingKind }) {
         <tbody>
           {visible.map((i) => (
             <tr key={i.id} className="border-b border-[var(--color-divider-tertiary)]">
-              <td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${i.name}`} checked={selected.has(i.id)} onChange={() => toggle(i.id)} /></td>
+              <td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${i.name}`} checked={selected.has(i.id)} onMouseDown={keepShiftClick} onChange={(e) => tickItem(i.id, e.target.checked, e)} /></td>
               <td className="px-4 py-3" style={{ paddingLeft: 16 + depthOf(i.name) * 24 }}>{depthOf(i.name) > 0 ? leafOf(i.name) : i.name}</td>
               <td className="px-4 py-3">{i.active ? "Active" : "Inactive"}</td>
               <td className="px-4 py-3 text-right">

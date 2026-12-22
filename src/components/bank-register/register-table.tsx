@@ -1,3 +1,4 @@
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
 import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
@@ -462,6 +463,7 @@ export function RegisterTable({
     setIsBatchMode(true);
   }
 
+  const tickBatch = useRangeSelect(useMemo(() => selectableEntries.map((e) => e.id), [selectableEntries]), setBatchSelectedIds);
   function toggleBatchEntry(entry: RegisterEntry) {
     if (!isBatchTickable(entry)) return;
     setLastTouchedEntryId(entry.id);
@@ -769,7 +771,8 @@ export function RegisterTable({
                   title={batchLockedReason(entry) ?? undefined}
                   aria-label={`Select transaction ${entry.refNumber || entry.date}`}
                   onClick={(event) => event.stopPropagation()}
-                  onChange={() => toggleBatchEntry(entry)}
+                  onMouseDown={keepShiftClick}
+                  onChange={(event) => { if (!isBatchTickable(entry)) return; setLastTouchedEntryId(entry.id); tickBatch(entry.id, event.target.checked, event); }}
                 />
               ) : (
                 <>&nbsp;</>
