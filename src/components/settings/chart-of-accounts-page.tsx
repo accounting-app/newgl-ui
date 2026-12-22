@@ -719,7 +719,8 @@ function ChartOfAccountsMain() {
         </button>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* RightTool "frozen header row": the table scrolls inside this box so the column headings stay in view. */}
+      <div className="max-h-[calc(100vh-14rem)] overflow-auto">
         <table className={`w-full min-w-[1000px] table-fixed border-collapse text-sm ${hiddenColumns.map((id) => CHART_COLUMN_HIDE[id]).join(" ")}`}>
           <colgroup>
             <col style={{ width: "2.8%" }} />
@@ -731,7 +732,7 @@ function ChartOfAccountsMain() {
             <col style={{ width: "10%" }} />
           </colgroup>
           <thead className="text-left text-[var(--color-text-global)]">
-            <tr className="border-b border-[var(--color-table-divider-strong)] [&>th]:h-12 [&>th]:px-[10px] [&>th]:py-0 [&>th]:text-[15px] [&>th]:font-semibold">
+            <tr className="border-b border-[var(--color-table-divider-strong)] [&>th]:sticky [&>th]:top-0 [&>th]:z-10 [&>th]:bg-[var(--color-container-background-primary)] [&>th]:h-12 [&>th]:px-[10px] [&>th]:py-0 [&>th]:text-[15px] [&>th]:font-semibold">
               <th className="pl-0">
                 <input
                   type="checkbox"

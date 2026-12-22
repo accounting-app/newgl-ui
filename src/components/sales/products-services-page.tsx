@@ -2,7 +2,7 @@
 
 import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Image as ImageIcon, Maximize2, X, Package, Pencil, Printer, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,9 @@ export function ProductsServicesPage() {
   const { items: vendors } = useVendors();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Ids in the order shown, for Shift-click ranges. The hook sits up here, above the early returns below.
+  const shownIds = useRef<string[]>([]);
+  const tickItem = useRangeSelect(() => shownIds.current, setSelected);
   const [showBatch, setShowBatch] = useState(false);
   const [adjusting, setAdjusting] = useState<ProductOrService | null>(null);
   const [bulkAdjustOpen, setBulkAdjustOpen] = useState(false);
@@ -175,7 +178,7 @@ export function ProductsServicesPage() {
   const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.id));
   const visibleColumns = view.columns.filter((c) => c.on).map((c) => c.key);
   const listData = (): ListData => ({ title: "Products & services", columns: visibleColumns.map((k) => COLUMN_LABEL[k]), rows: filtered.map((i) => visibleColumns.map((k) => cellText[k](i))) });
-  const tickItem = useRangeSelect(useMemo(() => shown.map((i) => i.id), [shown]), setSelected);
+  shownIds.current = shown.map((i) => i.id);
   const toggle = (id: string) => setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const ROW_PAD = { roomy: "py-6", comfortable: "py-4", cozy: "py-2.5", compact: "py-1" }[view.rowHeight];
   const THUMB = view.rowHeight === "compact" ? "h-7 w-7" : view.rowHeight === "cozy" ? "h-9 w-9" : "h-12 w-12";

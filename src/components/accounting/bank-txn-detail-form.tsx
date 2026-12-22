@@ -112,7 +112,7 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
             <tbody>
               {matches.map((m) => (
                 <tr key={m.id} className="border-b border-[var(--color-divider-tertiary)]">
-                  <td className="py-2">{m.date}</td><td>{m.type}</td><td>{m.payee}</td><td>{m.memo}</td>
+                  <td className="py-2">{/^\d{4}-\d\d-\d\d/.test(m.date) ? `${m.date.slice(5, 7)}/${m.date.slice(8, 10)}/${m.date.slice(0, 4)}` : m.date}</td><td>{m.type}</td><td>{m.payee}</td><td>{m.memo}</td>
                   <td className="text-right">{m.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}</td>
                   <td className="text-right"><Button variant="secondary" className="!rounded-md" onClick={() => onMatch(m.id)}>Match</Button></td>
                 </tr>
