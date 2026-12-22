@@ -3,7 +3,7 @@
 import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useCompanyName } from "@/lib/company/use-company-name";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
@@ -25,7 +25,7 @@ import type { Account, Transaction } from "@/modules/accounting/domain/models";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { reportRowsHtml } from "@/lib/print/rows-html";
 import { REPORT_PERIOD_OPTIONS } from "@/constants/ui";
-import { UNIT_LABEL, stepRange, stepUnit } from "@/lib/accounting/report-period";
+import { UNIT_LABEL, stepRangeWithMemory, stepUnit, type StepMemory } from "@/lib/accounting/report-period";
 
 type Method = "cash" | "accrual";
 type Row = { name: string; amount: number };
@@ -126,9 +126,12 @@ export function ReportBuilderPage() {
     setPreset(value);
     if (value !== "custom") setRange(rangeFor(value));
   }
+  const stepMemory = useRef<StepMemory>(null);
   function stepPeriod(delta: number) {
     if (!from || !to) return;
-    setRange(stepRange(from, to, preset, delta));
+    const next = stepRangeWithMemory(from, to, preset, delta, stepMemory.current);
+    stepMemory.current = next.memory;
+    setRange({ from: next.from, to: next.to });
     setPreset("custom");
   }
 

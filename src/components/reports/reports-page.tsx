@@ -27,7 +27,7 @@ import { ReportCardToolbar, type Density } from "@/components/reports/report-car
 import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
 import { useManagementReports } from "@/lib/reports/use-management-reports";
 import { useToast } from "@/components/ui/toast/toast-context";
-import { stepRange } from "@/lib/accounting/report-period";
+import { stepRangeWithMemory, type StepMemory } from "@/lib/accounting/report-period";
 import { getReconciliationSetup } from "@/lib/services/reconciliation-service";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
@@ -727,9 +727,11 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     window.print();
   }
 
+  const stepMemory = useRef<StepMemory>(null);
   function stepPeriod(delta: number) {
     if (!fromDate || !toDate) return;
-    const next = stepRange(fromDate, toDate, reportPeriod, delta);
+    const next = stepRangeWithMemory(fromDate, toDate, reportPeriod, delta, stepMemory.current);
+    stepMemory.current = next.memory;
     setReportPeriod("custom");
     setFromDate(next.from);
     setToDate(next.to);

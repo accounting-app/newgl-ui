@@ -54,3 +54,15 @@ export function stepRange(from: string, to: string, period: string, delta: numbe
   const newTo = `${Math.floor(target / 12)}-${pad((target % 12) + 1)}-${pad(Math.min(Number(to.slice(8, 10)), lastOfMonth(Math.floor(target / 12), target % 12)))}`;
   return { from: newFrom, to: newTo };
 }
+
+/**
+ * Stepping remembers the period you started from ("This year to date"), so « and » keep moving by a year even though
+ * the dates become a custom range after the first step. The memory only counts while the dates are the ones the last
+ * step produced; if you type other dates it is ignored.
+ */
+export type StepMemory = { period: string; from: string; to: string } | null;
+export function stepRangeWithMemory(from: string, to: string, period: string, delta: number, memory: StepMemory): { from: string; to: string; memory: StepMemory } {
+  const base = period === "custom" && memory && memory.from === from && memory.to === to ? memory.period : period;
+  const next = stepRange(from, to, base, delta);
+  return { ...next, memory: base === "custom" ? null : { period: base, from: next.from, to: next.to } };
+}
