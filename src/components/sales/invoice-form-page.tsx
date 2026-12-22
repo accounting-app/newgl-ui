@@ -368,7 +368,10 @@ export function InvoiceFormPage() {
       await attachments.linkTo(invoice.postedTransactionId ?? invoice.id).catch(() => toast({ variant: "error", title: "Saved, but the attachments could not be linked" }));
       return invoice;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this invoice.");
+      const message = err instanceof Error ? err.message : "Could not save this invoice.";
+      setError(message);
+      // The message above sits at the bottom of a long form; a toast is seen wherever you are.
+      toast({ variant: "error", title: "Could not save this invoice", description: message });
       return null;
     } finally {
       setSaving(false);

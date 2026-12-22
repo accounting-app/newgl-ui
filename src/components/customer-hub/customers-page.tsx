@@ -560,13 +560,13 @@ export function CustomersPage() {
               Changes apply to the {selectedCustomers.length} selected {selectedCustomers.length === 1 ? "customer" : "customers"}. Leave a field on &quot;No change&quot; to keep it as it is.
             </p>
             <div className="mb-4">
-              <Select label="Terms" value={batchTerms} onChange={setBatchTerms} options={[{ value: "", label: "No change" }, { value: "RECEIPT", label: "Due on receipt" }, { value: "NET_15", label: "Net 15" }, { value: "NET_30", label: "Net 30" }, { value: "NET_60", label: "Net 60" }]} placeholder="No change" allowCustomValue={false} />
+              <Select label="Terms" value={batchTerms} onChange={setBatchTerms} options={[{ value: "", label: "No change" }, { value: "RECEIPT", label: "Due on receipt" }, { value: "NET_15", label: "Net 15" }, { value: "NET_30", label: "Net 30" }, { value: "NET_60", label: "Net 60" }]} placeholder="No change" allowCustomValue={false} menuInPortal />
             </div>
             <div className="mb-4">
-              <Select label="Tax status" value={batchTax} onChange={setBatchTax} options={[{ value: "", label: "No change" }, { value: "taxable", label: "Taxable" }, { value: "exempt", label: "Tax exempt" }]} placeholder="No change" allowCustomValue={false} />
+              <Select label="Tax status" value={batchTax} onChange={setBatchTax} options={[{ value: "", label: "No change" }, { value: "taxable", label: "Taxable" }, { value: "exempt", label: "Tax exempt" }]} placeholder="No change" allowCustomValue={false} menuInPortal />
             </div>
             <div className="mb-4">
-              <Select label="Parent customer" value={batchParent} onChange={setBatchParent} options={[{ value: "", label: "No change" }, { value: "none", label: "No parent (top-level customer)" }, ...customers.filter((c) => c.status === "ACTIVE" && !c.isSubCustomer).map((c) => ({ value: c.id, label: c.name }))]} placeholder="No change" allowCustomValue={false} />
+              <Select label="Parent customer" value={batchParent} onChange={setBatchParent} options={[{ value: "", label: "No change" }, { value: "none", label: "No parent (top-level customer)" }, ...customers.filter((c) => c.status === "ACTIVE" && !c.isSubCustomer).map((c) => ({ value: c.id, label: c.name }))]} placeholder="No change" allowCustomValue={false} menuInPortal />
             </div>
             <div className="mb-4">
               <Select
@@ -580,6 +580,7 @@ export function CustomersPage() {
                 ]}
                 placeholder="No change"
                 allowCustomValue={false}
+              menuInPortal
               />
             </div>
           </>

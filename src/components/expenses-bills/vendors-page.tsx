@@ -643,13 +643,14 @@ export function VendorsPage() {
                 ]}
                 placeholder="No change"
                 allowCustomValue={false}
+              menuInPortal
               />
             </div>
             <div className="mb-4">
-              <Select label="Terms" value={batchTerms} onChange={setBatchTerms} options={[{ value: "", label: "No change" }, { value: "RECEIPT", label: "Due on receipt" }, { value: "NET_15", label: "Net 15" }, { value: "NET_30", label: "Net 30" }, { value: "NET_60", label: "Net 60" }]} placeholder="No change" allowCustomValue={false} />
+              <Select label="Terms" value={batchTerms} onChange={setBatchTerms} options={[{ value: "", label: "No change" }, { value: "RECEIPT", label: "Due on receipt" }, { value: "NET_15", label: "Net 15" }, { value: "NET_30", label: "Net 30" }, { value: "NET_60", label: "Net 60" }]} placeholder="No change" allowCustomValue={false} menuInPortal />
             </div>
             <div className="mb-4">
-              <Select label="Default expense category" value={batchCategory} onChange={setBatchCategory} options={[{ value: "", label: "No change" }, ...expenseAccountOptions]} placeholder="No change" allowCustomValue={false} />
+              <Select label="Default expense category" value={batchCategory} onChange={setBatchCategory} options={[{ value: "", label: "No change" }, ...expenseAccountOptions]} placeholder="No change" allowCustomValue={false} menuInPortal />
             </div>
           </>
         )}
