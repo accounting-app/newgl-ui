@@ -39,8 +39,13 @@ export function SplitButton({
   expanded = false,
   toggleLabel,
   variant = "outline",
+  disabled = false,
+  disabledReason,
   children
 }: {
+  /** Greyed out (for a feature that needs an outside service that isn't switched on). */
+  disabled?: boolean;
+  disabledReason?: string;
   /** "primary" is the filled QBO pill used on the register header; "outline" is the default. */
   variant?: "outline" | "primary";
   label: string;
@@ -52,11 +57,11 @@ export function SplitButton({
 }) {
   const base = variant === "primary" ? SPLIT_PRIMARY : SPLIT_BASE;
   return (
-    <div className="relative inline-flex">
-      <button type="button" className={`${base} rounded-l-full rounded-r-none pl-5 pr-4`} onClick={onMainClick}>
+    <div className={`relative inline-flex ${disabled ? "opacity-50" : ""}`} title={disabled ? disabledReason : undefined}>
+      <button type="button" disabled={disabled} className={`${base} rounded-l-full rounded-r-none pl-5 pr-4 ${disabled ? "cursor-not-allowed" : ""}`} onClick={onMainClick}>
         {label}
       </button>
-      <button type="button" aria-label={toggleLabel} aria-expanded={expanded} className={`${base} w-10 rounded-l-none rounded-r-full ${variant === "primary" ? "border-l border-l-white/40" : "border-l-0"}`} onClick={onToggle}>
+      <button type="button" disabled={disabled} aria-label={toggleLabel} aria-expanded={expanded} className={`${disabled ? "cursor-not-allowed " : ""}${base} w-10 rounded-l-none rounded-r-full ${variant === "primary" ? "border-l border-l-white/40" : "border-l-0"}`} onClick={onToggle}>
         <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </button>
       {children}

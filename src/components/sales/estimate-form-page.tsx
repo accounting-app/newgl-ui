@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, ClipboardPaste, Copy, GripVertical, Lock, LockOpen, Settings, SquarePen, Trash2, X } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { FullScreenFormShell, RT_TOOLBAR_LINK, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { Accordion, AdjustmentInput, CELL, LABEL, NO_ADJ, PILL, RT_LINK, RT_PILL, ToggleRow, adjFromSaved, adjToSaved, money, type Adj } from "@/components/sales/invoice-form-page";
@@ -353,20 +354,37 @@ ${estimate.memo ? `<p>${escapeHtml(estimate.memo)}</p>` : ""}${d?.paymentInstruc
             )}
           />
         </div>
-        <div className="inline-flex">
-          <Button variant="primary" title="Edit the email you'll send with the estimate attached, add recipients, and review what the email will look like." className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
-          <DropdownMenu
-            align="right"
-            items={[
-              { label: "Send and close", onSelect: () => void reviewAndSend() },
-              { label: "Print and close", onSelect: () => void printOrDownload() },
-              { label: "Create invoice", onSelect: () => void createInvoiceFromEstimate() }
-            ]}
-            trigger={(props) => (
-              <Button {...props} variant="primary" aria-label="More send options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
-            )}
-          />
-        </div>
+        {externalServices.email ? (
+          <div className="inline-flex">
+            <Button variant="primary" title="Edit the email you'll send with the estimate attached, add recipients, and review what the email will look like." className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
+            <DropdownMenu
+              align="right"
+              items={[
+                { label: "Send and close", onSelect: () => void reviewAndSend() },
+                { label: "Print and close", onSelect: () => void printOrDownload() },
+                { label: "Create invoice", onSelect: () => void createInvoiceFromEstimate() }
+              ]}
+              trigger={(props) => (
+                <Button {...props} variant="primary" aria-label="More send options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
+              )}
+            />
+          </div>
+        ) : (
+          <div className="inline-flex">
+            <Button variant="primary" className="!rounded-r-none" disabled={saving} onClick={() => void save("close")}>Save and close</Button>
+            <DropdownMenu
+              align="right"
+              items={[
+                { label: "Print and close", onSelect: () => void printOrDownload() },
+                { label: "Create invoice", onSelect: () => void createInvoiceFromEstimate() },
+                { label: "Send (email isn't switched on yet)", onSelect: () => undefined, disabled: true }
+              ]}
+              trigger={(props) => (
+                <Button {...props} variant="primary" aria-label="More options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
+              )}
+            />
+          </div>
+        )}
       </div>
     </>
   );
@@ -392,7 +410,7 @@ ${estimate.memo ? `<p>${escapeHtml(estimate.memo)}</p>` : ""}${d?.paymentInstruc
           <ToggleRow label="Shipping fee" checked={shippingOn} onChange={(v) => { setShippingOn(v); if (!v) setShipping(""); }} />
           <p className="mt-2 text-base text-[var(--color-text-global)]">Accept cards, bank transfers, and more once your customer approves.</p>
           <div className="my-4"><BrandLogos small /></div>
-          <Button variant="secondary" className="w-full" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
+          <Button variant="secondary" className="w-full" disabled={!externalServices.payments} title={externalServices.payments ? undefined : OFF_REASON.payments} onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
         </Accordion>
         <Accordion title="Design">
           <div className="flex items-center justify-between"><b className="text-lg text-[var(--color-text-global)]">Modernized template</b><button type="button" onClick={() => { setDefaultTemplate("modern"); toast({ variant: "success", title: "Modern is now the default" }); }} className="text-base text-[var(--color-link-action)] hover:underline">Make default</button></div>

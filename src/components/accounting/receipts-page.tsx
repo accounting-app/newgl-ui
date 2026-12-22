@@ -1,6 +1,7 @@
 "use client";
 
 import { FeedbackButton } from "@/components/layout/support-buttons";
+import { externalServices } from "@/lib/external-services";
 import { ReceiptsEmailDialog } from "@/components/accounting/receipts-email-dialog";
 import { googleDriveConfigured, pickReceiptsFromGoogleDrive } from "@/lib/services/google-drive-picker";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -324,7 +325,7 @@ export function ReceiptsPage() {
           <HelpCircle className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
         </h1>
         <div className="flex items-center gap-4">
-          <button type="button" onClick={() => setShowEmailSettings(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
+          <button type="button" disabled={!externalServices.email} title={externalServices.email ? undefined : "Email receipts aren't switched on yet."} onClick={() => setShowEmailSettings(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50">
             Manage email settings
           </button>
           <FeedbackButton

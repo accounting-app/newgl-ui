@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, ClipboardPaste, Copy, GripVertical, Lock, LockOpen, Settings, SquarePen, Trash2, X } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { FullScreenFormShell, RT_TOOLBAR_LINK, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useSalesData } from "@/components/sales/use-sales-data";
@@ -452,19 +453,35 @@ export function InvoiceFormPage() {
             )}
           />
         </div>
-        <div className="inline-flex">
-          <Button variant="primary" title="Edit the email you'll send with the invoice attached, add recipients, and review what the email will look like." className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
-          <DropdownMenu
-            align="right"
-            items={[
-              { label: "Send and close", onSelect: () => void reviewAndSend() },
-              { label: "Print and close", onSelect: () => void printOrDownload() }
-            ]}
-            trigger={(props) => (
-              <Button {...props} variant="primary" aria-label="More send options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
-            )}
-          />
-        </div>
+        {externalServices.email ? (
+          <div className="inline-flex">
+            <Button variant="primary" title="Edit the email you'll send with the invoice attached, add recipients, and review what the email will look like." className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
+            <DropdownMenu
+              align="right"
+              items={[
+                { label: "Send and close", onSelect: () => void reviewAndSend() },
+                { label: "Print and close", onSelect: () => void printOrDownload() }
+              ]}
+              trigger={(props) => (
+                <Button {...props} variant="primary" aria-label="More send options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
+              )}
+            />
+          </div>
+        ) : (
+          <div className="inline-flex">
+            <Button variant="primary" className="!rounded-r-none" disabled={saving} onClick={() => void save("close")}>Save and close</Button>
+            <DropdownMenu
+              align="right"
+              items={[
+                { label: "Print and close", onSelect: () => void printOrDownload() },
+                { label: "Send (email isn't switched on yet)", onSelect: () => undefined, disabled: true }
+              ]}
+              trigger={(props) => (
+                <Button {...props} variant="primary" aria-label="More options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
+              )}
+            />
+          </div>
+        )}
       </div>
     </>
   );
@@ -493,7 +510,7 @@ export function InvoiceFormPage() {
             <Accordion title="Payment methods">
               <p className="text-base text-[var(--color-text-global)]">Accept cards, bank transfers, and more to get paid faster online.</p>
               <div className="my-5"><BrandLogos small /></div>
-              <Button variant="secondary" className="w-full" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
+              <Button variant="secondary" className="w-full" disabled={!externalServices.payments} title={externalServices.payments ? undefined : OFF_REASON.payments} onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
             </Accordion>
             <Accordion title="Payment options">
               <ToggleRow label="Deposit" checked={depositOn} onChange={(v) => { setDepositOn(v); if (!v) setDeposit(NO_ADJ); }} />

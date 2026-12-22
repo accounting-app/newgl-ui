@@ -1,6 +1,7 @@
 "use client";
 
 import { FeedbackButton } from "@/components/layout/support-buttons";
+import { externalServices } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
 import { UnlistedPayeesBanner } from "@/components/shared/unlisted-payees-banner";
@@ -602,7 +603,7 @@ export function VendorsPage() {
                           { label: "Write check", onSelect: () => router.push("/check") },
                           { label: "Edit", onSelect: () => startEdit(vendor) },
                           { label: "Make inactive", disabled: vendor.status !== "ACTIVE", onSelect: () => void makeVendorInactive(vendor) },
-                          { label: "Ask for payment info", onSelect: () => askForPaymentInfo(vendor) }
+                          { label: externalServices.email ? "Ask for payment info" : "Ask for payment info (email isn't switched on yet)", disabled: !externalServices.email, onSelect: () => askForPaymentInfo(vendor) }
                         ]}
                       />
                     </span>

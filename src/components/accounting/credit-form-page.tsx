@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { InputField } from "@/components/ui/input-field";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { useCompany } from "@/lib/company/company-provider";
 import { printHtml, transactionPrintHtml } from "@/lib/print/transaction-print";
@@ -341,7 +342,7 @@ export function CreditFormPage({ kind }: { kind: CreditKind }) {
         <>
           <button type="button" disabled={saving} onClick={() => void save("print")} className={LINK_BUTTON}>Print</button>
           {loaded ? null : <button type="button" onClick={() => tpl.start(date)} className={LINK_BUTTON}>Make recurring</button>}
-          <button type="button" disabled={saving} onClick={() => void save("send")} className={LINK_BUTTON}>Save and send</button>
+          <button type="button" disabled={saving || !externalServices.email} title={externalServices.email ? undefined : OFF_REASON.email} onClick={() => void save("send")} className={`${LINK_BUTTON} disabled:opacity-50`}>Save and send</button>
         </>
       )}
       <button type="button" onClick={closePage} className={OUTLINE_BUTTON}>Cancel</button>

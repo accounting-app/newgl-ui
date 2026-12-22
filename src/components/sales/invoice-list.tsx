@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CheckCircle2, ChevronDown, ChevronUp, Settings } from "lucide-react";
+import { externalServices } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { PageBreadcrumb, PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
@@ -293,8 +294,8 @@ export function InvoiceList() {
                         items={[
                           { label: "View/Edit", onSelect: () => router.push(`/invoice?txnId=${invoice.id}`) },
                           { label: "Duplicate", onSelect: () => duplicate(invoice) },
-                          ...(voided ? [] : [{ label: "Send", onSelect: () => void send(invoice) }]),
-                          ...(open ? [{ label: "Share invoice link", onSelect: () => setLinkFor(invoice.id) }] : []),
+                          ...(voided ? [] : [{ label: externalServices.email ? "Send" : "Send (email isn't switched on yet)", disabled: !externalServices.email, onSelect: () => void send(invoice) }]),
+                          ...(open ? [{ label: externalServices.payments ? "Share invoice link" : "Share invoice link (card payments aren't switched on yet)", disabled: !externalServices.payments, onSelect: () => setLinkFor(invoice.id) }] : []),
                           ...(open ? [{ label: "Print", onSelect: () => void print(invoice) }] : []),
                           ...(voided || invoice.status === "PAID" ? [] : [{ label: "Void", onSelect: () => void voidOne(invoice) }]),
                           { label: "Delete", onSelect: () => void deleteMany([invoice]) },

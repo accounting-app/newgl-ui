@@ -1,5 +1,6 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import type { SelectFieldOption } from "@/components/bank-register/select-field";
@@ -65,7 +66,7 @@ export function ImportModal({
   onSessionChange
 }: ImportModalProps) {
   const { tenant } = useTenant();
-  const aiEnabled = tenant?.aiEnabled ?? true;
+  const aiEnabled = externalServices.ai && (tenant?.aiEnabled ?? true);
   const [step, setStep] = useState<WizardStep>("UPLOAD");
   const [uploadError, setUploadError] = useState<string | null>(null);
 

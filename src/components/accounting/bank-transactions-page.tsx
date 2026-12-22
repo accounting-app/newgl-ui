@@ -1,5 +1,6 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { cleanCategoryName } from "@/lib/accounting/clean-category";
 import { loadOptions } from "@/lib/display-options";
 import { useCompanyCollection, useCompanyData } from "@/lib/local-store/use-company-data";
@@ -780,6 +781,8 @@ export function BankTransactionsPage() {
             <QuickAddMenu accountId={selectedAccountId} />
             <SplitButton
               label="Link account"
+              disabled={!externalServices.bankLink}
+              disabledReason={OFF_REASON.bankLink}
               toggleLabel="More link account options"
               onMainClick={() => setShowLinkBank(true)}
               onToggle={() => setShowLinkBank(true)}

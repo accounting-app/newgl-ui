@@ -1,3 +1,4 @@
+import { externalServices } from "@/lib/external-services";
 import { Banknote, Link2, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, MapPin, Package, Receipt, ScrollText, Search, ShoppingCart, Sparkles, Tags, SlidersHorizontal, ShieldCheck, Download, Columns2, Calculator, Users, Wallet, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -93,9 +94,9 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       // QBO calls this "QuickBooks payouts" -- their own named payments
       // product, not something we can brand as ours (same reasoning as
       // "Find an Expert" standing in for "Intuit Experts").
-      { label: "Payouts", href: "/all-apps/sales-get-paid/payouts", icon: Wallet },
+      { label: "Payouts", href: "/all-apps/sales-get-paid/payouts", icon: Wallet, disabled: !externalServices.payments },
       { label: "Products & Services", href: "/all-apps/sales-get-paid/products-services", icon: Package },
-      { label: "Payment Links", href: "/paymentrequests", icon: Link2, disabled: true }
+      { label: "Payment Links", href: "/paymentrequests", icon: Link2, disabled: !externalServices.payments }
     ]
   },
   {

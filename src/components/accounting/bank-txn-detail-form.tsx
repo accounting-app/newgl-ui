@@ -1,5 +1,6 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { loadOptions } from "@/lib/display-options";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -56,15 +57,16 @@ const LABEL = "mb-1 block text-sm leading-[21px] text-[var(--color-text-primary)
 const FIELD = "w-[215px] [&_input]:h-8";
 
 // A pill switch (role=switch) -- QBO's "Show suggestions" control.
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
+function Switch({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-[var(--color-ui-primary)]" : "bg-[var(--color-icon-muted)]"}`}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "bg-[var(--color-ui-primary)]" : "bg-[var(--color-icon-muted)]"}`}
     >
       <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-4" : ""}`} />
     </button>
@@ -135,9 +137,9 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
         </div>
         <div className="flex items-center gap-6">
           {!showSuggestions ? (
-            <span className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
+            <span title={externalServices.ai ? undefined : OFF_REASON.ai} className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
               Show suggestions
-              <Switch checked={showSuggestions} onChange={setShowSuggestions} label="Show suggestions" />
+              <Switch checked={showSuggestions} onChange={setShowSuggestions} label="Show suggestions" disabled={!externalServices.ai} />
             </span>
           ) : null}
           <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
