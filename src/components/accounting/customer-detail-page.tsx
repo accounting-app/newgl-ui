@@ -22,6 +22,7 @@ import { CustomerEditDrawer, type CustomerEditSection } from "@/components/accou
 import { ContactAttachments } from "@/components/accounting/contact-attachments";
 import type { UpdateCustomerInput } from "@/lib/services/customers-service";
 import { BILL_TERMS } from "@/lib/accounting/bill-terms";
+import { externalServices } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { CustomerStatementsPanel } from "@/components/accounting/customer-statements-panel";
 import { ContactNotes } from "@/components/accounting/contact-notes";
@@ -278,7 +279,7 @@ export function CustomerDetailPage() {
   const rowMenuItems = (t: Transaction) => {
     const viewEdit = FULL_FORM_PATHS[t.type] ? [{ label: "View/Edit", onSelect: () => router.push(`${FULL_FORM_PATHS[t.type]}?txnId=${t.id}`) }] : [];
     const duplicate = { label: "Duplicate", disabled: copyFormHref(t.type, t.id) === null, onSelect: () => { const href = copyFormHref(t.type, t.id); if (href) router.push(href); } };
-    const send = { label: "Send", onSelect: () => void emailTransaction(t) };
+    const send = { label: externalServices.email ? "Send" : "Send (email isn't switched on yet)", disabled: !externalServices.email, onSelect: () => void emailTransaction(t) };
     const packingSlip = { label: "Print packing slip", onSelect: () => void printPackingSlip(t) };
     const voidItem = { label: "Void", disabled: t.status === "VOIDED", onSelect: () => void removeTransaction(t, "void") };
     const deleteItem = { label: "Delete", onSelect: () => void removeTransaction(t, "delete") };

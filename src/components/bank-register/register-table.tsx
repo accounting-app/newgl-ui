@@ -1,6 +1,8 @@
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSavePayee } from "@/lib/hooks/use-save-payee";
-import { FULL_FORM_PATHS } from "@/lib/accounting/full-form-paths";
+import { FULL_FORM_PATHS, copyFormHref } from "@/lib/accounting/full-form-paths";
+import { isEntryLocked } from "@/modules/accounting/domain/accounting-reports";
 import { AddTransactionForm } from "@/components/bank-register/add-transaction-form";
 import { ActionToolbar } from "@/components/bank-register/action-toolbar";
 import { EditTransactionForm } from "@/components/bank-register/edit-transaction-form";
@@ -461,6 +463,7 @@ export function RegisterTable({
     setIsBatchMode(true);
   }
 
+  const tickBatch = useRangeSelect(useMemo(() => selectableEntries.map((e) => e.id), [selectableEntries]), setBatchSelectedIds);
   function toggleBatchEntry(entry: RegisterEntry) {
     if (!isBatchTickable(entry)) return;
     setLastTouchedEntryId(entry.id);
@@ -640,6 +643,52 @@ export function RegisterTable({
     router.push(`${path}?txnId=${encodeURIComponent(entry.transactionId)}`);
   }
 
+  function openCopy(entry: RegisterEntry) {
+    const href = copyFormHref(entry.transactionType, entry.transactionId);
+    if (href) router.push(href);
+  }
+
+  // The payee's customer or vendor page, when its name matches one.
+  const payeeHref = useMemo(() => {
+    const name = editor.payee.trim().toLowerCase();
+    if (!name) return undefined;
+    const customer = customers.find((c) => c.name.toLowerCase() === name);
+    if (customer) return `/customerdetail?nameId=${encodeURIComponent(customer.id)}`;
+    const vendor = vendors.find((v) => v.name.toLowerCase() === name);
+    return vendor ? `/vendordetail?nameId=${encodeURIComponent(vendor.id)}` : undefined;
+  }, [editor.payee, customers, vendors]);
+
+  // Ctrl/Cmd+Shift+U unreconciles and Ctrl/Cmd+Shift+\ deletes the open row, with no questions asked (RightTool's shortcuts).
+  const shortcutRef = useRef<(key: "u" | "delete") => void>(() => undefined);
+  shortcutRef.current = async (key) => {
+    if (!selectedEntryId) return;
+    const entry = entries.find((e) => e.id === selectedEntryId);
+    if (!entry) return;
+    try {
+      setRowError(null);
+      if (key === "u") {
+        if ((entry.reconcileStatus ?? "") === "") return;
+        await onSetReconcileStatus(selectedEntryId, "");
+      } else {
+        if (isEntryLocked(entry.reconcileStatus ?? "")) return setRowError("This transaction is cleared or reconciled; unreconcile it first (Ctrl+Shift+U).");
+        await onDeleteEntry(selectedEntryId);
+        setSelectedEntryId(null);
+      }
+    } catch (error) {
+      setRowError(error instanceof Error ? error.message : "That didn't work.");
+    }
+  };
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!event.shiftKey || !(event.ctrlKey || event.metaKey)) return;
+      const k = event.key.toLowerCase();
+      if (k === "u") { event.preventDefault(); shortcutRef.current("u"); }
+      else if (k === "|" || k === "\\") { event.preventDefault(); shortcutRef.current("delete"); }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   async function handleDeleteRow() {
     if (!selectedEntryId) return;
     const confirmed = await requestConfirmation({
@@ -722,7 +771,8 @@ export function RegisterTable({
                   title={batchLockedReason(entry) ?? undefined}
                   aria-label={`Select transaction ${entry.refNumber || entry.date}`}
                   onClick={(event) => event.stopPropagation()}
-                  onChange={() => toggleBatchEntry(entry)}
+                  onMouseDown={keepShiftClick}
+                  onChange={(event) => { if (!isBatchTickable(entry)) return; setLastTouchedEntryId(entry.id); tickBatch(entry.id, event.target.checked, event); }}
                 />
               ) : (
                 <>&nbsp;</>
@@ -1022,6 +1072,8 @@ export function RegisterTable({
                           onOpenAccountModal={() => openAccountModal("row")}
                           onDelete={handleDeleteRow}
                           onEdit={FULL_FORM_PATHS[selectedEntry.transactionType] ? () => openFullForm(selectedEntry) : undefined}
+                          onCopy={copyFormHref(selectedEntry.transactionType, selectedEntry.transactionId) ? () => openCopy(selectedEntry) : undefined}
+                          payeeHref={payeeHref}
                           onCancel={() => {
                             setSelectedEntryId(null);
                             setRowError(null);

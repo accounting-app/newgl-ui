@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { clearContactBalance } from "@/lib/vendors/inactive-adjustment";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { CreateInvoiceInput } from "@/lib/services/invoices-service";
@@ -12,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Printer, Search, Share, SlidersHorizontal } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Modal } from "@/components/ui/modal";
+import { BatchMergeModal } from "@/components/accounting/batch-merge-modal";
 import { Select } from "@/components/ui/select";
 import { confirmMakeInactive } from "@/lib/vendors/make-inactive";
 import { copiedContactValues, takeCopiedContact } from "@/lib/contacts/copy-contact";
@@ -33,7 +35,7 @@ import { ImportCustomersModal } from "@/components/customer-hub/import-customers
 import type { Invoice } from "@/lib/services/invoices-service";
 import { CustomerEditDrawer } from "@/components/accounting/customer-edit-drawer";
 import type { CustomerForm } from "@/lib/customers/customer-form";
-import type { CreateCustomerInput, Customer, UpdateCustomerInput } from "@/lib/services/customers-service";
+import type { CreateCustomerInput, Customer, CustomerTerms, UpdateCustomerInput } from "@/lib/services/customers-service";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -61,7 +63,7 @@ export function CustomersPage() {
   const router = useRouter();
   const { activeCompany } = useCompany();
   const { toast } = useToast();
-  const { customers, invoices, productsServices, estimates, addCustomerRecord, updateCustomer, addInvoice, addCustomer, refreshInvoices } = useSalesData();
+  const { customers, invoices, productsServices, estimates, addCustomerRecord, updateCustomer, mergeCustomer, addInvoice, addCustomer, refreshInvoices } = useSalesData();
 
   const [summaryOpen, setSummaryOpen] = useState(true);
   // "Jump to Last Click": the customer you last opened (kept for the browser tab), so you can find your place again.
@@ -176,6 +178,7 @@ export function CustomersPage() {
   // -- Row selection, Print, Export and batch actions --
   const [selected, setSelected] = useState<Set<string>>(new Set());
   useEffect(() => setSelected(new Set()), [search, listSettings.includeInactive]);
+  const tickRow = useRangeSelect(useMemo(() => visibleCustomers.map((c) => c.id), [visibleCustomers]), setSelected);
   function toggleRow(id: string) {
     setSelected((current) => {
       const next = new Set(current);
@@ -234,14 +237,34 @@ export function CustomersPage() {
   // -- Batch Edit Customers: one change on every ticked customer (only the status can change in bulk) --
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchStatus, setBatchStatus] = useState("");
+  const [batchTerms, setBatchTerms] = useState("");
+  const [batchTax, setBatchTax] = useState("");
+  const [batchParent, setBatchParent] = useState("");
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [batchSaving, setBatchSaving] = useState(false);
   async function applyBatchEdit() {
-    if (batchStatus === "") return;
+    const patch: UpdateCustomerInput = {};
+    if (batchTerms) patch.terms = batchTerms as CustomerTerms;
+    if (batchTax) patch.taxExempt = batchTax === "exempt";
+    if (batchParent === "none") { patch.isSubCustomer = false; patch.parentCustomerId = null; }
+    else if (batchParent) { patch.isSubCustomer = true; patch.parentCustomerId = batchParent; }
+    if (batchStatus === "" && Object.keys(patch).length === 0) return;
     setBatchSaving(true);
-    await setSelectedActive(batchStatus === "active");
+    if (Object.keys(patch).length > 0) {
+      let done = 0;
+      const targets = selectedCustomers.filter((c) => c.id !== batchParent);
+      for (const c of targets) {
+        try { await updateCustomer(c.id, patch); done += 1; } catch { /* counted below */ }
+      }
+      toast(done === targets.length ? { variant: "success", title: `${done} ${done === 1 ? "customer" : "customers"} updated` } : { variant: "error", title: `Updated ${done} of ${targets.length} customers` });
+    }
+    if (batchStatus !== "") await setSelectedActive(batchStatus === "active");
     setBatchSaving(false);
     setBatchOpen(false);
     setBatchStatus("");
+    setBatchTerms("");
+    setBatchTax("");
+    setBatchParent("");
   }
   async function makeInactive(customer: (typeof customers)[number]) {
     if (!(await confirmMakeInactive((openBalanceByCustomer.get(customer.id) ?? 0) !== 0 ? [customer.name] : [], "customer"))) return;
@@ -395,6 +418,9 @@ export function CustomersPage() {
           <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(false)}>
             Make inactive
           </Button>
+          <Button size="sm" variant="secondary" disabled={selected.size < 2} title={selected.size < 2 ? "Tick two or more customers" : undefined} onClick={() => setMergeOpen(true)}>
+            Merge
+          </Button>
           {listSettings.includeInactive ? (
             <Button size="sm" variant="secondary" onClick={() => void setSelectedActive(true)}>
               Make active
@@ -466,7 +492,7 @@ export function CustomersPage() {
                   className={`h-[57px] cursor-pointer border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${flashId === customer.id ? "bg-[var(--color-container-background-accent)]" : ""}`}
                 >
                   <td className="p-2 align-top">
-                    <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${customer.name}`} checked={selected.has(customer.id)} onChange={() => toggleRow(customer.id)} />
+                    <input type="checkbox" className="qbo-checkbox" aria-label={`Select ${customer.name}`} checked={selected.has(customer.id)} onMouseDown={keepShiftClick} onChange={(e) => tickRow(customer.id, e.target.checked, e)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px]">
                     <Link href={`/customerdetail?nameId=${encodeURIComponent(customer.id)}`} className="font-medium text-[var(--color-text-global)] hover:underline">
@@ -536,6 +562,15 @@ export function CustomersPage() {
               Changes apply to the {selectedCustomers.length} selected {selectedCustomers.length === 1 ? "customer" : "customers"}. Leave a field on &quot;No change&quot; to keep it as it is.
             </p>
             <div className="mb-4">
+              <Select label="Terms" value={batchTerms} onChange={setBatchTerms} options={[{ value: "", label: "No change" }, { value: "RECEIPT", label: "Due on receipt" }, { value: "NET_15", label: "Net 15" }, { value: "NET_30", label: "Net 30" }, { value: "NET_60", label: "Net 60" }]} placeholder="No change" allowCustomValue={false} menuInPortal />
+            </div>
+            <div className="mb-4">
+              <Select label="Tax status" value={batchTax} onChange={setBatchTax} options={[{ value: "", label: "No change" }, { value: "taxable", label: "Taxable" }, { value: "exempt", label: "Tax exempt" }]} placeholder="No change" allowCustomValue={false} menuInPortal />
+            </div>
+            <div className="mb-4">
+              <Select label="Parent customer" value={batchParent} onChange={setBatchParent} options={[{ value: "", label: "No change" }, { value: "none", label: "No parent (top-level customer)" }, ...customers.filter((c) => c.status === "ACTIVE" && !c.isSubCustomer).map((c) => ({ value: c.id, label: c.name }))]} placeholder="No change" allowCustomValue={false} menuInPortal />
+            </div>
+            <div className="mb-4">
               <Select
                 label="Status"
                 value={batchStatus}
@@ -547,13 +582,14 @@ export function CustomersPage() {
                 ]}
                 placeholder="No change"
                 allowCustomValue={false}
+              menuInPortal
               />
             </div>
           </>
         )}
         <div className="mt-4 flex justify-end gap-3">
           <Button variant="secondary" onClick={() => setBatchOpen(false)}>Cancel</Button>
-          <Button variant="primary" onClick={() => void applyBatchEdit()} disabled={selectedCustomers.length === 0 || batchSaving || batchStatus === ""}>
+          <Button variant="primary" onClick={() => void applyBatchEdit()} disabled={selectedCustomers.length === 0 || batchSaving || (batchStatus === "" && !batchTerms && !batchTax && !batchParent)}>
             {batchSaving ? "Saving..." : "Apply"}
           </Button>
         </div>
@@ -569,6 +605,7 @@ export function CustomersPage() {
           onClose={() => setInvoiceDrawerFor(null)}
         />
       ) : null}
+      {mergeOpen ? <BatchMergeModal noun="customer" contacts={selectedCustomers} onMerge={mergeCustomer} onClose={() => setMergeOpen(false)} onDone={(n) => { setMergeOpen(false); setSelected(new Set()); toast({ variant: "success", title: `${n} ${n === 1 ? "customer" : "customers"} merged` }); }} /> : null}
       {showImportModal ? <ImportCustomersModal onClose={() => setShowImportModal(false)} onCreateCustomer={addCustomerRecord} /> : null}
     </>
   );

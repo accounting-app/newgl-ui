@@ -13,6 +13,8 @@ export type ConfirmOptions = {
   warning?: boolean;
 };
 
+import { loadOptions } from "@/lib/display-options";
+
 type Pending = ConfirmOptions & { resolve: (confirmed: boolean) => void };
 
 let pushPending: ((pending: Pending) => void) | null = null;
@@ -24,6 +26,11 @@ let pushPending: ((pending: Pending) => void) | null = null;
  */
 export function requestConfirmation(options: ConfirmOptions): Promise<boolean> {
   return new Promise((resolve) => {
+    // RightTool 187 (opt-in on the Options page): skip the question for plain Delete buttons only.
+    if (typeof window !== "undefined" && /^delete$/i.test(options.confirmLabel ?? "") && loadOptions().skipDeleteConfirm) {
+      resolve(true);
+      return;
+    }
     if (!pushPending) {
       resolve(false);
       return;

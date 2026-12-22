@@ -1,6 +1,8 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { FeedbackButton } from "@/components/layout/support-buttons";
+import { externalServices } from "@/lib/external-services";
 import { ReceiptsEmailDialog } from "@/components/accounting/receipts-email-dialog";
 import { googleDriveConfigured, pickReceiptsFromGoogleDrive } from "@/lib/services/google-drive-picker";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -16,6 +18,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { useCompany } from "@/lib/company/company-provider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { useRouter } from "next/navigation";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { useReceipts } from "@/lib/hooks/use-receipts";
 import type { ReceiptRecord } from "@/lib/services/receipts-service";
@@ -73,6 +76,7 @@ export function ReceiptsPage() {
   );
   const accountNameById = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
 
+  const router = useRouter();
   const { items: vendors } = useVendors();
   const vendorOptions = useMemo(() => vendors.map((v) => ({ value: v.id, label: v.name })), [vendors]);
   const vendorNameById = useMemo(() => new Map(vendors.map((v) => [v.id, v.name])), [vendors]);
@@ -184,6 +188,7 @@ export function ReceiptsPage() {
   const visible = tab === "review" ? forReview : reviewed;
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const tickReceipt = useRangeSelect(() => pageRows.map((r) => r.id), setSelected);
   useEffect(() => setSelected(new Set()), [tab, page, vendorFilter, paymentFilter, categoryFilter, dateFrom, dateTo, minAmount, maxAmount]);
   function toggleRow(id: string) {
     setSelected((current) => {
@@ -285,6 +290,20 @@ export function ReceiptsPage() {
     }
   }
 
+  // RightTool "Create Vendor Credit from Receipts": the credit form opens filled with this receipt's vendor, amount and category.
+  function createVendorCredit(receipt: { vendorId?: string | null; amount?: number | null; categoryAccountId?: string | null; fileName: string }) {
+    try {
+      window.localStorage.setItem("newgl:credit-copy:v1:vendorcredit", JSON.stringify({
+        payee: receipt.vendorId ? vendorNameById.get(receipt.vendorId) ?? "" : "",
+        memo: receipt.fileName,
+        lines: [{ accountId: receipt.categoryAccountId ?? "", description: receipt.fileName, amount: receipt.amount != null ? receipt.amount.toFixed(2) : "" }]
+      }));
+    } catch {
+      // storage unavailable: the form simply opens empty
+    }
+    router.push("/vendorcredit?copy=1");
+  }
+
   async function handleDelete(receiptId: string) {
     try {
       await remove(receiptId);
@@ -308,7 +327,7 @@ export function ReceiptsPage() {
           <HelpCircle className="h-4 w-4 text-[var(--color-icon-secondary)]" aria-hidden="true" />
         </h1>
         <div className="flex items-center gap-4">
-          <button type="button" onClick={() => setShowEmailSettings(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
+          <button type="button" disabled={!externalServices.email} title={externalServices.email ? undefined : "Email receipts aren't switched on yet."} onClick={() => setShowEmailSettings(true)} className="text-sm font-medium text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50">
             Manage email settings
           </button>
           <FeedbackButton
@@ -568,7 +587,7 @@ export function ReceiptsPage() {
               pageRows.map((receipt) => (
                 <tr key={receipt.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
                   <td className="p-2 align-top">
-                    <input type="checkbox" className="qbo-checkbox" aria-label="Select receipt" checked={selected.has(receipt.id)} onChange={() => toggleRow(receipt.id)} />
+                    <input type="checkbox" className="qbo-checkbox" aria-label="Select receipt" checked={selected.has(receipt.id)} onMouseDown={keepShiftClick} onChange={(e) => tickReceipt(receipt.id, e.target.checked, e)} />
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-[13px] text-[var(--color-text-global)]">
                     <button type="button" onClick={() => handleView(receipt)} className="text-left hover:underline">
@@ -635,6 +654,11 @@ export function ReceiptsPage() {
                     )}
                   </td>
                   <td className="border-l border-l-dotted border-l-[var(--color-divider-tertiary)] p-2 align-top text-right">
+                    {tab === "review" ? (
+                      <button type="button" title="Start a vendor credit from this receipt" onClick={() => createVendorCredit(receipt)} className="mr-3 text-sm font-medium text-[var(--color-link-action)] hover:underline">
+                        Create vendor credit
+                      </button>
+                    ) : null}
                     <button type="button" onClick={() => handleDelete(receipt.id)} className="text-sm font-medium text-[var(--color-negative)] hover:underline">
                       Delete
                     </button>

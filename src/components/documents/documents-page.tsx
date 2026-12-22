@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
@@ -134,6 +135,22 @@ export function DocumentsPage({ kind }: { kind: DocumentKind }) {
   const setStatus = (document: NonPostingDocument, status: "OPEN" | "CLOSED") =>
     updateDocument(document.id, { status }).then(load).catch(fail("Could not change the status"));
 
+  // RightTool "PO Status Manager": filter by status and change many at once.
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const tickDoc = useRangeSelect(() => shown.map((d) => d.id), setTicked);
+  const shown = (documents ?? []).filter((d) => statusFilter === "ALL" || d.status === statusFilter);
+  async function batch(action: "OPEN" | "CLOSED" | "DELETE") {
+    const list = shown.filter((d) => ticked.has(d.id));
+    if (list.length === 0) return;
+    if (action === "DELETE" && !window.confirm(`Delete ${list.length} ${list.length === 1 ? config.title.toLowerCase() : config.plural.toLowerCase()}?`)) return;
+    let done = 0;
+    for (const d of list) { try { if (action === "DELETE") await deleteDocument(d.id); else await updateDocument(d.id, { status: action }); done += 1; } catch { /* counted below */ } }
+    setTicked(new Set());
+    await load();
+    toast(done === list.length ? { variant: "success", title: `${done} updated` } : { variant: "error", title: `${done} of ${list.length} updated` });
+  }
+
   function remove(document: NonPostingDocument) {
     if (!window.confirm(`Delete this ${config.title.toLowerCase()} for ${contactName(document.contactId)}?`)) return;
     deleteDocument(document.id).then(load).then(() => toast({ variant: "success", title: `${config.title} deleted` })).catch(fail("Could not delete it"));
@@ -147,10 +164,20 @@ export function DocumentsPage({ kind }: { kind: DocumentKind }) {
         <Button variant="primary" onClick={() => setEditing("new")}>Create {config.title.toLowerCase()}</Button>
       </div>
 
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        {(["ALL", "OPEN", "CLOSED"] as const).map((v) => <button key={v} type="button" aria-pressed={statusFilter === v} onClick={() => { setStatusFilter(v); setTicked(new Set()); }} className={`rounded-full border px-3 py-1 ${statusFilter === v ? "border-[var(--color-qbo-green)] font-medium text-[var(--color-text-global)]" : "border-[var(--color-divider-tertiary)]"}`}>{v === "ALL" ? "All" : v === "OPEN" ? "Open" : "Closed"}</button>)}
+        {ticked.size > 0 ? (<>
+          <span className="ml-3 font-medium">{ticked.size} selected</span>
+          <Button size="sm" variant="secondary" onClick={() => void batch("CLOSED")}>Close</Button>
+          <Button size="sm" variant="secondary" onClick={() => void batch("OPEN")}>Reopen</Button>
+          <Button size="sm" variant="secondary" onClick={() => void batch("DELETE")}>Delete</Button>
+        </>) : null}
+      </div>
       <div className="tw-override overflow-auto rounded-lg border border-[var(--color-divider-tertiary)]">
         <table className="w-full min-w-[800px] border-collapse text-sm">
           <thead className="header-table text-left uppercase tracking-wide">
             <tr>
+              <th className={`w-8 ${TH}`}><input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((d) => ticked.has(d.id))} onChange={(e) => setTicked(e.target.checked ? new Set(shown.map((d) => d.id)) : new Set())} /></th>
               <th className={TH}>Date</th>
               <th className={`border-l-custom ${TH}`}>No.</th>
               <th className={`border-l-custom ${TH}`}>{config.contact === "vendor" ? "Vendor" : "Customer"}</th>
@@ -162,9 +189,10 @@ export function DocumentsPage({ kind }: { kind: DocumentKind }) {
           </thead>
           <tbody className="content-table">
             {failed || documents === null || documents.length === 0 ? (
-              <tr><td colSpan={7} className="py-10 text-center text-[var(--color-text-primary)]">{failed ? "These couldn't be loaded. Refresh to try again." : documents === null ? "Loading…" : `No ${config.plural.toLowerCase()} yet.`}</td></tr>
-            ) : documents.map((document) => (
+              <tr><td colSpan={8} className="py-10 text-center text-[var(--color-text-primary)]">{failed ? "These couldn't be loaded. Refresh to try again." : documents === null ? "Loading…" : `No ${config.plural.toLowerCase()} yet.`}</td></tr>
+            ) : shown.map((document) => (
               <tr key={document.id} className="border-t border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]">
+                <td className="p-2 align-top"><input type="checkbox" aria-label="Select" checked={ticked.has(document.id)} onMouseDown={keepShiftClick} onChange={(e) => tickDoc(document.id, e.target.checked, e)} /></td>
                 <td className="p-2 align-top text-[13px] text-[var(--color-text-primary)]">{formatUsDate(document.docDate)}</td>
                 <td className={TD}>{document.docNumber || "--"}</td>
                 <td className={`${TD} font-medium`}>{contactName(document.contactId)}</td>

@@ -13,7 +13,10 @@ import { requestConfirmation } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { reReconcileValues } from "@/lib/accounting/reconcile-tools";
 import { createClient } from "@/lib/supabase/client";
+import { isCreditNormalCategory } from "@/modules/accounting/presentation/transaction-type-policy";
+import { localTodayIso } from "@/shared/utils/date";
 import { useCompany } from "@/lib/company/company-provider";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import {
@@ -290,14 +293,45 @@ export function ReconcilePage() {
       .finally(() => setSummaryHydrated(true));
   }, [view]);
 
+  // RightTool's Re-Reconcile: fills the ending date and balance (the last statement's when the books no longer match it,
+  // otherwise today's balance) and starts the reconciliation.
+  const [reReconciling, setReReconciling] = useState(false);
+  async function handleReReconcile() {
+    if (!accountId || !setup || !selectedAccount) return;
+    setReReconciling(true);
+    try {
+      const all = await services.registerService.listRegisterEntries(accountId);
+      const rows = all.filter((entry) => entry.status === "POSTED" && entry.reconcileStatus !== "R");
+      const values = reReconcileValues({
+        beginningBalance: setup.beginningBalance,
+        creditNormal: isCreditNormalCategory(selectedAccount.category),
+        rows,
+        today: localTodayIso(),
+        lastStatement: setup.lastStatementEndingDate && setup.lastStatementEndingBalance !== null ? { date: setup.lastStatementEndingDate, balance: setup.lastStatementEndingBalance } : null,
+        matchesLast: setup.beginningBalanceMatchesLastStatement
+      });
+      setStatementEndingDate(values.date);
+      setStatementEndingBalance(String(values.balance));
+      toast({ variant: "success", title: `Started with the ${values.source}`, description: `${values.date}, ${formatPlain(values.balance)}` });
+      startSession(values.date, String(values.balance));
+    } catch {
+      toast({ variant: "error", title: "Couldn't start the reconciliation" });
+    } finally {
+      setReReconciling(false);
+    }
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!accountId || !statementEndingDate || statementEndingBalance.trim() === "") return;
+    startSession(statementEndingDate, statementEndingBalance);
+  }
 
+  function startSession(endingDate: string, endingBalance: string) {
     const params = new URLSearchParams({
-      statementStartDate: setup?.lastStatementEndingDate ?? (selectedAccount ? selectedAccount.createdAt.slice(0, 10) : statementEndingDate),
-      statementEndingDate,
-      statementEndingBalance,
+      statementStartDate: setup?.lastStatementEndingDate ?? (selectedAccount ? selectedAccount.createdAt.slice(0, 10) : endingDate),
+      statementEndingDate: endingDate,
+      statementEndingBalance: endingBalance,
       statementBeginningBalance: String(beginningBalance)
     });
     if (adjustmentKind !== "none" && serviceChargeAmount.trim() !== "" && serviceChargeDate && serviceChargeExpenseAccountId) {
@@ -366,7 +400,12 @@ export function ReconcilePage() {
             ) : null}
 
             <div className={setup?.draft ? "hidden" : undefined}>
-              <p className="text-base text-[var(--color-text-global)]">Add the following information*</p>
+              <div className="flex items-center gap-4">
+                <p className="text-base text-[var(--color-text-global)]">Add the following information*</p>
+                <Button type="button" variant="secondary" onClick={() => void handleReReconcile()} disabled={reReconciling || !setup} title="Fills in the ending date and balance and starts: the last statement's if the books no longer match it, otherwise today's balance">
+                  {reReconciling ? "Starting…" : "Re-Reconcile"}
+                </Button>
+              </div>
               {setup?.lastReconciliationId && setup.lastStatementEndingDate ? (
                 <Link href={`/all-apps/reconcile/report/${setup.lastReconciliationId}`} className="mb-3 inline-block text-xs text-[var(--color-link-action)] hover:underline">
                   Last statement ending date {setup.lastStatementEndingDate}

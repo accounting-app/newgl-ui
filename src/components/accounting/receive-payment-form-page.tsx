@@ -1,5 +1,6 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { localTodayIso } from "@/shared/utils/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -403,8 +404,8 @@ export function ReceivePaymentFormPage() {
                   <input type="radio" name="pay-mode" checked={!charge} onChange={() => setCharge(false)} className="mt-1 h-5 w-5 accent-[var(--color-ui-primary)]" />
                   <span><span className="block text-lg text-[var(--color-text-global)]">Record payment</span><span className="text-sm">Received via check, cash, other</span></span>
                 </label>
-                <label className="flex cursor-pointer items-start gap-3">
-                  <input type="radio" name="pay-mode" checked={charge} onChange={() => setCharge(true)} className="mt-1 h-5 w-5 accent-[var(--color-ui-primary)]" />
+                <label title={externalServices.payments ? undefined : OFF_REASON.payments} className={`flex items-start gap-3 ${externalServices.payments ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
+                  <input type="radio" name="pay-mode" checked={charge} disabled={!externalServices.payments} onChange={() => setCharge(true)} className="mt-1 h-5 w-5 accent-[var(--color-ui-primary)]" />
                   <span>
                     <span className="flex items-center gap-2 text-lg text-[var(--color-text-global)]">Charge new payment <CircleHelp className="h-5 w-5 text-[var(--color-icon-secondary)]" aria-hidden="true" /></span>
                     <span className="text-sm">Process a card or ACH bank transfer</span>

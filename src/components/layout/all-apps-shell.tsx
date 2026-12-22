@@ -1,5 +1,6 @@
 "use client";
 
+import { loadOptions } from "@/lib/display-options";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
@@ -167,6 +168,7 @@ function AllAppsSidebar({ onCollapse, activePath }: { onCollapse: () => void; ac
                         key={`${item.href}-${item.label}`}
                         href={item.href}
                         aria-current={active ? "page" : undefined}
+                        onClick={() => { if (loadOptions().autoCloseNav) onCollapse(); }}
                         className={`flex items-center gap-2.5 rounded-lg py-2 pl-8 pr-2 text-sm font-medium transition-colors ${
                           active
                             ? "bg-[var(--color-action-passive-subtle-active)] text-[var(--color-text-global)]"

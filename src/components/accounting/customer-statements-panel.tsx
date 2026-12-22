@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { buildStatement, nextStatementNumber, STATEMENT_TYPE_LABELS, type StatementInvoice, type StatementType } from "@/lib/accounting/customer-statement";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
+import { externalServices } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { printHtml } from "@/lib/print/transaction-print";
 import { statementHtml } from "@/lib/print/statement-print";
@@ -139,7 +140,7 @@ export function CustomerStatementsPanel({
                 <td className="px-3 py-3">{STATEMENT_TYPE_LABELS[s.type]}</td>
                 <td className="px-3 py-3">
                   <button type="button" onClick={() => print(s)} className={LINK}>Print</button>
-                  <button type="button" onClick={() => email(s)} className={`${LINK} ml-4`}>Send</button>
+                  <button type="button" disabled={!externalServices.email} title={externalServices.email ? undefined : "Email sending isn't switched on yet."} onClick={() => email(s)} className={`${LINK} ml-4 disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline`}>Send</button>
                   <button type="button" onClick={() => setAll(all.filter((x) => x.id !== s.id))} className={`${LINK} ml-4`}>Delete</button>
                 </td>
               </tr>

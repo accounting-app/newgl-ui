@@ -7,6 +7,7 @@ import { AccountSelector } from "@/components/bank-register/account-selector";
 import { RegisterTable } from "@/components/bank-register/register-table";
 import { getRegisterTitle } from "@/components/bank-register/register-title";
 import type { SelectFieldOption } from "@/components/bank-register/select-field";
+import { BulkCreateModal } from "@/components/bank-register/bulk-create-modal";
 import { ImportModal } from "@/components/csv-import/import-modal";
 import { RegisterHeaderActions } from "@/components/bank-register/register-header-actions";
 import { JournalEntryModal } from "@/components/bank-register/journal-entry-modal";
@@ -71,9 +72,13 @@ function BankRegisterLayoutInner() {
   // "Reconciled through <date>" + "Show Unreconciled Only", as in RT's register header.
   const [reconciledThrough, setReconciledThrough] = useState<string | null>(null);
   const [unreconciledOnly, setUnreconciledOnly] = useState(false);
+  // RightTool's preset: unreconciled transactions dated on or before the last reconciled date, oldest first.
+  const [behindStatementOnly, setBehindStatementOnly] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
 
   useEffect(() => {
     setUnreconciledOnly(false);
+    setBehindStatementOnly(false);
     if (!selectedAccountId) {
       setReconciledThrough(null);
       return;
@@ -92,8 +97,13 @@ function BankRegisterLayoutInner() {
   }, [selectedAccountId]);
 
   const visibleEntries = useMemo(
-    () => (unreconciledOnly ? entries.filter((entry) => entry.reconcileStatus !== "R") : entries),
-    [entries, unreconciledOnly]
+    () =>
+      behindStatementOnly && reconciledThrough
+        ? entries.filter((entry) => entry.reconcileStatus !== "R" && entry.date <= reconciledThrough)
+        : unreconciledOnly
+          ? entries.filter((entry) => entry.reconcileStatus !== "R")
+          : entries,
+    [entries, unreconciledOnly, behindStatementOnly, reconciledThrough]
   );
   const reconciledThroughLabel = reconciledThrough
     ? `${reconciledThrough.slice(5, 7)}/${reconciledThrough.slice(8, 10)}/${reconciledThrough.slice(0, 4)}`
@@ -248,6 +258,16 @@ function BankRegisterLayoutInner() {
               <button type="button" onClick={() => setUnreconciledOnly((current) => !current)} className="text-[var(--color-link-text)] hover:underline">
                 {unreconciledOnly ? "Show All" : "Show Unreconciled Only"}
               </button>
+              {reconciledThrough ? (
+                <button type="button" title="Unreconciled transactions on or before the last reconciled date, oldest first" onClick={() => { setBehindStatementOnly((v) => !v); setUnreconciledOnly(false); }} className="text-[var(--color-link-text)] hover:underline">
+                  {behindStatementOnly ? "Show All" : "Unreconciled before last statement"}
+                </button>
+              ) : null}
+              {selectedAccountId ? (
+                <button type="button" onClick={() => setIsBulkOpen(true)} className="text-[var(--color-link-text)] hover:underline">
+                  Bulk create
+                </button>
+              ) : null}
             </p>
           }
           entries={visibleEntries}
@@ -296,6 +316,8 @@ function BankRegisterLayoutInner() {
         onImportTransactions={importTransactions}
         onSessionChange={setSavedImportRowCount}
       />
+
+      <BulkCreateModal open={isBulkOpen} onClose={() => setIsBulkOpen(false)} mainAccountId={selectedAccountId ?? ""} accounts={accounts.map((a) => ({ id: a.id, name: a.name }))} onImport={importTransactions} />
 
       <JournalEntryModal
         open={isJournalEntryModalOpen}

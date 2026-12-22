@@ -16,10 +16,10 @@ import {
 } from "@/constants/ui";
 import { REPORT_NAV_ITEMS } from "@/constants/reports";
 import type { ReportType } from "@/constants/reports";
-import { buildHierarchyRowsMulti, neededParentNames } from "@/lib/accounting/account-hierarchy";
+import { buildHierarchyRowsMulti, neededParentNames, type HierarchyRow } from "@/lib/accounting/account-hierarchy";
 import type { ReportValueColumn } from "@/components/reports/report-account-rows";
 import { ReportSection } from "@/components/reports/report-section";
-import { ReportAccountRows, ReportFormatContext, type FormatValue } from "@/components/reports/report-account-rows";
+import { ReportAccountRows, ReportFormatContext, ReportRowMenuContext, ReportRowNotesContext, ReportSortContext, type FormatValue } from "@/components/reports/report-account-rows";
 import { ProfitLossTable } from "@/components/reports/profit-loss-table";
 import { ReportHeaderBar } from "@/components/reports/report-header-bar";
 import { removeReport, reportsOfType, saveReport, type SavedReport } from "@/lib/reports/saved-reports";
@@ -27,6 +27,8 @@ import { ReportCardToolbar, type Density } from "@/components/reports/report-car
 import { ReportCustomizePanel } from "@/components/reports/report-customize-panel";
 import { useManagementReports } from "@/lib/reports/use-management-reports";
 import { useToast } from "@/components/ui/toast/toast-context";
+import { stepRangeWithMemory, type StepMemory } from "@/lib/accounting/report-period";
+import { getReconciliationSetup } from "@/lib/services/reconciliation-service";
 import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, localId } from "@/lib/local-store/use-local-collection";
 import { useCustomers } from "@/lib/hooks/use-customers";
@@ -44,6 +46,8 @@ import { DEFAULT_REPORT_SETTINGS, formatReportAmount, preparedText, type ReportS
 import { rowsToCsv, rowsToTsv, tableToRows } from "@/lib/reports/table-export";
 import { getTransactionsForAccount } from "@/lib/accounting/drill-down";
 import type { DrillTransaction } from "@/lib/accounting/drill-down";
+import { isCreditNormalCategory } from "@/modules/accounting/presentation/transaction-type-policy";
+import { loadOptions } from "@/lib/display-options";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, LedgerPosting, Transaction } from "@/modules/accounting/domain/models";
@@ -266,7 +270,10 @@ function formatAsRange(from: string, to: string): string {
       year: "numeric"
     })}`;
   }
-  return from || to;
+  const single = from || to;
+  return /^\d{4}-\d{2}-\d{2}$/.test(single)
+    ? new Date(`${single}T00:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+    : single;
 }
 
 /**
@@ -622,9 +629,11 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [toDate, setToDate] = useState(() =>
     parseReportPeriod(searchParams) === "custom" ? searchParams.get("to") ?? "" : ""
   );
-  const [accountingMethod, setAccountingMethod] = useState<AccountingMethod>(() =>
-    parseAccountingMethod(searchParams)
-  );
+  const [accountingMethod, setAccountingMethod] = useState<AccountingMethod>(() => {
+    if (!searchParams.get("accountingMethod") && typeof window !== "undefined") { const p = loadOptions().reportPreset; if (p.enabled) return p.method; }
+    return parseAccountingMethod(searchParams);
+  });
+  // (the preset's dates, comparison and collapse apply once, when the report first loads without its own dates)
   const [displayColumnsBy, setDisplayColumnsBy] = useState<string>(() => parseDisplayColumnsBy(searchParams));
   const [compareTo, setCompareTo] = useState<string>(() => parseCompareTo(searchParams));
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -641,12 +650,39 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   });
   const [collapsedAccounts, setCollapsedAccounts] = useState<Set<string>>(new Set());
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
-  const [settings, setSettings] = useState<ReportSettings>(DEFAULT_REPORT_SETTINGS);
+  const drillOldestFirst = useMemo(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.drillOldestFirst), []);
+  const drillDebitCredit = useMemo(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.drillDebitCredit), []);
+  const drillHide = useMemo(() => (typeof window === "undefined" ? [] : loadOptions().reportPreset.drillHide), []);
+  // RightTool report presets (Options page): the defaults a report opens with.
+  const reportPreset = useMemo(() => (typeof window === "undefined" ? null : loadOptions().reportPreset), []);
+  const [settings, setSettings] = useState<ReportSettings>(() => (reportPreset?.enabled ? { ...DEFAULT_REPORT_SETTINGS, data: { ...DEFAULT_REPORT_SETTINGS.data, negativeRed: reportPreset.negativeRed, negative: reportPreset.negative, showRows: reportPreset.showRows, showColumns: reportPreset.showColumns, decimals: reportPreset.decimals } } : DEFAULT_REPORT_SETTINGS));
   const [customizing, setCustomizing] = useState(false);
   const [, setManagementReports] = useManagementReports();
   const [density, setDensity] = useState<Density>("compact");
   const [zoom, setZoom] = useState(100);
   const [tick, setTick] = useState(0);
+  const [sortDesc, setSortDesc] = useState(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.enabled && loadOptions().reportPreset.sortTotalDesc));
+  // RightTool "Batch edit inside reports": tick drill-down rows, then change their memo or payee together.
+  const [pickedTxns, setPickedTxns] = useState<Set<string>>(new Set());
+  const [batchField, setBatchField] = useState<"memo" | "payee">("memo");
+  const [batchText, setBatchText] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
+  async function applyBatchEdit() {
+    setBatchBusy(true);
+    let done = 0;
+    for (const id of pickedTxns) {
+      try {
+        const t = await services.transactionService.getTransactionById(id);
+        await services.transactionService.updateTransaction(id, { transactionDate: t.transactionDate, dueDate: t.dueDate, referenceNumber: t.referenceNumber, memo: batchField === "memo" ? batchText : t.memo, payee: batchField === "payee" ? batchText : t.payee, accountLabel: t.accountLabel, paymentMethod: t.paymentMethod, details: t.details, sourceAccountId: t.sourceAccountId, postings: t.postings } as never);
+        done += 1;
+      } catch { /* counted below */ }
+    }
+    setBatchBusy(false);
+    toast(done === pickedTxns.size ? { variant: "success", title: `${done} transaction${done === 1 ? "" : "s"} updated` } : { variant: "error", title: `Updated ${done} of ${pickedTxns.size}` });
+    setPickedTxns(new Set());
+    setBatchText("");
+    setTick((n) => n + 1);
+  }
   // Set after the first render: the time differs between the server and the browser.
   const [generatedAt, setGeneratedAt] = useState<Date | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -681,11 +717,24 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     setCollapsedAccounts(new Set());
   }
 
-  function stepYear(delta: number) {
-    const base = fromDate ? Number(fromDate.slice(0, 4)) : new Date().getFullYear();
+  // RightTool's landscape print: a one-off page rule that goes away again after printing.
+  function printLandscape() {
+    const style = document.createElement("style");
+    style.textContent = "@page { size: landscape; }";
+    document.head.append(style);
+    const cleanup = () => { style.remove(); window.removeEventListener("afterprint", cleanup); };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+  }
+
+  const stepMemory = useRef<StepMemory>(null);
+  function stepPeriod(delta: number) {
+    if (!fromDate || !toDate) return;
+    const next = stepRangeWithMemory(fromDate, toDate, reportPeriod, delta, stepMemory.current);
+    stepMemory.current = next.memory;
     setReportPeriod("custom");
-    setFromDate(`${base + delta}-01-01`);
-    setToDate(`${base + delta}-12-31`);
+    setFromDate(next.from);
+    setToDate(next.to);
   }
 
   useEffect(() => {
@@ -720,6 +769,25 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     router.replace(url, { scroll: false });
   }, [reportQueryString, reportType, router]);
 
+  // RightTool "Run Presets": put the dates, comparison, number format and collapse from the Options page on this report now.
+  function runReportPreset() {
+    const p = loadOptions().reportPreset;
+    if (p.period === "rolling_12") {
+      const end = new Date(); end.setDate(0); // last day of last month
+      const start = new Date(end.getFullYear(), end.getMonth() - 11, 1);
+      setReportPeriod("custom"); setFromDate(isoDate(start)); setToDate(isoDate(end));
+    } else if (p.period) handlePeriodChange(p.period);
+    setSortDesc(p.sortTotalDesc);
+    setDensity(p.density);
+    setZoom(p.zoom);
+    if (p.note.trim() && !reportNotes[reportType]) setReportNotes((cur) => ({ ...cur, [reportType]: p.note.trim() }));
+    setCompareTo(p.compareTo);
+    setAccountingMethod(p.method);
+    setSettings((cur) => ({ ...cur, data: { ...cur.data, negativeRed: p.negativeRed, negative: p.negative, showRows: p.showRows, showColumns: p.showColumns, decimals: p.decimals } }));
+    setOpenSections((cur) => Object.fromEntries(Object.keys(cur).map((k) => [k, !p.collapseRows])));
+    toast({ variant: "success", title: "Report preset applied", description: "Change the preset on the Options page." });
+  }
+
   function handlePeriodChange(value: string) {
     const preset = value as ReportPeriodPreset;
     setReportPeriod(preset);
@@ -738,6 +806,15 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     setReportPeriod("custom");
     setToDate(value);
   }
+
+  // RightTool right-click on a number: view the transactions, or open that account's register.
+  const [rowMenu, setRowMenu] = useState<{ row: HierarchyRow; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!rowMenu) return;
+    const close = () => setRowMenu(null);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [rowMenu]);
 
   const accountById = useMemo(() => {
     const map = new Map<string, Account>();
@@ -967,12 +1044,23 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     if (!drillSection) return new Map();
     const map = new Map<string, DrillTransaction[]>();
     for (const row of drillSection.rows) {
-      map.set(row.name, getTransactionsForAccount(row.name, postings, accounts, fromDate, toDate));
+      const list = getTransactionsForAccount(row.name, postings, accounts, fromDate, toDate);
+      map.set(row.name, drillOldestFirst ? [...list].sort((a, b) => a.date.localeCompare(b.date)) : list);
     }
     return map;
-  }, [drillSection, postings, accounts, fromDate, toDate]);
+  }, [drillSection, postings, accounts, fromDate, toDate, drillOldestFirst]);
 
   const isPl = reportType === "profit_loss";
+  // RightTool "Reconcile dates in Balance Sheet": the last statement date next to each bank and card account.
+  const [reconciledNotes, setReconciledNotes] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    if (isPl) return setReconciledNotes(new Map());
+    let cancelled = false;
+    const targets = accounts.filter((a) => a.category === "BANK" || a.category === "CREDIT_CARD");
+    Promise.all(targets.map((a) => getReconciliationSetup(a.id).then((s) => [a.name, s.lastStatementEndingDate ? `reconciled through ${s.lastStatementEndingDate.slice(5, 7)}/${s.lastStatementEndingDate.slice(8, 10)}/${s.lastStatementEndingDate.slice(0, 4)}` : "never reconciled"] as const).catch(() => null)))
+      .then((pairs) => { if (!cancelled) setReconciledNotes(new Map(pairs.filter((p): p is readonly [string, string] => p !== null))); });
+    return () => { cancelled = true; };
+  }, [isPl, accounts]);
   const companyName = activeCompany ? activeCompany.label || activeCompany.name : "";
   const basisLabel = isPl && accountingMethod === "cash" ? "Cash basis" : "Accrual basis";
   const { visual } = settings;
@@ -1048,6 +1136,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         {!isPl && filteredBy === "class" ? " Class is recorded on lines only, so a Balance Sheet by class need not balance." : ""}
       </p>
     ) : null}
+    {loadOptions().reportPreset.footnote.trim() ? <p data-testid="report-footnote" className="mt-4 text-sm italic text-[var(--color-text-primary)] print:hidden">{loadOptions().reportPreset.footnote}</p> : null}
     {reportNotes[reportType] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{reportNotes[reportType]}</p> : null}
     {noteOpen ? (
       <div className="mt-6 print:hidden">
@@ -1097,6 +1186,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   return (
     <ReportSettingsContext.Provider value={settings}>
     <ReportFormatContext.Provider value={formatRow}>
+    <ReportRowNotesContext.Provider value={reconciledNotes}>
+    <ReportRowMenuContext.Provider value={(row, x, y) => setRowMenu({ row, x, y })}>
+    <ReportSortContext.Provider value={sortDesc}>
     <main className="tw-override main bg-[var(--color-container-background-primary)] text-sm text-[var(--color-text-primary)]">
       <ReportHeaderBar
         period={reportPeriod}
@@ -1105,7 +1197,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         onPeriod={handlePeriodChange}
         onFrom={handleFromChange}
         onTo={handleToChange}
-        onStepYear={stepYear}
+        onStep={stepPeriod}
         method={isPl ? accountingMethod : undefined}
         onMethod={isPl ? setAccountingMethod : undefined}
         moreOptions={
@@ -1124,7 +1216,12 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           { label: "Export Report to CSV", onSelect: exportCsv },
           { label: allCollapsed ? "Expand All Rows" : "Collapse All Rows", onSelect: toggleAllSections },
           { label: "Copy Report to Clipboard", onSelect: () => void copyReport() },
-          { label: "Print", onSelect: () => window.print() }
+          { label: "Print", onSelect: () => window.print() },
+          { label: "Print Landscape", onSelect: () => printLandscape() },
+          { label: "Run my report preset", onSelect: runReportPreset },
+          { label: sortDesc ? "Sort accounts A to Z" : "Sort accounts by total (biggest first)", onSelect: () => setSortDesc((v) => !v) },
+          { label: settings.visual.totalColumn ? "Hide Total column" : "Show Total column", onSelect: () => setSettings({ ...settings, visual: { ...settings.visual, totalColumn: !settings.visual.totalColumn } }) },
+          { label: isPl ? "Open Balance Sheet (same dates)" : "Open Profit and Loss (same dates)", onSelect: () => router.push(`${isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}${reportQueryString ? `?${reportQueryString}` : ""}`) }
         ]}
         onCustomize={() => setCustomizing(true)}
         presets={reportsOfType(savedReports, reportType).map((r) => ({ id: r.id, name: r.name }))}
@@ -1145,6 +1242,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           setDensity(saved.density);
         }}
         onDeletePreset={(id) => setSavedReports((current) => removeReport(current, id))}
+        onRenamePreset={(id, name) => setSavedReports((current) => current.map((r) => (r.id === id ? { ...r, name } : r)))}
+        onUpdatePreset={(id) => { setSavedReports((current) => current.map((r) => (r.id === id ? { ...r, state: { reportPeriod, fromDate, toDate, accountingMethod, displayColumnsBy, compareTo, settings, density } } : r))); toast({ variant: "success", title: "Saved report updated" }); }}
       >
         {tabs}
       </ReportHeaderBar>
@@ -1188,6 +1287,15 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
               <span className="text-sm font-medium text-[var(--color-text-primary)]">{drillSection.label}</span>
             </div>
 
+            {pickedTxns.size > 0 ? (
+              <div className="mb-4 flex flex-wrap items-center gap-3 rounded border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-3 py-2 text-sm">
+                <span className="font-medium">{pickedTxns.size} selected</span>
+                <select aria-label="Field to change" value={batchField} onChange={(e) => setBatchField(e.target.value as "memo" | "payee")} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2"><option value="memo">Set memo to</option><option value="payee">Set payee to</option></select>
+                <input aria-label="New text" value={batchText} onChange={(e) => setBatchText(e.target.value)} className="h-8 w-64 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2" />
+                <button type="button" disabled={batchBusy} onClick={() => void applyBatchEdit()} className="rounded border border-[var(--color-divider-tertiary)] px-3 py-1 font-medium hover:bg-[var(--color-container-background-secondary)] disabled:opacity-50">{batchBusy ? "Applying..." : "Apply"}</button>
+                <button type="button" onClick={() => setPickedTxns(new Set())} className="text-[var(--color-link-text)] hover:underline">Clear</button>
+              </div>
+            ) : null}
             {/* One block per account in the section */}
             {drillSection.rows.map((row) => {
               const txns = drillSectionTransactions.get(row.name) ?? [];
@@ -1206,30 +1314,33 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
                     <table className="w-full border-collapse text-sm">
                       <thead>
                         <tr className="border-b border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)]">
-                          <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Date</th>
-                          <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Description</th>
-                          <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Ref #</th>
-                          <th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Amount</th>
+                          <th className="w-8 px-3 py-1" />
+                          {drillHide.includes("date") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Date</th>}
+                          {drillHide.includes("description") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Description</th>}
+                          {drillHide.includes("ref") ? null : <th className="px-3 py-1 text-left font-medium text-[var(--color-text-primary)]">Ref #</th>}
+                          {drillDebitCredit ? <><th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Debit</th><th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Credit</th></> : <th className="px-3 py-1 text-right font-medium text-[var(--color-text-primary)]">Amount</th>}
                         </tr>
                       </thead>
                       <tbody>
                         {txns.map((txn) => (
                           <tr key={txn.transactionId} className="border-b border-[var(--color-container-background-secondary)]">
-                            <td className="px-3 py-1 text-[var(--color-text-primary)]">{formatDate(txn.date)}</td>
-                            <td className="px-3 py-1 text-[var(--color-text-primary)]">{txn.memo || "—"}</td>
-                            <td className="px-3 py-1 text-[var(--color-text-disabled)]">{txn.referenceNumber || "—"}</td>
-                            <td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{formatMoney(Math.abs(txn.amount))}</td>
+                            <td className="px-3 py-1"><input type="checkbox" aria-label="Select transaction" checked={pickedTxns.has(txn.transactionId)} onChange={() => setPickedTxns((cur) => { const next = new Set(cur); if (next.has(txn.transactionId)) next.delete(txn.transactionId); else next.add(txn.transactionId); return next; })} /></td>
+                            {drillHide.includes("date") ? null : <td className="px-3 py-1 text-[var(--color-text-primary)]">{formatDate(txn.date)}</td>}
+                            {drillHide.includes("description") ? null : <td className="px-3 py-1 text-[var(--color-text-primary)]">{txn.memo || "—"}</td>}
+                            {drillHide.includes("ref") ? null : <td className="px-3 py-1 text-[var(--color-text-disabled)]">{txn.referenceNumber || "—"}</td>}
+                            {drillDebitCredit ? (() => { const creditNormal = isCreditNormalCategory(accounts.find((a) => a.name === row.name)?.category ?? "BANK"); const debit = creditNormal ? txn.amount < 0 : txn.amount > 0; return <><td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{debit ? formatMoney(Math.abs(txn.amount)) : ""}</td><td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{debit ? "" : formatMoney(Math.abs(txn.amount))}</td></>; })() : <td className="px-3 py-1 text-right text-[var(--color-text-primary)]">{formatMoney(Math.abs(txn.amount))}</td>}
                           </tr>
                         ))}
                       </tbody>
                       <tfoot>
                         <tr className="border-t border-[var(--color-divider-tertiary)]">
-                          <td colSpan={3} className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">
+                          <td colSpan={4 - drillHide.length} className="px-3 py-1 font-semibold text-[var(--color-text-primary)]">
                             Total
                           </td>
                           <td className="px-3 py-1 text-right font-semibold text-[var(--color-text-primary)]">
                             {formatMoney(Math.abs(row.amount))}
                           </td>
+                          {drillDebitCredit ? <td /> : null}
                         </tr>
                       </tfoot>
                     </table>
@@ -1455,6 +1566,19 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         />
       ) : null}
     </main>
+    {rowMenu ? (() => {
+      const account = accounts.find((a) => a.name === rowMenu.row.label || a.name === rowMenu.row.fullName);
+      return (
+        <ul role="menu" style={{ left: Math.min(rowMenu.x, window.innerWidth - 220), top: rowMenu.y }} className="fixed z-[200] w-52 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-1 text-sm shadow-lg">
+          <li className="px-3 py-1 text-xs text-[var(--color-icon-secondary)]">{rowMenu.row.label}</li>
+          {account ? <li><button type="button" role="menuitem" onClick={() => router.push(`/register?accountId=${account.id}`)} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-action-passive-subtle-hover)]">Open register</button></li> : <li className="px-3 py-1.5 text-[var(--color-icon-secondary)]">No register for this row</li>}
+          <li><button type="button" role="menuitem" onClick={() => window.open(account ? `/register?accountId=${account.id}` : "#", "_blank")} disabled={!account} className="block w-full px-3 py-1.5 text-left hover:bg-[var(--color-action-passive-subtle-hover)] disabled:opacity-40">Open register in a new tab</button></li>
+        </ul>
+      );
+    })() : null}
+    </ReportSortContext.Provider>
+    </ReportRowMenuContext.Provider>
+    </ReportRowNotesContext.Provider>
     </ReportFormatContext.Provider>
     </ReportSettingsContext.Provider>
   );

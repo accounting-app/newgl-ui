@@ -1,5 +1,6 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -273,6 +274,7 @@ function ChartOfAccountsMain() {
   );
   const allSelected = shownAccountIds.length > 0 && shownAccountIds.every((id) => selectedIds.has(id));
   const someSelected = shownAccountIds.some((id) => selectedIds.has(id));
+  const tickSelected = useRangeSelect(shownAccountIds, setSelectedIds);
   function toggleSelected(id: string) {
     setSelectedIds((current) => {
       const next = new Set(current);
@@ -717,7 +719,8 @@ function ChartOfAccountsMain() {
         </button>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* RightTool "frozen header row": the table scrolls inside this box so the column headings stay in view. */}
+      <div className="max-h-[calc(100vh-14rem)] overflow-auto">
         <table className={`w-full min-w-[1000px] table-fixed border-collapse text-sm ${hiddenColumns.map((id) => CHART_COLUMN_HIDE[id]).join(" ")}`}>
           <colgroup>
             <col style={{ width: "2.8%" }} />
@@ -729,7 +732,7 @@ function ChartOfAccountsMain() {
             <col style={{ width: "10%" }} />
           </colgroup>
           <thead className="text-left text-[var(--color-text-global)]">
-            <tr className="border-b border-[var(--color-table-divider-strong)] [&>th]:h-12 [&>th]:px-[10px] [&>th]:py-0 [&>th]:text-[15px] [&>th]:font-semibold">
+            <tr className="border-b border-[var(--color-table-divider-strong)] [&>th]:sticky [&>th]:top-0 [&>th]:z-10 [&>th]:bg-[var(--color-container-background-primary)] [&>th]:h-12 [&>th]:px-[10px] [&>th]:py-0 [&>th]:text-[15px] [&>th]:font-semibold">
               <th className="pl-0">
                 <input
                   type="checkbox"
@@ -785,7 +788,7 @@ function ChartOfAccountsMain() {
                     batchDrafts={batchDrafts}
                     onBatchDraftChange={(id, value) => setBatchDrafts((current) => ({ ...current, [id]: value }))}
                     selectedIds={selectedIds}
-                    onToggleSelected={toggleSelected}
+                    onToggleSelected={tickSelected}
                     onRemember={rememberLast}
                   />
                 )
@@ -839,7 +842,7 @@ function SectionRows({
   batchDrafts: Record<string, string>;
   onBatchDraftChange: (accountId: string, value: string) => void;
   selectedIds: Set<string>;
-  onToggleSelected: (accountId: string) => void;
+  onToggleSelected: (accountId: string, wanted: boolean, event: { nativeEvent?: Event }) => void;
   onRemember: (accountId: string) => void;
 }) {
   return (
@@ -856,7 +859,8 @@ function SectionRows({
                 aria-label={`Select ${row.label}`}
                 disabled={!account}
                 checked={account ? selectedIds.has(account.id) : false}
-                onChange={() => account && onToggleSelected(account.id)}
+                onMouseDown={keepShiftClick}
+                onChange={(event) => account && onToggleSelected(account.id, event.target.checked, event)}
               />
             </td>
             <td className="border-l border-[var(--color-table-divider)] px-[10px] py-0 align-middle text-sm leading-[21px]">

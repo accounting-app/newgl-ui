@@ -1,5 +1,6 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { SuggestField, useUsedDetails } from "@/components/accounting/tags-field";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { OrderChecksLink } from "@/components/accounting/order-checks-link";
@@ -343,11 +344,12 @@ export function TransactionFormModal({
             <div
               className="flex gap-3"
               onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files?.[0]; if (file) void runAutofill(file); }}
+              onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files?.[0]; if (file && externalServices.ai) void runAutofill(file); }}
             >
               <button
                 type="button"
-                disabled={autofilling}
+                disabled={autofilling || !externalServices.ai}
+                title={externalServices.ai ? undefined : OFF_REASON.ai}
                 onClick={() => autofillInput.current?.click()}
                 className="flex flex-1 flex-col items-center gap-2 rounded-lg border border-dashed border-[var(--color-divider-tertiary)] py-4 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-table-row-hover)] disabled:cursor-wait disabled:opacity-60"
               >

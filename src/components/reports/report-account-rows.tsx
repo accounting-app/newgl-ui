@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { filterCollapsed } from "@/lib/accounting/account-hierarchy";
+import { filterCollapsed, sortRowsByTotalDesc } from "@/lib/accounting/account-hierarchy";
 import type { HierarchyRow, HierarchyRowWithValues } from "@/lib/accounting/account-hierarchy";
 
 export type ReportValueColumn = { key: string; format: "money" | "percent" };
@@ -10,6 +10,13 @@ export type ReportValueColumn = { key: string; format: "money" | "percent" };
 export type FormatValue = (value: number, format: "money" | "percent") => { text: string; negative: boolean };
 /** A report that wraps its tables in this provider has every account row written the same way (Customize settings). */
 export const ReportFormatContext = createContext<FormatValue | null>(null);
+
+/** A short note shown after an account's name (the Balance Sheet's "reconciled through" dates), keyed by the row's full name. */
+/** RightTool right-click on a report number: the page shows a small menu for that row. */
+export const ReportRowMenuContext = createContext<((row: HierarchyRow, x: number, y: number) => void) | null>(null);
+/** RightTool "Sort Total Descending": biggest account first within each group. */
+export const ReportSortContext = createContext(false);
+export const ReportRowNotesContext = createContext<ReadonlyMap<string, string>>(new Map());
 
 type ReportAccountRowsProps = {
   rows: HierarchyRow[] | HierarchyRowWithValues[];
@@ -71,9 +78,13 @@ export function ReportAccountRows({
   columns,
   formatValue: formatProp,
 }: ReportAccountRowsProps) {
+  const notes = useContext(ReportRowNotesContext);
+  const openMenu = useContext(ReportRowMenuContext);
+  const menuProps = (row: HierarchyRow) => (openMenu ? { onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMenu(row, e.clientX, e.clientY); } } : {});
   const fromContext = useContext(ReportFormatContext);
   const formatValue = formatProp ?? fromContext ?? undefined;
-  const visible = filterCollapsed(rows, collapsedNames);
+  const sortDesc = useContext(ReportSortContext);
+  const visible = filterCollapsed(sortDesc ? sortRowsByTotalDesc(rows as HierarchyRowWithValues[]) : rows, collapsedNames);
   const show = (value: number, format: "money" | "percent") => formatValue?.(value, format) ?? { text: formatCell(value, format), negative: false };
   const red = (negative: boolean) => (negative ? "text-red-600" : "");
 
@@ -103,9 +114,10 @@ export function ReportAccountRows({
                     <ChevronDown className="h-3 w-3 shrink-0 text-[var(--color-icon-secondary)]" />
                   )}
                   {row.label}
+                  {notes.get(row.fullName) ? <span className="ml-2 text-xs text-[var(--color-icon-secondary)]">{notes.get(row.fullName)}</span> : null}
                 </button>
               ) : (
-                <span className="flex items-center gap-1">{row.label}</span>
+                <span className="flex items-center gap-1">{row.label}{notes.get(row.fullName) ? <span className="ml-2 text-xs text-[var(--color-icon-secondary)]">{notes.get(row.fullName)}</span> : null}</span>
               )}
             </td>
             {columns ? (
@@ -115,6 +127,7 @@ export function ReportAccountRows({
                     <button
                       type="button"
                       onClick={() => onDrillAmount(row)}
+                      {...menuProps(row)}
                       aria-label={`View transactions for ${row.label}`}
                       className="text-[var(--color-link-text)] hover:underline"
                     >
@@ -132,6 +145,7 @@ export function ReportAccountRows({
                 <button
                   type="button"
                   onClick={() => onDrillAmount(row)}
+                  {...menuProps(row)}
                   aria-label={`View transactions for ${row.label}`}
                   className="text-[var(--color-link-text)] hover:underline"
                 >

@@ -1,7 +1,8 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { PAGE_TITLE_CLASS, PageBreadcrumb } from "@/components/layout/page-header";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Image as ImageIcon, Maximize2, X, Package, Pencil, Printer, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { adjustProductQuantity, type CreateProductInput, type ProductOrService, type UpdateProductInput } from "@/lib/services/products-services-service";
 import { useCompany } from "@/lib/company/company-provider";
-import { AdjustQuantityModal, ItemAuditLogModal } from "@/components/sales/item-dialogs";
+import { AdjustQuantityModal, BulkAdjustQuantitiesModal, ItemAuditLogModal } from "@/components/sales/item-dialogs";
 import { ItemFormPanel, type ItemKind } from "@/components/sales/item-form-panel";
 import { useSalesData } from "@/components/sales/use-sales-data";
 
@@ -64,8 +65,12 @@ export function ProductsServicesPage() {
   const { items: vendors } = useVendors();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Ids in the order shown, for Shift-click ranges. The hook sits up here, above the early returns below.
+  const shownIds = useRef<string[]>([]);
+  const tickItem = useRangeSelect(() => shownIds.current, setSelected);
   const [showBatch, setShowBatch] = useState(false);
   const [adjusting, setAdjusting] = useState<ProductOrService | null>(null);
+  const [bulkAdjustOpen, setBulkAdjustOpen] = useState(false);
   const [auditFor, setAuditFor] = useState<ProductOrService | null>(null);
   const [kind, setKind] = useState<ItemKind>("SERVICE");
   // QBO's address (/items?jobId=sales-payments&itemId=new&itemType=SERVICE) and "Add product or service" open the form straight away.
@@ -173,6 +178,7 @@ export function ProductsServicesPage() {
   const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.id));
   const visibleColumns = view.columns.filter((c) => c.on).map((c) => c.key);
   const listData = (): ListData => ({ title: "Products & services", columns: visibleColumns.map((k) => COLUMN_LABEL[k]), rows: filtered.map((i) => visibleColumns.map((k) => cellText[k](i))) });
+  shownIds.current = shown.map((i) => i.id);
   const toggle = (id: string) => setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const ROW_PAD = { roomy: "py-6", comfortable: "py-4", cozy: "py-2.5", compact: "py-1" }[view.rowHeight];
   const THUMB = view.rowHeight === "compact" ? "h-7 w-7" : view.rowHeight === "cozy" ? "h-9 w-9" : "h-12 w-12";
@@ -327,7 +333,7 @@ export function ProductsServicesPage() {
           />
           <DropdownMenu
             trigger={(p) => <button type="button" {...p} className="flex h-10 items-center gap-2 rounded bg-[#2d5a4b] px-4 text-base text-white">New product/service <ChevronDown className="h-4 w-4" aria-hidden="true" /></button>}
-            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory item", onSelect: () => openForm("NON_INVENTORY") }, { label: "Inventory item", onSelect: () => openForm("INVENTORY") }, { label: "Batch import", onSelect: importItems }, { label: "Import from sales channel", disabled: true, onSelect: () => undefined }]}
+            items={[{ label: "Service", onSelect: () => openForm("SERVICE") }, { label: "Non-inventory item", onSelect: () => openForm("NON_INVENTORY") }, { label: "Inventory item", onSelect: () => openForm("INVENTORY") }, { label: "Batch import", onSelect: importItems }, { label: "Adjust all quantities", onSelect: () => setBulkAdjustOpen(true) }, { label: "Import from sales channel", disabled: true, onSelect: () => undefined }]}
           />
         </div>
       </div>
@@ -364,6 +370,7 @@ export function ProductsServicesPage() {
         </div>
       </div>
 
+      <BulkAdjustQuantitiesModal items={productsServices} open={bulkAdjustOpen} onClose={() => setBulkAdjustOpen(false)} onSave={async (changes) => { for (const c of changes) await adjustProductQuantity(c.id, c.quantity); await refreshItems(); toast({ variant: "success", title: `${changes.length} quantit${changes.length === 1 ? "y" : "ies"} updated` }); }} />
       <AdjustQuantityModal item={adjusting} onClose={() => setAdjusting(null)} onSave={async (q) => { if (!adjusting) return; await adjustProductQuantity(adjusting.id, q); await refreshItems(); toast({ variant: "success", title: "Quantity updated" }); }} />
       <ItemAuditLogModal item={auditFor} show={auditValue} onClose={() => setAuditFor(null)} />
       <ItemFormPanel open={showForm} initialKind={kind} item={editing} parents={productsServices} onClose={() => { setShowForm(false); setEditing(null); }} onSave={saveEditedOrNew} />
@@ -421,7 +428,7 @@ export function ProductsServicesPage() {
                 <Fragment key={item.id}>
                   {showGroup ? <tr className="bg-[var(--color-container-background-accent)]"><td colSpan={colSpan} className="px-3 py-2 text-sm font-semibold text-[var(--color-text-global)]">{group}</td></tr> : null}
                   <tr className={`border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)] ${view.alternate && index % 2 === 1 ? "bg-[var(--color-container-background-accent)]" : ""}`}>
-                    <td className="px-3"><Checkbox aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} /></td>
+                    <td className="px-3"><Checkbox aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onMouseDown={keepShiftClick} onChange={(e) => tickItem(item.id, e.target.checked, e)} /></td>
                     {visibleColumns.map((key) => {
                       const editable = editing_ && ["description", "category", "sku", "price", "cost", "purchaseDescription", "income", "expense"].includes(key);
                       if (key === "taxable") return <td key={key} className={`${TD} text-center`}><input type="checkbox" aria-label={`${item.name} is taxable`} checked={Boolean(item.taxable)} onChange={(event) => void handleTaxable(item.id, event.target.checked)} className="h-4 w-4 accent-[var(--color-positive)]" /></td>;

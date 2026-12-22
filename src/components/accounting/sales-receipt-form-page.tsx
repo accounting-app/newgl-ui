@@ -1,5 +1,6 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { useCompanyData } from "@/lib/local-store/use-company-data";
 import { RecurringIntervalRow, RecurringNameRow, useRecurringTemplate } from "@/components/accounting/recurring-template-fields";
 import { advanceRecurring, createRecurring, listRecurring, updateRecurring, type RecurringTemplate } from "@/lib/services/recurring-service";
@@ -594,8 +595,8 @@ export function SalesReceiptFormPage({ refund = false }: { refund?: boolean }) {
                   <input type="radio" name="receipt-mode" checked={!charge} onChange={() => setCharge(false)} className="mt-1.5 h-5 w-5 accent-[var(--color-ui-primary)]" />
                   <span><span className="block text-lg text-[var(--color-text-global)]">Record payment</span><span className="text-base">Received via check, cash, other</span></span>
                 </label>
-                <label className="flex cursor-pointer gap-3">
-                  <input type="radio" name="receipt-mode" checked={charge} onChange={() => setCharge(true)} className="mt-1.5 h-5 w-5 accent-[var(--color-ui-primary)]" />
+                <label title={externalServices.payments ? undefined : OFF_REASON.payments} className={`flex gap-3 ${externalServices.payments ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
+                  <input type="radio" name="receipt-mode" checked={charge} disabled={!externalServices.payments} onChange={() => setCharge(true)} className="mt-1.5 h-5 w-5 accent-[var(--color-ui-primary)]" />
                   <span>
                     <span className="flex items-center gap-2 text-lg text-[var(--color-text-global)]">Charge new payment <CircleHelp className="h-5 w-5 text-[var(--color-icon-secondary)]" aria-hidden="true" /></span>
                     <span className="text-base">Process a card or ACH bank transfer</span>

@@ -162,6 +162,7 @@ function LoginForm() {
           {isSubmitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <p className="mt-6 text-center text-xs text-[var(--color-text-primary)]">See our <a href="/privacy" className="underline">Privacy Policy</a>.</p>
     </>
   );
 }

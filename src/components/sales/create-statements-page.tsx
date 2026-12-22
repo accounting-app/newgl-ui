@@ -16,6 +16,7 @@ import { useCompany } from "@/lib/company/company-provider";
 import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-collection";
 import { printHtml } from "@/lib/print/transaction-print";
 import { statementHtml } from "@/lib/print/statement-print";
+import { externalServices } from "@/lib/external-services";
 import { isEmailAddress, sendEmail } from "@/lib/services/email-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { localTodayIso } from "@/shared/utils/date";
@@ -158,10 +159,17 @@ export function CreateStatementsPage() {
       <button type="button" onClick={printOrPreview} className="text-lg text-[#0b5d4b] hover:underline dark:text-[var(--color-link-action)]">Print or Preview</button>
       <div className="flex items-center gap-3">
         <Button variant="secondary" disabled={busy} onClick={() => save("stay")}>Save</Button>
-        <div className="inline-flex">
-          <Button variant="primary" className="!rounded-r-none" disabled={busy} onClick={() => void saveAndSend("stay")}>{busy ? "Sending..." : "Save and send"}</Button>
-          <DropdownMenu align="right" items={[{ label: "Save and close", onSelect: () => save("close") }]} trigger={(props) => <Button {...props} variant="primary" aria-label="More save options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2">▾</Button>} />
-        </div>
+        {externalServices.email ? (
+          <div className="inline-flex">
+            <Button variant="primary" className="!rounded-r-none" disabled={busy} onClick={() => void saveAndSend("stay")}>{busy ? "Sending..." : "Save and send"}</Button>
+            <DropdownMenu align="right" items={[{ label: "Save and close", onSelect: () => save("close") }]} trigger={(props) => <Button {...props} variant="primary" aria-label="More save options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2">▾</Button>} />
+          </div>
+        ) : (
+          <div className="inline-flex">
+            <Button variant="primary" className="!rounded-r-none" disabled={busy} onClick={() => save("close")}>Save and close</Button>
+            <DropdownMenu align="right" items={[{ label: "Save and send (email isn't switched on yet)", onSelect: () => undefined, disabled: true }]} trigger={(props) => <Button {...props} variant="primary" aria-label="More save options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2">▾</Button>} />
+          </div>
+        )}
       </div>
     </>
   );

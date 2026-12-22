@@ -2,9 +2,10 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, ClipboardPaste, GripVertical, Settings, SquarePen, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Copy, GripVertical, Lock, LockOpen, Settings, SquarePen, Trash2, X } from "lucide-react";
 import { AttachmentsField } from "@/components/accounting/attachments-field";
 import { FullScreenFormShell, RT_TOOLBAR_LINK, leaveFormPage } from "@/components/accounting/full-screen-form-shell";
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { FeedbackButton } from "@/components/layout/support-buttons";
 import { useSalesData } from "@/components/sales/use-sales-data";
@@ -251,7 +252,12 @@ export function InvoiceFormPage() {
   const taxVisible = showTax || Number(taxRate) > 0;
 
   const updateLine = (id: number, patch: Partial<DraftLine>) => setLines((current) => current.map((l) => (l.id === id ? withQtyRate(l, patch) : l)));
+  // RightTool "Transaction Item Lock": a locked line keeps its description, quantity and rate when the item changes.
+  const [lockedLines, setLockedLines] = useState<Set<number>>(new Set());
+  const toggleLock = (id: number) => setLockedLines((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const copyRow = (line: DraftLine) => setLines((cur) => { const i = cur.findIndex((l) => l.id === line.id); return [...cur.slice(0, i + 1), { ...line, id: Math.max(0, ...cur.map((l) => l.id)) + 1 }, ...cur.slice(i + 1)]; });
   function pickItem(line: DraftLine, productServiceId: string) {
+    if (lockedLines.has(line.id)) { updateLine(line.id, { productServiceId }); return; }
     const item = productsServices.find((p) => p.id === productServiceId);
     const rate = item?.salesPrice != null ? String(item.salesPrice) : line.rate;
     updateLine(line.id, { productServiceId, description: line.description || (item?.description ?? item?.name ?? ""), qty: line.qty || "1", rate, taxable: Boolean(item?.taxable) });
@@ -363,7 +369,10 @@ export function InvoiceFormPage() {
       await attachments.linkTo(invoice.postedTransactionId ?? invoice.id).catch(() => toast({ variant: "error", title: "Saved, but the attachments could not be linked" }));
       return invoice;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this invoice.");
+      const message = err instanceof Error ? err.message : "Could not save this invoice.";
+      setError(message);
+      // The message above sits at the bottom of a long form; a toast is seen wherever you are.
+      toast({ variant: "error", title: "Could not save this invoice", description: message });
       return null;
     } finally {
       setSaving(false);
@@ -444,19 +453,35 @@ export function InvoiceFormPage() {
             )}
           />
         </div>
-        <div className="inline-flex">
-          <Button variant="primary" title="Edit the email you'll send with the invoice attached, add recipients, and review what the email will look like." className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
-          <DropdownMenu
-            align="right"
-            items={[
-              { label: "Send and close", onSelect: () => void reviewAndSend() },
-              { label: "Print and close", onSelect: () => void printOrDownload() }
-            ]}
-            trigger={(props) => (
-              <Button {...props} variant="primary" aria-label="More send options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
-            )}
-          />
-        </div>
+        {externalServices.email ? (
+          <div className="inline-flex">
+            <Button variant="primary" title="Edit the email you'll send with the invoice attached, add recipients, and review what the email will look like." className="!rounded-r-none" disabled={saving} onClick={() => void reviewAndSend()}>Review and send</Button>
+            <DropdownMenu
+              align="right"
+              items={[
+                { label: "Send and close", onSelect: () => void reviewAndSend() },
+                { label: "Print and close", onSelect: () => void printOrDownload() }
+              ]}
+              trigger={(props) => (
+                <Button {...props} variant="primary" aria-label="More send options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
+              )}
+            />
+          </div>
+        ) : (
+          <div className="inline-flex">
+            <Button variant="primary" className="!rounded-r-none" disabled={saving} onClick={() => void save("close")}>Save and close</Button>
+            <DropdownMenu
+              align="right"
+              items={[
+                { label: "Print and close", onSelect: () => void printOrDownload() },
+                { label: "Send (email isn't switched on yet)", onSelect: () => undefined, disabled: true }
+              ]}
+              trigger={(props) => (
+                <Button {...props} variant="primary" aria-label="More options" className="!min-w-0 !rounded-l-none border-l border-l-white/30 px-2"><ChevronDown className="h-4 w-4" aria-hidden="true" /></Button>
+              )}
+            />
+          </div>
+        )}
       </div>
     </>
   );
@@ -485,7 +510,7 @@ export function InvoiceFormPage() {
             <Accordion title="Payment methods">
               <p className="text-base text-[var(--color-text-global)]">Accept cards, bank transfers, and more to get paid faster online.</p>
               <div className="my-5"><BrandLogos small /></div>
-              <Button variant="secondary" className="w-full" onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
+              <Button variant="secondary" className="w-full" disabled={!externalServices.payments} title={externalServices.payments ? undefined : OFF_REASON.payments} onClick={() => router.push("/paymentsactivation?p_prioritycode=getpaidonline")}>{paymentsReady ? "Manage" : "Get started"}</Button>
             </Accordion>
             <Accordion title="Payment options">
               <ToggleRow label="Deposit" checked={depositOn} onChange={(v) => { setDepositOn(v); if (!v) setDeposit(NO_ADJ); }} />
@@ -662,7 +687,7 @@ export function InvoiceFormPage() {
                       <tr key={line.id} className="border-b border-dashed border-[var(--color-divider-tertiary)] align-middle">
                         <td className="border-x border-dashed border-[var(--color-divider-tertiary)] py-2 text-center text-[var(--color-icon-secondary)]"><GripVertical className="h-5 w-5" aria-hidden="true" /></td>
                         <td className="border-r border-dashed border-[var(--color-divider-tertiary)] py-2 pl-2 text-[var(--color-text-primary)]">{index + 1}</td>
-                        {show.productService ? <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] min-w-[220px] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><Select label="" value={line.productServiceId} onChange={(v) => pickItem(line, v)} options={options} placeholder="" allowCustomValue={false} /></td> : null}
+                        {show.productService ? <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] min-w-[220px] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><Select label="" value={line.productServiceId} onChange={(v) => pickItem(line, v)} options={options} placeholder="" allowCustomValue={false} menuInPortal /></td> : null}
                         {show.sku ? <td className="border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2 text-[var(--color-text-primary)]">{productsServices.find((p) => p.id === line.productServiceId)?.sku ?? ""}</td> : null}
                         {show.serviceDate ? <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] w-44 border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><DateField value={line.serviceDate ?? ""} onChange={(v) => updateLine(line.id, { serviceDate: v })} /></td> : null}
                         <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] min-w-[240px] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><input aria-label={`Line ${index + 1} description`} className={CELL} value={line.description} onChange={(e) => updateLine(line.id, { description: e.target.value })} /></td>
@@ -670,7 +695,7 @@ export function InvoiceFormPage() {
                         <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><NumberField aria-label={`Line ${index + 1} rate`} currency value={line.rate} onChange={(e) => updateLine(line.id, { rate: e.target.value })} /></td>
                         <td className="[&_input]:!border-transparent [&_input]:!bg-transparent [&_input]:!shadow-none hover:[&_input]:!border-[var(--color-input-border-primary)] focus-within:[&_input]:!border-[var(--override-focus)] border-r border-dashed border-[var(--color-divider-tertiary)] px-2 py-2"><NumberField aria-label={`Line ${index + 1} amount`} currency value={line.amount} onChange={(e) => updateLine(line.id, { amount: e.target.value })} /></td>
                         {taxVisible ? <td className="border-r border-dashed border-[var(--color-divider-tertiary)] py-2 text-center"><input type="checkbox" aria-label={`Line ${index + 1} taxable`} checked={line.taxable} onChange={(e) => { updateLine(line.id, { taxable: e.target.checked }); if (e.target.checked) setShowTax(true); }} /></td> : null}
-                        <td className="py-2"><button type="button" aria-label={`Delete line ${index + 1}`} onClick={() => setLines((c) => (c.length > 1 ? c.filter((l) => l.id !== line.id) : [blankLine(1)]))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]"><Trash2 className="h-4 w-4" aria-hidden="true" /></button></td>
+                        <td className="py-2"><button type="button" aria-label={lockedLines.has(line.id) ? `Unlock line ${index + 1}` : `Lock line ${index + 1}`} title="Lock: keep the description, qty and rate when the item changes" onClick={() => toggleLock(line.id)} className="mr-2 text-[var(--color-icon-secondary)]">{lockedLines.has(line.id) ? <Lock className="h-4 w-4" aria-hidden="true" /> : <LockOpen className="h-4 w-4" aria-hidden="true" />}</button><button type="button" aria-label={`Copy line ${index + 1}`} title="Copy this row" onClick={() => copyRow(line)} className="mr-2 text-[var(--color-icon-secondary)]"><Copy className="h-4 w-4" aria-hidden="true" /></button><button type="button" aria-label={`Delete line ${index + 1}`} onClick={() => setLines((c) => (c.length > 1 ? c.filter((l) => l.id !== line.id) : [blankLine(1)]))} className="text-[var(--color-icon-secondary)] hover:text-[var(--color-negative)]"><Trash2 className="h-4 w-4" aria-hidden="true" /></button></td>
                       </tr>
                     ))}
                   </tbody>

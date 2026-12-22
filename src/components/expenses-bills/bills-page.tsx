@@ -400,9 +400,20 @@ export function BillsPage() {
   // -- Row selection and batch actions --
   const [selected, setSelected] = useState<Set<string>>(new Set());
   useEffect(() => setSelected(new Set()), [tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, page]);
-  function toggleRow(id: string) {
+  const lastRowRef = useRef<string | null>(null);
+  // RightTool shift-click: Shift ticks everything from the last ticked row to this one.
+  function toggleRow(id: string, shift = false) {
+    const ids = pageRows.map((b) => b.id);
+    const from = shift && lastRowRef.current ? ids.indexOf(lastRowRef.current) : -1;
+    const to = ids.indexOf(id);
+    lastRowRef.current = id;
     setSelected((current) => {
       const next = new Set(current);
+      if (from >= 0 && to >= 0) {
+        const want = !current.has(id);
+        for (const k of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) { if (want) next.add(k); else next.delete(k); }
+        return next;
+      }
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -740,7 +751,7 @@ export function BillsPage() {
                   }`}
                 >
                   <td className={`${cellPadding} align-top`}>
-                    <input type="checkbox" className="qbo-checkbox" aria-label="Select bill" checked={selected.has(bill.id)} onChange={() => toggleRow(bill.id)} />
+                    <input type="checkbox" className="qbo-checkbox" aria-label="Select bill" onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} checked={selected.has(bill.id)} onChange={(e) => toggleRow(bill.id, (e.nativeEvent as MouseEvent).shiftKey)} />
                   </td>
                   {visibleColumns.map((id) => (
                     <td

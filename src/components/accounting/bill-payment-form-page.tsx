@@ -211,6 +211,14 @@ export function BillPaymentFormPage() {
     setMailing(addressFor(name));
     allocation.clear();
   }
+  // RightTool "Copy Bill Number To Memo": the number and the amount paid on each ticked bill.
+  const copyBillNumbers = () => {
+    const parts = selected.map((b) => {
+      const paid = appliedHere.has(b.id) ? (appliedHere.get(b.id) ?? 0) : cents(allocation.payments[b.id] ?? 0);
+      return `${b.billNumber?.trim() || "No number"} (${(paid / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })})`;
+    });
+    setMemo(parts.join("; "));
+  };
   const copyBillMemos = () => setMemo(selected.map((b) => b.memo?.trim()).filter(Boolean).join("; "));
   function resetForm(nextRef: string) {
     setPayee("");
@@ -349,7 +357,7 @@ export function BillPaymentFormPage() {
   const footer = (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-8">
       <button type="button" onClick={closePage} className={OUTLINE_BUTTON}>Cancel</button>
-      <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the payment first, then copy it"} onClick={() => loaded && router.push(`/billpayment?copyFrom=${encodeURIComponent(loaded.id)}`)} className={FOOTER_RT}>RightTool Copy</button>
+      <button type="button" disabled={!loaded} title={loaded ? undefined : "Save the payment first, then copy it"} onClick={() => loaded && router.push(`/billpayment?copyFrom=${encodeURIComponent(loaded.id)}`)} className={FOOTER_RT}>Copy payment</button>
       <button type="button" onClick={() => void printRemittance()} className={FOOTER_RT}>Remittance</button>
       <button type="button" onClick={() => void printSaved(loaded, "check")} className={FOOTER_LINK}>Print check</button>
       <OrderChecksLink className={FOOTER_LINK} />
@@ -439,6 +447,7 @@ export function BillPaymentFormPage() {
           <h2 className={SECTION_TITLE}>Outstanding Transactions</h2>
           <ListTools placeholder="Find Bill No." value={billSearch} onChange={setBillSearch} view={{ filter: docFilter, onFilter: setDocFilter, sort: docSort, onSort: setDocSort }}>
             <button type="button" onClick={copyBillMemos} disabled={selected.length === 0} className={RT_BUTTON}>Copy Memos from Bills</button>
+            <button type="button" onClick={copyBillNumbers} disabled={selected.length === 0} className={RT_BUTTON}>Copy Bill Numbers to Memo</button>
             <button type="button" aria-pressed={copyRef} disabled={!refNo.trim()} title={refNo.trim() ? "Keep this Ref no. on the bills the payment is applied to" : "Enter a Ref no. first"} onClick={() => setCopyRef((v) => !v)} className={`${RT_BUTTON} ${copyRef ? "bg-[var(--color-action-passive-subtle-hover)]" : ""}`}>{copyRef ? "✓ " : ""}Copy Payment Ref# to Bills</button>
           </ListTools>
           <OpenDocumentsTable

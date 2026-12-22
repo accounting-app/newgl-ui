@@ -5,6 +5,8 @@ import { TenantProvider } from "@/lib/tenant/tenant-provider";
 import { CompanyProvider } from "@/lib/company/company-provider";
 import { RecurringRunner } from "@/components/accounting/recurring-runner";
 import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
+import { DisplayOptionsApplier } from "@/components/layout/display-options-applier";
+import { FavoritesMenu } from "@/components/layout/favorites-menu";
 import { SelectOnFocus } from "@/components/layout/select-on-focus";
 import { ToastProvider } from "@/components/ui/toast/toast-provider";
 
@@ -29,6 +31,8 @@ export default function AppGroupLayout({ children }: AppGroupLayoutProps) {
             <RecurringRunner />
             <ConfirmDialogHost />
             <SelectOnFocus />
+            <DisplayOptionsApplier />
+            <FavoritesMenu />
           </CompanyProvider>
         </OnboardingGate>
       </TenantProvider>

@@ -22,6 +22,8 @@ import { useToast } from "@/components/ui/toast/toast-context";
 import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
 import { nextAccountCode } from "@/lib/accounting/next-account-code";
 import { useCustomers } from "@/lib/hooks/use-customers";
+import { UndepositedPanel } from "@/components/accounting/deposit-undeposited-panel";
+import { undepositedItems } from "@/lib/accounting/undeposited";
 import { usePaymentMethods } from "@/lib/hooks/use-payment-methods";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { advanceRecurring, createRecurring, listRecurring, updateRecurring } from "@/lib/services/recurring-service";
@@ -29,7 +31,7 @@ import type { RecurringTemplate } from "@/lib/services/recurring-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 
-type Line = { id: string; receivedFrom: string; accountId: string; description: string; method: string; refNo: string; amount: string; className: string };
+type Line = { id: string; receivedFrom: string; accountId: string; description: string; method: string; refNo: string; amount: string; className: string; fromTxn?: string };
 
 let lineCounter = 0;
 const blankLine = (): Line => {
@@ -89,6 +91,31 @@ export function DepositFormPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountModalFor, setAccountModalFor] = useState<"deposit" | "cashback" | string | null>(null);
   const [methodModalFor, setMethodModalFor] = useState<string | null>(null);
+  // Payments waiting in Undeposited Funds (when the company has that account).
+  const undepositedAccount = accounts.find((a) => a.name === "Undeposited Funds");
+  const [undeposited, setUndeposited] = useState<ReturnType<typeof undepositedItems>>([]);
+  useEffect(() => {
+    if (!undepositedAccount) return setUndeposited([]);
+    let cancelled = false;
+    services.transactionService.listTransactions().then((all) => { if (!cancelled) setUndeposited(undepositedItems(all, undepositedAccount.id)); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [services, undepositedAccount]);
+  const pickedPayments = new Set(lines.map((l) => l.fromTxn).filter((x): x is string => Boolean(x)));
+  // Ticking a payment adds a line for it (into the first empty line); unticking removes that line.
+  function togglePayment(item: (typeof undeposited)[number]) {
+    setLines((current) => {
+      if (current.some((l) => l.fromTxn === item.id)) {
+        const rest = current.filter((l) => l.fromTxn !== item.id);
+        return rest.length >= 2 ? rest : [...rest, ...Array.from({ length: 2 - rest.length }, blankLine)];
+      }
+      const line: Line = { ...blankLine(), receivedFrom: item.payee, accountId: undepositedAccount?.id ?? "", description: item.memo, method: item.method, refNo: item.ref, amount: item.amount.toFixed(2), fromTxn: item.id };
+      const emptyIndex = current.findIndex((l) => !l.accountId && l.amount === "" && !l.receivedFrom);
+      return emptyIndex >= 0 ? current.map((l, i) => (i === emptyIndex ? line : l)) : [...current, line];
+    });
+  }
+  function togglePayments(items: typeof undeposited, on: boolean) {
+    for (const item of items) if (on !== pickedPayments.has(item.id)) togglePayment(item);
+  }
   const [newMethod, setNewMethod] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -132,7 +159,7 @@ export function DepositFormPage() {
     setCashBackId(cashBack[0]?.accountId ?? "");
     setCashBackAmount(cashBack[0] ? cashBack[0].amount.toFixed(2) : "");
     setCashBackMemo(cashBack[0]?.description ?? "");
-    const next = credits.map((p, index) => ({
+    const next: Line[] = credits.map((p, index) => ({
       ...blankLine(),
       receivedFrom: p.details?.name ?? (credits.length === 1 ? txn.payee ?? "" : ""),
       accountId: p.accountId,
@@ -140,7 +167,9 @@ export function DepositFormPage() {
       method: p.details?.method ?? "",
       className: p.details?.class ?? "",
       refNo: p.details?.refNo ?? (index === 0 ? txn.referenceNumber ?? "" : ""),
-      amount: p.amount.toFixed(2)
+      amount: p.amount.toFixed(2),
+      // A copy would pay in the same payments twice, so it doesn't keep the link.
+      fromTxn: txn.id === "" ? undefined : p.details?.fromTxn
     }));
     while (next.length < 2) next.push(blankLine());
     setLines(next);
@@ -218,7 +247,7 @@ export function DepositFormPage() {
           type: "CREDIT" as const,
           amount: cents(l.amount) / 100,
           description: l.description.trim() || undefined,
-          details: formDetails({ name: l.receivedFrom, method: l.method, refNo: l.refNo, class: l.className.trim() })
+          details: formDetails({ name: l.receivedFrom, method: l.method, refNo: l.refNo, class: l.className.trim(), fromTxn: l.fromTxn })
         }))
       ]
     };
@@ -370,6 +399,7 @@ export function DepositFormPage() {
       {txnId ? null : <button type="button" onClick={resetForm} className={FOOTER_LINK}>Clear</button>}
       <button type="button" onClick={() => void printSaved(loaded)} className={FOOTER_LINK}>Print</button>
       <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>
+      <button type="button" disabled={!loaded} title={loaded ? "Open a copy of this deposit" : "Save the deposit first, then copy it"} onClick={() => loaded && router.push(`/deposit?copyFrom=${encodeURIComponent(loaded.id)}`)} className={`${FOOTER_LINK} disabled:cursor-not-allowed disabled:opacity-50`}>Copy</button>
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
       <div ref={menuRef} className="relative ml-6 inline-flex">
         <Button variant="primary" className="!rounded-l-md !rounded-r-none" disabled={saving || Boolean(txnId && !loaded)} onClick={() => void save(txnId ? "new" : "stay")}>{saving ? "Saving..." : "Save and new"}</Button>
@@ -421,6 +451,7 @@ export function DepositFormPage() {
           </div>
         </div>
         )}
+        {undepositedAccount && !txnId ? <UndepositedPanel items={undeposited} methods={methods.options.map((o) => o.value)} selectedIds={pickedPayments} onToggle={togglePayment} onToggleAll={togglePayments} /> : null}
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mb-3 flex items-center gap-3 text-2xl font-semibold text-[var(--color-text-global)]">
           {open ? <ChevronDown className="h-6 w-6" aria-hidden="true" /> : <ChevronUp className="h-6 w-6" aria-hidden="true" />}
           Add funds to this deposit

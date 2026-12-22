@@ -157,7 +157,7 @@ export function ExpensePasteModal({ open, accounts, onClose, onApply, onExportLi
             }}
             className="bg-[#2ca01c] px-4 py-2 text-lg text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Paste Into QuickBooks
+            Paste into lines
           </button>
           <button type="button" onClick={onClose} className="bg-[#a31515] px-4 py-2 text-lg text-white hover:opacity-90">
             Cancel

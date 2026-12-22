@@ -244,3 +244,23 @@ export function filterCollapsed(
 
   return result;
 }
+
+type Sortable = { depth: number; amount: number; values?: number[] };
+
+/** RightTool "Sort Total Descending": within each parent, the biggest (by size, either sign) first. A parent moves with all of its children. */
+export function sortRowsByTotalDesc<T extends Sortable>(rows: T[]): T[] {
+  type Node = { row: T; kids: Node[] };
+  const root: Node = { row: undefined as unknown as T, kids: [] };
+  const stack: { depth: number; node: Node }[] = [{ depth: -1, node: root }];
+  for (const row of rows) {
+    const node: Node = { row, kids: [] };
+    while (stack.length > 1 && stack[stack.length - 1]!.depth >= row.depth) stack.pop();
+    stack[stack.length - 1]!.node.kids.push(node);
+    stack.push({ depth: row.depth, node });
+  }
+  const size = (n: Node): number => Math.max(Math.abs(n.row.values?.[0] ?? n.row.amount), n.kids.reduce((s, k) => s + size(k), 0));
+  const out: T[] = [];
+  const walk = (kids: Node[]) => { for (const k of [...kids].sort((a, b) => size(b) - size(a))) { out.push(k.row); walk(k.kids); } };
+  walk(root.kids);
+  return out;
+}

@@ -60,3 +60,46 @@ export function ItemAuditLogModal({ item, show, onClose }: { item: ProductOrServ
     </Modal>
   );
 }
+
+/** RightTool "Inventory Quantity Adjustment Enhancements": every inventory item in one list, with Zero all, then save the counts that changed. */
+export function BulkAdjustQuantitiesModal({ items, open, onClose, onSave }: { items: ProductOrService[]; open: boolean; onClose: () => void; onSave: (changes: { id: string; quantity: number }[]) => Promise<void> }) {
+  const inventory = items.filter((i) => i.type === "INVENTORY" && i.status === "ACTIVE");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { if (open) { setValues(Object.fromEntries(inventory.map((i) => [i.id, String(i.quantityOnHand ?? 0)]))); setError(""); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
+  const changes = inventory.flatMap((i) => { const n = Number(values[i.id]); return Number.isFinite(n) && n >= 0 && values[i.id]?.trim() !== "" && n !== (i.quantityOnHand ?? 0) ? [{ id: i.id, quantity: n }] : []; });
+  async function save() {
+    setSaving(true);
+    setError("");
+    try { await onSave(changes); onClose(); } catch (err) { setError(err instanceof Error ? err.message : "Could not adjust the quantities."); } finally { setSaving(false); }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Adjust quantities" size="lg">
+      {inventory.length === 0 ? <p className="py-4 text-sm text-[var(--color-text-primary)]">There are no inventory items yet.</p> : (
+        <>
+          <div className="mb-3 flex gap-4 text-sm">
+            <button type="button" onClick={() => setValues(Object.fromEntries(inventory.map((i) => [i.id, "0"])))} className="text-[var(--color-link-action)] hover:underline">Zero all</button>
+            <button type="button" onClick={() => setValues(Object.fromEntries(inventory.map((i) => [i.id, String(i.quantityOnHand ?? 0)])))} className="text-[var(--color-link-action)] hover:underline">Reset</button>
+          </div>
+          <div className="max-h-[50vh] overflow-auto">
+            <table className="w-full text-left text-sm">
+              <thead><tr className="border-b border-[var(--color-divider-tertiary)] text-xs uppercase text-[var(--color-text-global)]"><th className="py-2">Item</th><th className="py-2 text-right">On hand now</th><th className="w-40 py-2 pl-4">New quantity</th></tr></thead>
+              <tbody>
+                {inventory.map((i) => (
+                  <tr key={i.id} className="border-b border-[var(--color-divider-tertiary)]">
+                    <td className="py-2">{i.name}</td>
+                    <td className="py-2 text-right">{i.quantityOnHand ?? 0}</td>
+                    <td className="py-1 pl-4"><input aria-label={`New quantity for ${i.name}`} inputMode="decimal" value={values[i.id] ?? ""} onChange={(e) => setValues({ ...values, [i.id]: e.target.value })} className="h-9 w-full rounded border border-[var(--color-input-border-primary)] bg-transparent px-2 text-right" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {error ? <p role="alert" className="mt-3 text-sm text-[var(--color-negative)]">{error}</p> : null}
+      <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={changes.length === 0 || saving} onClick={() => void save()}>{saving ? "Saving..." : `Save ${changes.length} change${changes.length === 1 ? "" : "s"}`}</Button></div>
+    </Modal>
+  );
+}

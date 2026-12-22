@@ -1,5 +1,7 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
+import { loadOptions } from "@/lib/display-options";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -41,6 +43,9 @@ type BankTxnDetailFormProps = {
   onAddSuggestedPayee: (prefill: { name: string; website: string | null }) => void;
   matches: { id: string; date: string; type: string; payee: string; memo: string; amount: number }[];
   onMatch: (transactionId: string) => void;
+  /** Days either side of the bank date a match may be. */
+  matchWindow: number;
+  onMatchWindow: (days: number) => void;
   onPost: () => void;
   onExclude: () => void;
   onClose: () => void;
@@ -52,15 +57,16 @@ const LABEL = "mb-1 block text-sm leading-[21px] text-[var(--color-text-primary)
 const FIELD = "w-[215px] [&_input]:h-8";
 
 // A pill switch (role=switch) -- QBO's "Show suggestions" control.
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
+function Switch({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-[var(--color-ui-primary)]" : "bg-[var(--color-icon-muted)]"}`}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "bg-[var(--color-ui-primary)]" : "bg-[var(--color-icon-muted)]"}`}
     >
       <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-4" : ""}`} />
     </button>
@@ -71,7 +77,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (che
 // field here edits the same staged row the table cells do, so the two stay in
 // step. Match and Files are shown but disabled until
 // those features exist.
-export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange, onAddPayee, onAddSuggestedPayee, productOptions, onAddProduct, onSplit, matches, onMatch, onPost, onExclude, onClose }: BankTxnDetailFormProps) {
+export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange, onAddPayee, onAddSuggestedPayee, productOptions, onAddProduct, onSplit, matches, onMatch, matchWindow, onMatchWindow, onPost, onExclude, onClose }: BankTxnDetailFormProps) {
   const [mode, setMode] = useState<"match" | "categorize">("categorize");
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -92,15 +98,21 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
+        <label className="mb-3 flex items-center gap-2 text-sm text-[var(--color-text-primary)]">Look for matches within
+          <select value={matchWindow} onChange={(e) => onMatchWindow(Number(e.target.value))} className="h-8 rounded border border-[var(--color-input-border-primary)] bg-transparent px-2">
+            {[[14, "2 weeks"], [30, "30 days"], [90, "90 days"], [180, "6 months"], [365, "1 year"], [3650, "any date"]].map(([d, l]) => <option key={d} value={d}>{l}</option>)}
+          </select>
+          of the bank date
+        </label>
         {matches.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-primary)]">No existing transaction in this account has the same amount within two weeks of {txn.description}. Use Categorize to add it.</p>
+          <p className="text-sm text-[var(--color-text-primary)]">No existing transaction in this account has the same amount within that time of {txn.description}. Widen the search above, or use Categorize to add it.</p>
         ) : (
           <table className="w-full text-left text-sm">
             <thead><tr className="border-b border-[var(--color-divider-tertiary)]"><th className="py-2">Date</th><th>Type</th><th>Payee</th><th>Memo</th><th className="text-right">Amount</th><th /></tr></thead>
             <tbody>
               {matches.map((m) => (
                 <tr key={m.id} className="border-b border-[var(--color-divider-tertiary)]">
-                  <td className="py-2">{m.date}</td><td>{m.type}</td><td>{m.payee}</td><td>{m.memo}</td>
+                  <td className="py-2">{/^\d{4}-\d\d-\d\d/.test(m.date) ? `${m.date.slice(5, 7)}/${m.date.slice(8, 10)}/${m.date.slice(0, 4)}` : m.date}</td><td>{m.type}</td><td>{m.payee}</td><td>{m.memo}</td>
                   <td className="text-right">{m.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}</td>
                   <td className="text-right"><Button variant="secondary" className="!rounded-md" onClick={() => onMatch(m.id)}>Match</Button></td>
                 </tr>
@@ -125,9 +137,9 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
         </div>
         <div className="flex items-center gap-6">
           {!showSuggestions ? (
-            <span className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
+            <span title={externalServices.ai ? undefined : OFF_REASON.ai} className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
               Show suggestions
-              <Switch checked={showSuggestions} onChange={setShowSuggestions} label="Show suggestions" />
+              <Switch checked={showSuggestions} onChange={setShowSuggestions} label="Show suggestions" disabled={!externalServices.ai} />
             </span>
           ) : null}
           <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--color-icon-secondary)] hover:text-[var(--color-text-global)]">
@@ -216,7 +228,7 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
           <textarea
             ref={memoRef}
             id={`memo-${txn.id}`}
-            rows={3}
+            rows={loadOptions().largeMemo ? 8 : 3}
             value={txn.memo ?? ""}
             placeholder={txn.description}
             onChange={(event) => onChange({ memo: event.target.value })}

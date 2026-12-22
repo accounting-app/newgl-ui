@@ -12,7 +12,7 @@ type BankRow = { date: string; spent?: number; received?: number };
  * bank account in the same direction, within a couple of weeks of the bank date. Nearest dates first.
  * `taken` are transactions another bank line already matched or created.
  */
-export function findMatches(row: BankRow, transactions: Transaction[], bankAccountId: string, taken: ReadonlySet<string>): Transaction[] {
+export function findMatches(row: BankRow, transactions: Transaction[], bankAccountId: string, taken: ReadonlySet<string>, windowDays = MATCH_WINDOW_DAYS): Transaction[] {
   const amount = row.received ?? row.spent;
   if (!amount) return [];
   const direction = row.received ? "DEBIT" : "CREDIT";
@@ -20,7 +20,7 @@ export function findMatches(row: BankRow, transactions: Transaction[], bankAccou
   return transactions
     .filter((txn) => {
       if (txn.status !== "POSTED" || txn.reversedAt || taken.has(txn.id)) return false;
-      if (Math.abs(dayNumber(txn.transactionDate) - bankDay) > MATCH_WINDOW_DAYS) return false;
+      if (Math.abs(dayNumber(txn.transactionDate) - bankDay) > windowDays) return false;
       const onBank = txn.postings.filter((p) => p.accountId === bankAccountId);
       const net = onBank.reduce((sum, p) => sum + (p.type === direction ? cents(p.amount) : -cents(p.amount)), 0);
       return net === cents(amount);
@@ -32,7 +32,7 @@ export function findMatches(row: BankRow, transactions: Transaction[], bankAccou
  * Two or three transactions that together make up the bank line (one deposit of several payments). Same direction,
  * account and date window as findMatches. At most `limit` groups, the ones nearest the bank date first.
  */
-export function findCombinedMatches(row: BankRow, transactions: Transaction[], bankAccountId: string, taken: ReadonlySet<string>, limit = 3): Transaction[][] {
+export function findCombinedMatches(row: BankRow, transactions: Transaction[], bankAccountId: string, taken: ReadonlySet<string>, limit = 3, windowDays = MATCH_WINDOW_DAYS): Transaction[][] {
   const amount = row.received ?? row.spent;
   if (!amount) return [];
   const direction = row.received ? "DEBIT" : "CREDIT";
@@ -40,7 +40,7 @@ export function findCombinedMatches(row: BankRow, transactions: Transaction[], b
   const target = cents(amount);
   const distance = (txn: Transaction) => Math.abs(dayNumber(txn.transactionDate) - bankDay);
   const candidates = transactions
-    .filter((txn) => txn.status === "POSTED" && !txn.reversedAt && !taken.has(txn.id) && distance(txn) <= MATCH_WINDOW_DAYS)
+    .filter((txn) => txn.status === "POSTED" && !txn.reversedAt && !taken.has(txn.id) && distance(txn) <= windowDays)
     .map((txn) => ({ txn, net: txn.postings.filter((p) => p.accountId === bankAccountId).reduce((sum, p) => sum + (p.type === direction ? cents(p.amount) : -cents(p.amount)), 0) }))
     .filter((c) => c.net > 0 && c.net < target)
     .sort((a, b) => distance(a.txn) - distance(b.txn))

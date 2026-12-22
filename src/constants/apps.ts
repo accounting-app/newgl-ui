@@ -1,4 +1,5 @@
-import { Banknote, Link2, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, Package, Receipt, ScrollText, ShoppingCart, Sparkles, Users, Wallet } from "lucide-react";
+import { externalServices } from "@/lib/external-services";
+import { Banknote, Link2, Building2, Car, CreditCard, Database, FileStack, FileText, Handshake, Landmark, LayoutGrid, MapPin, Package, Receipt, ScrollText, Search, ShoppingCart, Sparkles, Tags, SlidersHorizontal, ShieldCheck, Download, Columns2, Calculator, Users, Wallet, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type AppNavItem = {
@@ -44,7 +45,17 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Receipts", href: "/all-apps/receipts", icon: Receipt },
       { label: "Reconcile", href: "/all-apps/reconcile", icon: ScrollText },
       { label: "Chart of Accounts", href: "/all-apps/chart-of-accounts", icon: Building2 },
-      { label: "Bank Rules", href: "/all-apps/bank-rules", icon: Landmark }
+      { label: "Bank Rules", href: "/all-apps/bank-rules", icon: Landmark },
+      { label: "Classes", href: "/class", icon: Tags },
+      { label: "Locations", href: "/location", icon: MapPin },
+      { label: "Find and replace", href: "/find-replace", icon: Search },
+      { label: "Adjustment tools", href: "/adjustments", icon: Wrench },
+      { label: "Options", href: "/options", icon: SlidersHorizontal },
+      { label: "Vendor certificates", href: "/coi", icon: ShieldCheck },
+      { label: "Backup", href: "/backup", icon: Download },
+      { label: "Reports side by side", href: "/split-reports", icon: Columns2 },
+      { label: "Accountant tools", href: "/accountant-tools", icon: Calculator },
+      { label: "Saved reports", href: "/saved-reports", icon: FileText }
       // Recurring Transactions is hidden from this menu (QBO's Accounting menu no longer lists it). The page at
       // /all-apps/recurring-transactions, its templates and the links to it from the customer page are untouched.
     ]
@@ -83,9 +94,9 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       // QBO calls this "QuickBooks payouts" -- their own named payments
       // product, not something we can brand as ours (same reasoning as
       // "Find an Expert" standing in for "Intuit Experts").
-      { label: "Payouts", href: "/all-apps/sales-get-paid/payouts", icon: Wallet },
+      { label: "Payouts", href: "/all-apps/sales-get-paid/payouts", icon: Wallet, disabled: !externalServices.payments },
       { label: "Products & Services", href: "/all-apps/sales-get-paid/products-services", icon: Package },
-      { label: "Payment Links", href: "/paymentrequests", icon: Link2, disabled: true }
+      { label: "Payment Links", href: "/paymentrequests", icon: Link2, disabled: !externalServices.payments }
     ]
   },
   {

@@ -1,8 +1,10 @@
 "use client";
 
+import { keepShiftClick, useRangeSelect } from "@/lib/range-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CheckCircle2, ChevronDown, ChevronUp, Settings } from "lucide-react";
+import { externalServices } from "@/lib/external-services";
 import { SendEmailDialog, type SendEmailRequest } from "@/components/email/send-email-dialog";
 import { PageBreadcrumb, PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { PaymentLinkDialog } from "@/components/sales/payment-link-dialog";
@@ -107,6 +109,7 @@ export function InvoiceList() {
   const chosen = invoices.filter((i) => selected.has(i.id));
 
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
+  const tickInvoice = useRangeSelect(useMemo(() => shown.map((i) => i.id), [shown]), setSelected);
   const toggle = (id: string) => setSelected((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const dirty = view.balance !== saved.balance || view.dueDate !== saved.dueDate || view.invoiceNumber !== saved.invoiceNumber || view.rows !== saved.rows;
 
@@ -265,7 +268,7 @@ export function InvoiceList() {
               const voided = invoice.status === "VOID";
               return (
                 <tr key={invoice.id} className="border-b border-[var(--color-divider-tertiary)] text-base text-[var(--color-text-primary)] hover:bg-[var(--color-table-row-hover)]">
-                  <td className="px-3 py-4"><Checkbox checked={selected.has(invoice.id)} onChange={() => toggle(invoice.id)} aria-label={`Select invoice ${invoice.invoiceNumber ?? ""}`} /></td>
+                  <td className="px-3 py-4"><Checkbox checked={selected.has(invoice.id)} onMouseDown={keepShiftClick} onChange={(e) => tickInvoice(invoice.id, e.target.checked, e)} aria-label={`Select invoice ${invoice.invoiceNumber ?? ""}`} /></td>
                   <td className="px-3 py-4">{formatUsDate(invoice.invoiceDate)}</td>
                   {view.invoiceNumber ? <td className="px-3 py-4">{invoice.invoiceNumber ?? ""}</td> : null}
                   <td className="px-3 py-4">{customerName(invoice.customerId)}</td>
@@ -293,8 +296,8 @@ export function InvoiceList() {
                         items={[
                           { label: "View/Edit", onSelect: () => router.push(`/invoice?txnId=${invoice.id}`) },
                           { label: "Duplicate", onSelect: () => duplicate(invoice) },
-                          ...(voided ? [] : [{ label: "Send", onSelect: () => void send(invoice) }]),
-                          ...(open ? [{ label: "Share invoice link", onSelect: () => setLinkFor(invoice.id) }] : []),
+                          ...(voided ? [] : [{ label: externalServices.email ? "Send" : "Send (email isn't switched on yet)", disabled: !externalServices.email, onSelect: () => void send(invoice) }]),
+                          ...(open ? [{ label: externalServices.payments ? "Share invoice link" : "Share invoice link (card payments aren't switched on yet)", disabled: !externalServices.payments, onSelect: () => setLinkFor(invoice.id) }] : []),
                           ...(open ? [{ label: "Print", onSelect: () => void print(invoice) }] : []),
                           ...(voided || invoice.status === "PAID" ? [] : [{ label: "Void", onSelect: () => void voidOne(invoice) }]),
                           { label: "Delete", onSelect: () => void deleteMany([invoice]) },

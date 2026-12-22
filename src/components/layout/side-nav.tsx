@@ -195,7 +195,7 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
   }, []);
 
   return (
-    <aside className="side-nav relative flex h-full w-[72px] shrink-0 flex-col justify-between border-r border-[var(--color-divider-tertiary)] bg-[var(--color-sidebar-background)]">
+    <aside className="side-nav relative flex h-full w-[var(--rail-width,72px)] shrink-0 flex-col justify-between border-r border-[var(--color-divider-tertiary)] bg-[var(--color-sidebar-background)]">
       <div className="flex flex-col">
         <div className="mx-[4px] flex flex-col pt-1">
           <NavSquareItem label="Home" icon={Home} href="/" active={isHomeSelected} />

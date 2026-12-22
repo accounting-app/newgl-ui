@@ -1,5 +1,6 @@
 "use client";
 
+import { externalServices, OFF_REASON } from "@/lib/external-services";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Sparkles } from "lucide-react";
@@ -571,7 +572,7 @@ export function DashboardMetrics() {
               <Sparkles className="h-5 w-5" aria-hidden="true" />
             </div>
             <h3 className="mb-1 text-lg font-semibold text-[var(--color-text-global)]">
-              {tenant?.aiEnabled ? "AI is helping categorize your books" : "Turn on AI categorization"}
+              {!externalServices.ai ? "AI categorization is coming later" : tenant?.aiEnabled ? "AI is helping categorize your books" : "Turn on AI categorization"}
             </h3>
             {actionsLimit !== null ? (
               <>
@@ -593,12 +594,16 @@ export function DashboardMetrics() {
                 {actionsUsed} actions used this period.
               </p>
             )}
+            {externalServices.ai ? (
             <Link
               href="/settings/ai"
               className="mt-4 block rounded-lg border border-[var(--color-divider-tertiary)] px-3 py-2 text-center text-sm font-medium text-[var(--color-text-global)] transition-colors hover:bg-[var(--color-action-passive-subtle-hover)]"
             >
               Manage AI settings
             </Link>
+            ) : (
+              <p className="mt-3 text-xs text-[var(--color-text-primary)]">{OFF_REASON.ai}</p>
+            )}
           </Card>
         )}
       </div>

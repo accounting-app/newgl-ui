@@ -147,6 +147,7 @@ export default function SignupPage() {
           {isSubmitting ? "Creating account…" : "Sign up"}
         </Button>
       </form>
+      <p className="mt-6 text-center text-xs text-[var(--color-text-primary)]">By signing up you acknowledge our <a href="/privacy" className="underline">Privacy Policy</a>.</p>
     </>
   );
 }
