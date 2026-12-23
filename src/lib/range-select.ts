@@ -1,5 +1,6 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 
+// RIGHTTOOL #81 Shift-Click In All Lists
 /**
  * RightTool "Shift-click in all lists": tick one row, then hold Shift and tick another, and every row in between
  * follows. `wanted` is what the clicked row is being set to; the rows in the range get the same value.

@@ -1,3 +1,4 @@
+// RIGHTTOOL #264 Period Stepper ( Previous / Next Period)
 // Stepping a report's date range with « and » (RightTool's period stepper): by the unit of the period chosen,
 // or, for a custom range, by whole months/quarters/years when the range is exactly one, else by its own length.
 

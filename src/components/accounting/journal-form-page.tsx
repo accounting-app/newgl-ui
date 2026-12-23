@@ -48,6 +48,7 @@ type Shown = Record<(typeof OPTIONAL)[number][0], boolean>;
 const ALL_SHOWN: Shown = { description: true, name: true, className: true, location: true, tags: true };
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const PLAIN_BUTTON = "rounded-md border border-[var(--color-button-border)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+// RIGHTTOOL (no number) RightTool-style extra buttons and links on this form
 const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const RT_LINK = "text-left text-base font-medium text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:opacity-50";
 const CELL = "border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-2";
@@ -96,6 +97,7 @@ export function JournalFormPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [percent, setPercent] = useState("");
+  // RIGHTTOOL #91 Show Journal Normal Balances In New JE's
   const [showNormal, setShowNormal] = useState(false);
   const numberTyped = useRef(false);
   const [reverseOpen, setReverseOpen] = useState(false);
@@ -277,6 +279,7 @@ export function JournalFormPage() {
     }
   }
 
+  // RIGHTTOOL #172 Journal Entry Save and Reverse
   async function postReversal(reverseOn: string, built: Extract<ReturnType<typeof buildPostings>, { ok: true }>, sourceAccountId: string) {
     const reversal = await services.transactionService.createTransaction({
       type: "JOURNAL_ENTRY",
@@ -367,6 +370,7 @@ export function JournalFormPage() {
     setReverseOpen(true);
   }
   const clearZeroLines = () => setLines((current) => { const kept = current.filter((l) => cents(l.debit) > 0 || cents(l.credit) > 0 || l.accountId || l.description); return kept.length >= 2 ? kept : [...kept, ...Array.from({ length: 2 - kept.length }, blankLine)]; });
+  // RIGHTTOOL #23 Export Journal to CSV
   function exportCsv() {
     const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
     const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
@@ -588,6 +592,7 @@ export function JournalFormPage() {
             <button key={field} type="button" disabled={!activeLineId} title="Click a line first, then copy its value to all the lines below" className={RT_BUTTON} onClick={() => setLines((current) => { const at = current.findIndex((l) => l.id === activeLineId); return at < 0 ? current : current.map((l, i) => (i > at ? { ...l, [field]: current[at]![field] } : l)); })}>Copy {field === "className" ? "class" : field} down</button>
           ))}
           <button type="button" aria-pressed={showNormal} className={RT_BUTTON} onClick={() => setShowNormal((v) => !v)}>Normal balances</button>
+          {/* RIGHTTOOL #17 Journal Balance Visual */}
           <span role="status" className={`text-sm font-semibold ${debitCents === creditCents ? "text-[var(--color-text-primary)]" : "text-[var(--color-negative)]"}`}>
             {debitCents === creditCents ? (debitCents > 0 ? "Balanced" : "") : `Out of balance by ${money(Math.abs(debitCents - creditCents) / 100)}: add ${debitCents > creditCents ? "a credit" : "a debit"}`}
           </span>

@@ -41,6 +41,7 @@ const AMOUNT_OPS = [
 const AMOUNT_TEXT = { eq: "equals", gt: "over", lt: "under" } as const;
 
 /** QuickBooks' Advanced transactions search: every transaction, narrowed by date, type, reference, contact and amount. */
+// RIGHTTOOL #238 Transaction Browser (covered by this page and Find and replace)
 export function TransactionSearchPage() {
   const router = useRouter();
   const params = useSearchParams();
@@ -74,6 +75,7 @@ export function TransactionSearchPage() {
     setTransactions(await services.transactionService.listTransactions());
   }
 
+  // RIGHTTOOL #159 Batch Delete In Search
   // RightTool "Batch Delete In Search": delete every ticked transaction in one go (reconciled ones are refused by the service).
   async function deletePicked() {
     const ids = [...picked];
@@ -148,6 +150,7 @@ export function TransactionSearchPage() {
         <h1 className="text-[32px] font-semibold text-[var(--color-text-global)]">Advanced transactions search</h1>
         <p className="text-base text-[var(--color-text-global)]">
           <button type="button" onClick={() => router.push("/all-apps/sales-get-paid/sales-transactions")} className="text-[var(--color-link-action)] hover:underline">Go to all transactions</button> or{" "}
+          <button type="button" onClick={() => router.push("/find-replace")} className="mr-4 text-[var(--color-link-action)] hover:underline">Find and replace</button>
           <FeedbackButton className="text-[var(--color-link-action)] hover:underline">Send us feedback</FeedbackButton>
         </p>
       </div>

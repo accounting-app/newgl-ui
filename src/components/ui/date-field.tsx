@@ -10,6 +10,7 @@ import { loadOptions } from "@/lib/display-options";
 
 const toDisplay = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : "");
 
+// RIGHTTOOL #61 Custom Default Year
 function defaultYear(): number {
   if (typeof window === "undefined") return new Date().getFullYear();
   return loadOptions().defaultYear || new Date().getFullYear();

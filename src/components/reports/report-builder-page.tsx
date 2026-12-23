@@ -77,6 +77,8 @@ function longDate(from: string, to: string): string {
 // QBO's report builder (/report/builder?token=PANDL&title=...). Only the
 // "Profit and Loss <name>" report exists today: the ledger P&L filtered to
 // the transactions filed under one customer or (kind=vendor) one vendor.
+// RIGHTTOOL #271 SuperReports (covered by the report builder)
+// RIGHTTOOL #291 SuperCustomReports (covered by saved reports and the report builder)
 export function ReportBuilderPage() {
   const companyName = useCompanyName();
   const params = useSearchParams();

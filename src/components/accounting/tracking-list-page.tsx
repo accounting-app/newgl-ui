@@ -20,6 +20,7 @@ const parentOf = (name: string) => (name.includes(":") ? name.slice(0, name.last
 const leafOf = (name: string) => name.slice(name.lastIndexOf(":") + 1);
 const depthOf = (name: string) => name.split(":").length - 1;
 
+// RIGHTTOOL #216 Batch Edit/Import Classes & Locations
 /** QuickBooks' Classes and Locations lists, with RightTool's batch edit and import: tick rows to make them inactive or move them under another item. */
 export function TrackingListPage({ kind }: { kind: TrackingKind }) {
   const word = WORDS[kind];

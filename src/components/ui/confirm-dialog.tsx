@@ -26,7 +26,7 @@ let pushPending: ((pending: Pending) => void) | null = null;
  */
 export function requestConfirmation(options: ConfirmOptions): Promise<boolean> {
   return new Promise((resolve) => {
-    // RightTool 187 (opt-in on the Options page): skip the question for plain Delete buttons only.
+    // RightTool-style option (opt-in on the Options page, not one of the numbered features): skip the question for plain Delete buttons only.
     if (typeof window !== "undefined" && /^delete$/i.test(options.confirmLabel ?? "") && loadOptions().skipDeleteConfirm) {
       resolve(true);
       return;

@@ -1,3 +1,5 @@
+// RIGHTTOOL #168 Balance Sheet Adjustment Tool
+// RIGHTTOOL #169 Reallocate from Reports via Journal Entry
 // Two journal-entry planners from RightTool: Reallocate (move part of a posted line to other accounts, classes or locations)
 // and the Balance Sheet adjustment tool. Both only build the postings of a NEW journal entry; nothing posted is rewritten.
 
@@ -59,6 +61,7 @@ export function postingsCsv(postings: PlannedPosting[], names: (id: string) => s
   return [["Account", "Debits", "Credits", "Description"], ...postings.map((p) => [names(p.accountId), p.type === "DEBIT" ? p.amount.toFixed(2) : "", p.type === "CREDIT" ? p.amount.toFixed(2) : "", p.description ?? ""])].map((r) => r.map(quote).join(",")).join("\r\n");
 }
 
+// RIGHTTOOL #197 Cost Allocation Tools
 /** RightTool "Cost Allocation": spread an extra cost (freight, fees) over the lines in proportion to their amounts. Returns new amounts in cents; the last line takes any odd cent. */
 export function allocateCost(amountsCents: number[], extraCents: number): number[] {
   const base = amountsCents.reduce((s, a) => s + Math.max(a, 0), 0);
@@ -96,6 +99,7 @@ export function netDebitInRange(accountId: string, from: string, to: string, txn
 
 export type TbResult = { postings: PlannedPosting[]; unmatched: string[]; difference: number };
 
+// RIGHTTOOL #217 Trial Balance Injector
 /**
  * RightTool's Trial Balance Injector: lines of "Account, Debit, Credit" (comma or tab separated; a header line is skipped)
  * become one journal entry. Names are matched ignoring case; anything left over is put on the offset account so the entry balances.

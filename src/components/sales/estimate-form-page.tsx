@@ -173,6 +173,7 @@ export function EstimateFormPage() {
   const taxVisible = showTax || Number(taxRate) > 0;
 
   const updateLine = (id: number, patch: Partial<DraftLine>) => setLines((current) => current.map((l) => (l.id === id ? withQtyRate(l, patch) : l)));
+  // RIGHTTOOL #43 Transaction Item Lock
   // RightTool "Transaction Item Lock": a locked line keeps its description, quantity and rate when the item changes.
   const [lockedLines, setLockedLines] = useState<Set<number>>(new Set());
   const toggleLock = (id: number) => setLockedLines((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });

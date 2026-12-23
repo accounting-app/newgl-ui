@@ -401,6 +401,7 @@ export function BillsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   useEffect(() => setSelected(new Set()), [tab, vendorFilter, categoryFilter, dateRange, dueFrom, dueTo, minAmount, maxAmount, page]);
   const lastRowRef = useRef<string | null>(null);
+  // RIGHTTOOL #81 Shift-Click In All Lists
   // RightTool shift-click: Shift ticks everything from the last ticked row to this one.
   function toggleRow(id: string, shift = false) {
     const ids = pageRows.map((b) => b.id);

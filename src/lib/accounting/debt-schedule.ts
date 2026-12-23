@@ -16,6 +16,7 @@ export function monthlyPayment(principal: number, annualRate: number, months: nu
   return Math.round(((principal * r) / (1 - Math.pow(1 + r, -months))) * 100) / 100;
 }
 
+// RIGHTTOOL #232 Business Debt Schedule Manager
 /** RightTool's Business Debt Schedule: month by month interest, principal and balance. The last payment clears the balance. */
 export function debtSchedule(principal: number, annualRate: number, months: number, firstDate: string, payment = monthlyPayment(principal, annualRate, months)): ScheduleRow[] {
   const rows: ScheduleRow[] = [];

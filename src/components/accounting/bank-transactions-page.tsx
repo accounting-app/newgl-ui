@@ -213,6 +213,7 @@ export function BankTransactionsPage() {
   // Cards under the header: one row of three, "Show all" expands to the rest.
   const [cardsExpanded, setCardsExpanded] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  // RIGHTTOOL #227 Show Last Reconciled Date in Banking
   // Newest completed reconciliation's statement ending date for the selected
   // account (RightTool's red "Last Reconciled" note); null = never reconciled.
   const [lastReconciledDate, setLastReconciledDate] = useState<string | null>(null);
@@ -554,6 +555,8 @@ export function BankTransactionsPage() {
     return tab === "POSTED" || (tab === "PENDING" && Boolean(txn.isLocal));
   }
   const stopRowClick = (event: React.MouseEvent) => event.stopPropagation();
+  // RIGHTTOOL #74 Payee History Link
+  // RIGHTTOOL #89 Link To Payee History
   // RightTool "Payee History Link": the customer or vendor page of the row's payee, when the name matches one.
   function payeeHistoryHref(name?: string): string | undefined {
     const n = name?.trim().toLowerCase();
@@ -651,8 +654,10 @@ export function BankTransactionsPage() {
     toast({ variant: "success", title: "Matched to the existing transaction" });
     setExpandedId(null);
   }
+  // RIGHTTOOL #301 Quick Match for Bank Transactions
   // RightTool "Quick Match": how far from the bank date a match may be (QuickBooks stops at about 90 days).
   const [matchWindow, setMatchWindow] = useState(14);
+  // RIGHTTOOL #150 Clean Category Names
   const cleanNames = useMemo(() => (typeof window === "undefined" ? false : loadOptions().cleanCategories), []);
   const takenForMatching = useMemo(() => new Set(allTxns.flatMap((t) => [t.postedTransactionId, ...(t.matchedIds ?? [])]).filter((id): id is string => Boolean(id))), [allTxns]);
   const typeLabel = (type: string) => type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
@@ -781,6 +786,7 @@ export function BankTransactionsPage() {
             <QuickAddMenu accountId={selectedAccountId} />
             <SplitButton
               label="Link account"
+              // RIGHTTOOL #62 Auto-Update Bank Feeds (switched off: bank linking)
               disabled={!externalServices.bankLink}
               disabledReason={OFF_REASON.bankLink}
               toggleLabel="More link account options"
@@ -1023,6 +1029,7 @@ export function BankTransactionsPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" size="sm" onClick={() => setShowAddForm((v) => !v)}>
             <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+            {/* RIGHTTOOL #38 New Transactions Button in Banking/Reconciliation */}
             {showAddForm ? "Cancel" : "Add transaction"}
           </Button>
           {process.env.NODE_ENV !== "production" ? (
@@ -1209,6 +1216,7 @@ export function BankTransactionsPage() {
                       onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
                       checked={selectedIds.has(txn.id)}
                       onChange={(event) => {
+                        // RIGHTTOOL #81 Shift-Click In All Lists
                         // RightTool shift-click: hold Shift to tick everything from the last ticked row to this one.
                         const shift = (event.nativeEvent as MouseEvent).shiftKey && lastTickedRef.current;
                         const ids = pagedTxns.map((r) => r.id);
@@ -1395,6 +1403,7 @@ export function BankTransactionsPage() {
                     ) : null}
                   </td>
                 </tr>
+                {/* RIGHTTOOL #16 More Details in Bank Feeds (description and memo shown under a posted row) */}
                 {expandedId === txn.id && tab === "POSTED" ? (
                   <tr>
                     <td colSpan={11} className="border-t border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-accent)] px-7 py-5">
@@ -1486,6 +1495,7 @@ export function BankTransactionsPage() {
           }}
           onEdit={(href) => router.push(href)}
           onMessage={(rows) => setMessageRowIds(rows.map((r) => r.id))}
+          // RIGHTTOOL #46 Untransfer Button in Bank Feeds
           onUntransfer={(rows) => {
             const transfers = rows.filter((r) => r.txnType === "Transfer" && r.isLocal);
             transfers.forEach((r) => update(r.id, { txnType: undefined }));
@@ -1687,6 +1697,7 @@ function SelectionBar({
   const out = rows.filter((r) => r.spent);
   const incoming = rows.filter((r) => r.received);
   const outTotal = out.reduce((sum, r) => sum + (r.spent ?? 0), 0);
+  // RIGHTTOOL #161 Batch Net Balance Indicator
   const inTotal = incoming.reduce((sum, r) => sum + (r.received ?? 0), 0);
   const summary =
     incoming.length === 0
@@ -1742,6 +1753,7 @@ function SelectionBar({
   );
 }
 
+// RIGHTTOOL #228 Fetch Class, Location & Customer/Project in Categorization History
 // RightTool "Fetch Class, Location & Customer": what the posted transaction behind a bank row carries on its lines.
 function TrackingNote({ txn, posted, customers }: { txn: DisplayRow; posted: Transaction[]; customers: { id: string; name: string }[] }) {
   const t = posted.find((p) => p.id === txn.postedTransactionId);
@@ -1760,6 +1772,7 @@ function TrackingNote({ txn, posted, customers }: { txn: DisplayRow; posted: Tra
   );
 }
 
+// RIGHTTOOL #127 Google Memo link in Bank Feeds
 // Two plain links under a bank row (RightTool's "Payee History Link" and "Google Memo link"). The Google search opens in a new tab
 // and carries the highlighted text of the page, or else the bank's description.
 function BankRowLinks({ txn, payeeHref }: { txn: DisplayRow; payeeHref?: string }) {

@@ -1,5 +1,6 @@
 import type { Transaction } from "@/modules/accounting/domain/models";
 
+// RIGHTTOOL #262 Transaction Line Batcher
 // RightTool SuperBatch / Transaction Line Batcher: change the account, class or location on the lines that match, in place.
 // Amounts never change. The caller keeps the old postings so the batch can be undone.
 

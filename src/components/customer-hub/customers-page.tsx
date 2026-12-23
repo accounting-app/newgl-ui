@@ -59,6 +59,7 @@ type SortKey = "name" | "companyName" | "openBalance";
 // honestly disabled -- see each control's title.
 const LAST_CLICK_KEY = "newgl:customers:last-click";
 
+// RIGHTTOOL #234 Customer Manager (covered by this page)
 export function CustomersPage() {
   const router = useRouter();
   const { activeCompany } = useCompany();
@@ -242,6 +243,7 @@ export function CustomersPage() {
   const [batchParent, setBatchParent] = useState("");
   const [mergeOpen, setMergeOpen] = useState(false);
   const [batchSaving, setBatchSaving] = useState(false);
+  // RIGHTTOOL #213 Batch Edit Customer/Vendors
   async function applyBatchEdit() {
     const patch: UpdateCustomerInput = {};
     if (batchTerms) patch.terms = batchTerms as CustomerTerms;

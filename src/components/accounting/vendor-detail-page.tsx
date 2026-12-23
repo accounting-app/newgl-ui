@@ -122,6 +122,7 @@ export function VendorDetailPage() {
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
   const [dateRange, setDateRange] = useState("12m");
+  // RIGHTTOOL #416 Vendor Detail Column Presets
   // The gear above the table: which optional columns to show (kept in this browser).
   const [hiddenCols, setHiddenCols] = useState<string[]>(() => { try { return JSON.parse(window.localStorage.getItem("newgl:vendor-txn-hidden-cols") ?? "[]") as string[]; } catch { return []; } });
   const [colsOpen, setColsOpen] = useState(false);

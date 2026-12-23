@@ -247,6 +247,7 @@ export function filterCollapsed(
 
 type Sortable = { depth: number; amount: number; values?: number[] };
 
+// RIGHTTOOL #51 Preset Sort Total Descending (Summary Reports with Total)
 /** RightTool "Sort Total Descending": within each parent, the biggest (by size, either sign) first. A parent moves with all of its children. */
 export function sortRowsByTotalDesc<T extends Sortable>(rows: T[]): T[] {
   type Node = { row: T; kids: Node[] };

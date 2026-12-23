@@ -5,6 +5,7 @@ type TablePaginationProps = {
   start: number;
   end: number;
   onPageChange: (page: number) => void;
+  // RIGHTTOOL #155 Copy Pagination Buttons To The Top
   /** RightTool's "Back To Top" -- shown next to the bottom pagination, where a long page has been scrolled. */
   onBackToTop?: () => void;
   /** Sits in a row with other content (no bottom margin). */

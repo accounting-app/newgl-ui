@@ -267,6 +267,7 @@ export function VendorsPage() {
   const [batchTerms, setBatchTerms] = useState("");
   const [mergeOpen, setMergeOpen] = useState(false);
   const [batchSaving, setBatchSaving] = useState(false);
+  // RIGHTTOOL #213 Batch Edit Customer/Vendors
   async function applyBatchEdit() {
     const patch: { is1099Contractor?: boolean; defaultExpenseAccountId?: string; terms?: "RECEIPT" | "NET_15" | "NET_30" | "NET_60" } = {};
     if (batchTerms) patch.terms = batchTerms as "RECEIPT" | "NET_15" | "NET_30" | "NET_60";
@@ -331,6 +332,7 @@ export function VendorsPage() {
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </FeedbackButton>
+          <Link href="/coi" className="text-sm font-medium text-[var(--color-link-action)] hover:underline">Certificates</Link>
           <div className="relative" ref={payVendorsMenuRef}>
             <div className="flex overflow-hidden rounded-md">
               <Button variant="secondary" className="rounded-r-none" disabled title="No bill-pay integration yet">

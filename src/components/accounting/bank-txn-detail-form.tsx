@@ -137,6 +137,7 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
         </div>
         <div className="flex items-center gap-6">
           {!showSuggestions ? (
+            // RIGHTTOOL #92 Bank Categorization AI (switched off: AI)
             <span title={externalServices.ai ? undefined : OFF_REASON.ai} className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
               Show suggestions
               <Switch checked={showSuggestions} onChange={setShowSuggestions} label="Show suggestions" disabled={!externalServices.ai} />
@@ -228,6 +229,7 @@ export function BankTxnDetailForm({ txn, payeeOptions, accountOptions, onChange,
           <textarea
             ref={memoRef}
             id={`memo-${txn.id}`}
+            // RIGHTTOOL #19 Larger Account/Memo Boxes
             rows={loadOptions().largeMemo ? 8 : 3}
             value={txn.memo ?? ""}
             placeholder={txn.description}

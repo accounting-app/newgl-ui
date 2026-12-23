@@ -716,6 +716,8 @@
     padding: 0 !important;
   }
 }
+/* RIGHTTOOL (no number) display options (colour-blind negatives, black text) */
 /* RightTool-style display options (see lib/display-options.ts). */
+/* RIGHTTOOL #63 Color Blind Negatives */
 html[data-cb-negatives] { --color-negative: #C2410C; --color-negative-subtle-hover: rgba(194, 65, 12, 0.1); --color-negative-border: rgba(194, 65, 12, 0.3); }
 html[data-high-contrast] { --color-text-primary: #000000; --color-text-global: #000000; }

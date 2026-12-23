@@ -143,6 +143,7 @@ export function matchStatement(lines: StatementLine[], rows: RecEntry[], cleared
   return { matched, unmatchedLines, notOnStatement: open.filter((e) => !used.has(e.transactionId)) };
 }
 
+// RIGHTTOOL #101 Highlight Edited Transactions
 /** The rows whose details changed between the first load and now (RightTool's "Highlight edited transactions"). */
 export function changedTransactionIds(before: RegisterEntry[], after: RegisterEntry[]): string[] {
   const sig = (e: RegisterEntry) => [e.date, e.payment ?? "", e.deposit ?? "", e.payee ?? "", e.memo ?? "", e.refNumber ?? "", e.accountLabel ?? ""].join("|");

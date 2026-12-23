@@ -651,6 +651,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [collapsedAccounts, setCollapsedAccounts] = useState<Set<string>>(new Set());
   const [drillSection, setDrillSection] = useState<DrillSection | null>(null);
   const drillOldestFirst = useMemo(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.drillOldestFirst), []);
+  // RIGHTTOOL #300 Force Debit/Credit Totals in New Detail Reports
   const drillDebitCredit = useMemo(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.drillDebitCredit), []);
   const drillHide = useMemo(() => (typeof window === "undefined" ? [] : loadOptions().reportPreset.drillHide), []);
   // RightTool report presets (Options page): the defaults a report opens with.
@@ -662,6 +663,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const [zoom, setZoom] = useState(100);
   const [tick, setTick] = useState(0);
   const [sortDesc, setSortDesc] = useState(() => (typeof window === "undefined" ? false : loadOptions().reportPreset.enabled && loadOptions().reportPreset.sortTotalDesc));
+  // RIGHTTOOL #188 Batch Edit Inside Reports
+  // RIGHTTOOL #212 Memo and Description Updating Tool
   // RightTool "Batch edit inside reports": tick drill-down rows, then change their memo or payee together.
   const [pickedTxns, setPickedTxns] = useState<Set<string>>(new Set());
   const [batchField, setBatchField] = useState<"memo" | "payee">("memo");
@@ -730,6 +733,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   const stepMemory = useRef<StepMemory>(null);
   function stepPeriod(delta: number) {
     if (!fromDate || !toDate) return;
+    // RIGHTTOOL #264 Period Stepper ( Previous / Next Period)
     const next = stepRangeWithMemory(fromDate, toDate, reportPeriod, delta, stepMemory.current);
     stepMemory.current = next.memory;
     setReportPeriod("custom");
@@ -769,6 +773,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     router.replace(url, { scroll: false });
   }, [reportQueryString, reportType, router]);
 
+  // RIGHTTOOL #47 Report Preset Button
   // RightTool "Run Presets": put the dates, comparison, number format and collapse from the Options page on this report now.
   function runReportPreset() {
     const p = loadOptions().reportPreset;
@@ -807,6 +812,8 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
     setToDate(value);
   }
 
+  // RIGHTTOOL #157 Right Click on Classic Reports to go to Register/Reclassify
+  // RIGHTTOOL #247 Right Click Menu in Modern Reports
   // RightTool right-click on a number: view the transactions, or open that account's register.
   const [rowMenu, setRowMenu] = useState<{ row: HierarchyRow; x: number; y: number } | null>(null);
   useEffect(() => {
@@ -1051,6 +1058,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
   }, [drillSection, postings, accounts, fromDate, toDate, drillOldestFirst]);
 
   const isPl = reportType === "profit_loss";
+  // RIGHTTOOL #214 See Reconcile Dates in Balance Sheet
   // RightTool "Reconcile dates in Balance Sheet": the last statement date next to each bank and card account.
   const [reconciledNotes, setReconciledNotes] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
@@ -1136,6 +1144,7 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
         {!isPl && filteredBy === "class" ? " Class is recorded on lines only, so a Balance Sheet by class need not balance." : ""}
       </p>
     ) : null}
+    {/* RIGHTTOOL #49 Preset Internal Footnote (Not Modern Reports) */}
     {loadOptions().reportPreset.footnote.trim() ? <p data-testid="report-footnote" className="mt-4 text-sm italic text-[var(--color-text-primary)] print:hidden">{loadOptions().reportPreset.footnote}</p> : null}
     {reportNotes[reportType] && !noteOpen ? <p className="mt-6 whitespace-pre-wrap rounded border border-[var(--color-divider-tertiary)] p-3 text-[var(--color-text-primary)]">{reportNotes[reportType]}</p> : null}
     {noteOpen ? (
@@ -1213,14 +1222,22 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           </>
         }
         actions={[
+          // RIGHTTOOL #210 Report Actions in Modern Reports
+          // RIGHTTOOL #55 Export Reports to CSV
           { label: "Export Report to CSV", onSelect: exportCsv },
+          // RIGHTTOOL #11 Hide Sub-Rows Button
           { label: allCollapsed ? "Expand All Rows" : "Collapse All Rows", onSelect: toggleAllSections },
           { label: "Copy Report to Clipboard", onSelect: () => void copyReport() },
           { label: "Print", onSelect: () => window.print() },
           { label: "Print Landscape", onSelect: () => printLandscape() },
           { label: "Run my report preset", onSelect: runReportPreset },
           { label: sortDesc ? "Sort accounts A to Z" : "Sort accounts by total (biggest first)", onSelect: () => setSortDesc((v) => !v) },
+          // RIGHTTOOL #30 Hide Sub-Columns Button (Summary Reports)
           { label: settings.visual.totalColumn ? "Hide Total column" : "Show Total column", onSelect: () => setSettings({ ...settings, visual: { ...settings.visual, totalColumn: !settings.visual.totalColumn } }) },
+          // RIGHTTOOL #209 Open accompanying P&L or Balance Sheet
+          { label: "Reports side by side", onSelect: () => router.push("/split-reports") },
+          { label: "Saved reports", onSelect: () => router.push("/saved-reports") },
+          ...(reportType === "balance_sheet" ? [{ label: "Adjustment tools", onSelect: () => router.push("/adjustments") }] : []),
           { label: isPl ? "Open Balance Sheet (same dates)" : "Open Profit and Loss (same dates)", onSelect: () => router.push(`${isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}${reportQueryString ? `?${reportQueryString}` : ""}`) }
         ]}
         onCustomize={() => setCustomizing(true)}

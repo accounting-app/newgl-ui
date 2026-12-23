@@ -1,5 +1,6 @@
 import type { Transaction } from "@/modules/accounting/domain/models";
 
+// RIGHTTOOL #104 Find And Replace in Transactions
 // RightTool "Find And Replace in Transactions": text in the memo, the line descriptions and the payee. Amounts and accounts are never touched.
 
 export type FindReplaceOptions = {
@@ -63,6 +64,8 @@ export function updateBody(t: Transaction, changes: Change[]) {
 
 export type MemoMode = "memo-to-lines" | "lines-to-memo";
 
+// RIGHTTOOL #212 Memo and Description Updating Tool
+// RIGHTTOOL #96 Copy Info to Memo In Transactions
 /** RightTool's memo tool: copy each transaction's memo onto its lines, or its line descriptions into the memo. */
 export function planMemoTool(txns: Transaction[], mode: MemoMode, range: { from?: string; to?: string }): Change[] {
   const out: Change[] = [];

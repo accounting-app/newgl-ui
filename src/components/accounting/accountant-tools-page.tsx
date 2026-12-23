@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -26,12 +27,21 @@ const show = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slic
 const TABS = [["debt", "Debt schedule"], ["collections", "Collections"], ["accruals", "Accruals"], ["jenums", "Journal numbers"], ["status", "Customer and vendor status"], ["lines", "Line batcher"], ["tb", "Trial balance import"], ["audit", "Audit log"]] as const;
 type Tab = (typeof TABS)[number][0];
 
+// RIGHTTOOL #229 Accruals Manager
+// RIGHTTOOL #232 Business Debt Schedule Manager
+// RIGHTTOOL #233 Collections Manager
+// RIGHTTOOL #240 JE Num Editor
 /** RightTool SuperTools that work on data we already keep: Business Debt Schedule, Collections Manager, Accruals Manager and the JE Num Editor. */
 export function AccountantToolsPage() {
   const [tab, setTab] = useState<Tab>("debt");
   return (
     <div className="px-8 py-6">
-      <h1 className={`${PAGE_TITLE_CLASS} mb-4`}>Accountant tools</h1>
+      <h1 className={`${PAGE_TITLE_CLASS} mb-2`}>Accountant tools</h1>
+      <nav aria-label="More tools" className="mb-4 flex flex-wrap gap-4 text-sm">
+        {[["/find-replace", "Find and replace"], ["/adjustments", "Adjustment tools"], ["/coi", "Vendor certificates"], ["/backup", "Backup"]].map(([href, label]) => (
+          <Link key={href} href={href} className="text-[var(--color-link-action)] hover:underline">{label}</Link>
+        ))}
+      </nav>
       <div className="mb-5 flex flex-wrap gap-2">
         {TABS.map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)} className={`rounded-full border px-4 py-1.5 text-sm ${tab === v ? "border-[var(--color-qbo-green)] bg-[var(--color-container-background-secondary)] font-medium text-[var(--color-text-global)]" : "border-[var(--color-divider-tertiary)] text-[var(--color-text-primary)]"}`}>{l}</button>)}
       </div>
@@ -185,6 +195,8 @@ function JeNumbers() {
   );
 }
 
+// RIGHTTOOL #243 Edit Vendors Status
+// RIGHTTOOL #244 Edit Customers Status
 /** RightTool's Edit Customers Status and Edit Vendors Status: make many active or inactive in one go. */
 function ContactStatus() {
   const { toast } = useToast();
@@ -220,6 +232,8 @@ function ContactStatus() {
 
 type UndoBatch = { at: string; items: { id: string; before: Transaction["postings"] }[] };
 
+// RIGHTTOOL #236 SuperBatch Transactions
+// RIGHTTOOL #262 Transaction Line Batcher
 /** RightTool SuperBatch / Transaction Line Batcher: change the account, class or location on matching lines of posted transactions. Preview first; the last batch can be undone. */
 function LineBatcher() {
   const { activeCompany } = useCompany();
@@ -290,6 +304,7 @@ function LineBatcher() {
   );
 }
 
+// RIGHTTOOL #217 Trial Balance Injector
 /** RightTool's Trial Balance Injector: paste a trial balance (Account, Debit, Credit) and post it as one journal entry; the difference goes to the equity account you choose. */
 function TrialBalanceImport() {
   const { toast } = useToast();
@@ -334,6 +349,7 @@ function TrialBalanceImport() {
   );
 }
 
+// RIGHTTOOL #137 Audit Log Transaction Date Filter
 /** RightTool's Audit Log with the transaction date filter: who touched which entries and when, filtered by the entry's own date as well. */
 function AuditLog() {
   const [txns, setTxns] = useState<Transaction[] | null>(null);

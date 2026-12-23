@@ -16,6 +16,7 @@ const POLICIES = ["General liability", "Workers' compensation", "Auto", "Umbrell
 const show = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
 const daysUntil = (iso: string) => Math.round((Date.parse(`${iso}T00:00:00`) - Date.parse(`${localTodayIso()}T00:00:00`)) / 86_400_000);
 
+// RIGHTTOOL #231 COI Manager
 /** RightTool's certificate-of-insurance manager: each vendor's policies and when they run out. Kept in this browser, per company. */
 export function CoiPage() {
   const { activeCompany } = useCompany();

@@ -45,17 +45,8 @@ export const ALL_APPS_CATEGORIES: AppCategory[] = [
       { label: "Receipts", href: "/all-apps/receipts", icon: Receipt },
       { label: "Reconcile", href: "/all-apps/reconcile", icon: ScrollText },
       { label: "Chart of Accounts", href: "/all-apps/chart-of-accounts", icon: Building2 },
-      { label: "Bank Rules", href: "/all-apps/bank-rules", icon: Landmark },
-      { label: "Classes", href: "/class", icon: Tags },
-      { label: "Locations", href: "/location", icon: MapPin },
-      { label: "Find and replace", href: "/find-replace", icon: Search },
-      { label: "Adjustment tools", href: "/adjustments", icon: Wrench },
-      { label: "Options", href: "/options", icon: SlidersHorizontal },
-      { label: "Vendor certificates", href: "/coi", icon: ShieldCheck },
-      { label: "Backup", href: "/backup", icon: Download },
-      { label: "Reports side by side", href: "/split-reports", icon: Columns2 },
-      { label: "Accountant tools", href: "/accountant-tools", icon: Calculator },
-      { label: "Saved reports", href: "/saved-reports", icon: FileText }
+      { label: "Bank Rules", href: "/all-apps/bank-rules", icon: Landmark }
+      // Exactly QBO's five. Our extra tools live in TOOL_PAGES below and are opened from the screens they belong to.
       // Recurring Transactions is hidden from this menu (QBO's Accounting menu no longer lists it). The page at
       // /all-apps/recurring-transactions, its templates and the links to it from the customer page are untouched.
     ]
@@ -128,6 +119,32 @@ export const PRIMARY_NAV_CATEGORIES: ReadonlyArray<{ id: string; railLabel: stri
   { id: "sales-get-paid", railLabel: "Sales" }
 ];
 
+// RIGHTTOOL (no number) tools that are not menu entries, so the menu matches QBO. Each is linked from a related screen;
+// `section` is the rail item that stays highlighted while it is open.
+export const TOOL_PAGES: ReadonlyArray<AppNavItem & { section: "accounting" | "expenses-bills" | "reports" | "settings" }> = [
+  { label: "Classes", href: "/class", icon: Tags, section: "accounting" },
+  { label: "Locations", href: "/location", icon: MapPin, section: "accounting" },
+  { label: "Find and replace", href: "/find-replace", icon: Search, section: "accounting" },
+  { label: "Adjustment tools", href: "/adjustments", icon: Wrench, section: "accounting" },
+  { label: "Vendor certificates", href: "/coi", icon: ShieldCheck, section: "expenses-bills" },
+  { label: "Reports side by side", href: "/split-reports", icon: Columns2, section: "reports" },
+  { label: "Saved reports", href: "/saved-reports", icon: FileText, section: "reports" },
+  { label: "Options", href: "/options", icon: SlidersHorizontal, section: "settings" },
+  { label: "Accountant tools", href: "/accountant-tools", icon: Calculator, section: "settings" },
+  { label: "Backup", href: "/backup", icon: Download, section: "settings" }
+];
+
+/** Every page a person can favourite or jump to: the menu entries and the tools. */
+export const ALL_PAGES: ReadonlyArray<AppNavItem> = [...ALL_APPS_CATEGORIES.flatMap((category) => category.items), ...TOOL_PAGES];
+
+/** The hover menu on the Settings rail icon (QBO's gear menu). */
+export const GEAR_MENU: AppCategory = {
+  id: "gear",
+  label: "Tools",
+  icon: Database,
+  items: [{ label: "Account settings", href: "/settings/ai", icon: Users }, ...TOOL_PAGES.filter((page) => page.section === "settings")]
+};
+
 const PRIMARY_NAV_CATEGORY_IDS = new Set(PRIMARY_NAV_CATEGORIES.map((entry) => entry.id));
 
 /** Everything that is NOT promoted onto the rail -- the "More apps" menu. */
@@ -157,6 +174,9 @@ function itemQueryMatches(href: string, searchParams: URLSearchParams | null): b
  * return null -- the caller decides what those belong to.
  */
 export function getActiveAppCategoryId(pathname: string, searchParams: URLSearchParams | null): string | null {
+  const tool = TOOL_PAGES.find((page) => page.href === pathname);
+  if (tool) return tool.section;
+
   for (const category of ALL_APPS_CATEGORIES) {
     const exact = category.items.some(
       (item) => !item.locked && hrefPath(item.href) === pathname && itemQueryMatches(item.href, searchParams)

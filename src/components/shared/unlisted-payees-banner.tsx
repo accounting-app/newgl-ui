@@ -26,6 +26,7 @@ type Row = PayeeCandidate & { selected: boolean; kind: PayeeKind };
 export function UnlistedPayeesBanner() {
   const { toast } = useToast();
   const services = useMemo(() => getServiceContainer(), []);
+  // RIGHTTOOL #148 Copy Payee Into A New Customer/Vendor (closest implementation: create a customer or vendor from a payee name)
   const { savePayee, hydrated, loadError, customers, vendors, employees } = useSavePayee();
   const [txns, setTxns] = useState<Transaction[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -37,6 +38,7 @@ export function UnlistedPayeesBanner() {
   }, [services]);
 
   const candidates = useMemo(
+    // RIGHTTOOL #132 Quick Create Payees From Memo (closest implementation: add payees found in transactions)
     () => (txns && hydrated && !loadError ? findUnlistedPayees(txns, [...customers, ...vendors, ...employees].map((p) => p.name)) : []),
     [txns, hydrated, loadError, customers, vendors, employees]
   );

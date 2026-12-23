@@ -35,6 +35,7 @@ import { localTodayIso } from "@/shared/utils/date";
 
 export const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 export const LABEL = "mb-1 block text-base text-[var(--color-text-global)]";
+// RIGHTTOOL (no number) RightTool-style extra links and pills on the invoice and estimate forms
 export const RT_LINK = "block text-left text-base text-[var(--color-link-action)] hover:underline";
 export const RT_PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:underline disabled:cursor-not-allowed";
 export const PILL = "rounded-md bg-[var(--color-container-background-secondary,#eef0f3)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
@@ -252,6 +253,7 @@ export function InvoiceFormPage() {
   const taxVisible = showTax || Number(taxRate) > 0;
 
   const updateLine = (id: number, patch: Partial<DraftLine>) => setLines((current) => current.map((l) => (l.id === id ? withQtyRate(l, patch) : l)));
+  // RIGHTTOOL #43 Transaction Item Lock
   // RightTool "Transaction Item Lock": a locked line keeps its description, quantity and rate when the item changes.
   const [lockedLines, setLockedLines] = useState<Set<number>>(new Set());
   const toggleLock = (id: number) => setLockedLines((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -263,6 +265,7 @@ export function InvoiceFormPage() {
     updateLine(line.id, { productServiceId, description: line.description || (item?.description ?? item?.name ?? ""), qty: line.qty || "1", rate, taxable: Boolean(item?.taxable) });
   }
   const addLine = () => setLines((current) => [...current, blankLine(Math.max(0, ...current.map((l) => l.id)) + 1)]);
+  // RIGHTTOOL #114 Clear Zero Lines Button
   const clearZero = () => setLines((current) => {
     const kept = current.filter((l) => Number(l.amount) > 0 || l.productServiceId || l.description);
     return kept.length ? kept : [blankLine(1)];
@@ -613,6 +616,7 @@ export function InvoiceFormPage() {
                 </div>
 
                 <div className="relative w-[320px] self-start">
+                  {/* RIGHTTOOL #224 Last Invoices Link */}
                   <button type="button" onClick={() => setLookup(lookup === "invoices" ? null : "invoices")} className={`${RT_LINK} underline`}>Last Invoices for this Customer</button>
                   {lookup === "invoices" ? (
                     <div className="my-2 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow">
@@ -622,6 +626,7 @@ export function InvoiceFormPage() {
                       ))}
                     </div>
                   ) : null}
+                  {/* RIGHTTOOL #261 Customer Credits & Notes Link */}
                   <button type="button" onClick={() => setLookup(lookup === "credits" ? null : "credits")} className={RT_LINK}>Customer Credits</button>
                   {lookup === "credits" ? (
                     <div className="my-2 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] p-4 shadow">

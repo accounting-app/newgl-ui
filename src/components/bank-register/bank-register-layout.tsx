@@ -18,6 +18,7 @@ import { useBankRegister } from "@hooks/use-bank-register";
 import { Maximize, SquareArrowOutUpRight } from "lucide-react";
 import { getReconciliationSetup } from "@/lib/services/reconciliation-service";
 
+// RIGHTTOOL #270 Super Register (covered by the register and report builder)
 export function BankRegisterLayout() {
   return (
     <Suspense fallback={null}>
@@ -72,6 +73,7 @@ function BankRegisterLayoutInner() {
   // "Reconciled through <date>" + "Show Unreconciled Only", as in RT's register header.
   const [reconciledThrough, setReconciledThrough] = useState<string | null>(null);
   const [unreconciledOnly, setUnreconciledOnly] = useState(false);
+  // RIGHTTOOL #134 Preset Filter In Register
   // RightTool's preset: unreconciled transactions dated on or before the last reconciled date, oldest first.
   const [behindStatementOnly, setBehindStatementOnly] = useState(false);
   const [isBulkOpen, setIsBulkOpen] = useState(false);

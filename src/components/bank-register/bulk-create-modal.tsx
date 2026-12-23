@@ -26,6 +26,7 @@ function downloadTemplate() {
   URL.revokeObjectURL(url);
 }
 
+// RIGHTTOOL #146 Bulk Create In Register
 /** RightTool "Bulk Create In Register": single-line transactions from a CSV (template included), posted against this register's account. */
 export function BulkCreateModal({ open, onClose, mainAccountId, accounts, onImport }: Props) {
   const [text, setText] = useState("");

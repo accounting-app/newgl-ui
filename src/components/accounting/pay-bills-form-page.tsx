@@ -75,6 +75,7 @@ export function PayBillsFormPage() {
   const [printLater, setPrintLater] = useState(false);
   const [range, setRange] = useState("12m");
   const [payeeFilter, setPayeeFilter] = useState("");
+  // RIGHTTOOL #219 Pay Bills Screen Enhancements
   // RightTool Pay Bills enhancements: filter by open balance.
   const [minAmount, setMinAmount] = useState("");
   const [maxAmount, setMaxAmount] = useState("");

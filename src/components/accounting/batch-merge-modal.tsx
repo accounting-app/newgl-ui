@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 
+// RIGHTTOOL #204 Merge Customer/Vendors
 /**
  * RightTool "Merge Customer/Vendors": tick several on the list, pick the one they should all become. Every other ticked
  * contact's transactions move into it and the others are deleted (one merge each, so a failure stops at that contact).

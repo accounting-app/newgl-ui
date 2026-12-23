@@ -11,6 +11,7 @@ import type { SavedReport } from "@/lib/reports/saved-reports";
 
 const TYPE_LABEL: Record<string, { label: string; href: string }> = { profit_loss: { label: "Profit and Loss", href: "/reports/profit-loss" }, balance_sheet: { label: "Balance Sheet", href: "/reports/balance-sheet" } };
 
+// RIGHTTOOL #258 Manage Custom/Saved Reports (Modern Only)
 /** RightTool "Manage Custom/Saved Reports" with created and last modified: every saved report in one list, to open, rename or delete. */
 export function ManageSavedReportsPage() {
   const router = useRouter();

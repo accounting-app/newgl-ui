@@ -2,6 +2,7 @@ type AmountLine = { debit: string; credit: string };
 
 const cents = (value: string) => Math.round((Number(value) || 0) * 100);
 
+// RIGHTTOOL #99 Copy Down & Copy Rows
 /**
  * RightTool's "Multiply by %": every debit and credit becomes that percentage of
  * itself. Rounding can leave a balanced entry a few cents apart; that difference

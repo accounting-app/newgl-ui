@@ -28,6 +28,7 @@ export function RecurringTransactionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  // RIGHTTOOL #129 Batch Delete Recurring Transactions
   // RightTool "Batch Delete Recurring Transactions", with pause and resume as well.
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const tickTemplate = useRangeSelect(() => (items ?? []).map((t) => t.id), setTicked);

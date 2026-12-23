@@ -18,6 +18,8 @@ export function ReportsIndex() {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>Standard Reports</h1>
         <Link href="/reports/management" className="text-sm font-medium text-[var(--color-link-action)] hover:underline">Management reports</Link>
+        <Link href="/saved-reports" className="text-sm font-medium text-[var(--color-link-action)] hover:underline">Saved reports</Link>
+        <Link href="/split-reports" className="text-sm font-medium text-[var(--color-link-action)] hover:underline">Reports side by side</Link>
         <div className="relative w-full max-w-64">
           <input
             type="search"

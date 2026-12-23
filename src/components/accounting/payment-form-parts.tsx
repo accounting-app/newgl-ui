@@ -12,6 +12,7 @@ import { companyScopedKey, usePersistedJSON } from "@/lib/local-store/use-local-
 // Pieces shared by QBO's Receive Payment and Bill Payment screens.
 
 export const SECTION_TITLE = "text-2xl font-bold text-[var(--color-text-global)]";
+// RIGHTTOOL (no number) RightTool-style extra buttons on forms
 export const RT_BUTTON = "rounded-lg border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-2 text-xs font-bold text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)] disabled:cursor-not-allowed disabled:opacity-60";
 export const TH = "border-l border-[var(--color-divider-tertiary)] px-3 py-3";
 export const TD = "border-l border-[var(--color-divider-tertiary)] px-3 py-3";
@@ -203,6 +204,7 @@ export function useExtraColumns(formKey: string) {
   return usePersistedJSON<ExtraColumn[]>(key, []);
 }
 
+// RIGHTTOOL #221 Receive Payment Screen Enhancements
 /** The RightTool "More Fields" button with its tick list. */
 export function MoreFieldsButton({ value, onChange }: { value: ExtraColumn[]; onChange: (next: ExtraColumn[]) => void }) {
   const [open, setOpen] = useState(false);

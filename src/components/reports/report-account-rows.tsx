@@ -12,8 +12,10 @@ export type FormatValue = (value: number, format: "money" | "percent") => { text
 export const ReportFormatContext = createContext<FormatValue | null>(null);
 
 /** A short note shown after an account's name (the Balance Sheet's "reconciled through" dates), keyed by the row's full name. */
+// RIGHTTOOL #247 Right Click Menu in Modern Reports
 /** RightTool right-click on a report number: the page shows a small menu for that row. */
 export const ReportRowMenuContext = createContext<((row: HierarchyRow, x: number, y: number) => void) | null>(null);
+// RIGHTTOOL #51 Preset Sort Total Descending (Summary Reports with Total)
 /** RightTool "Sort Total Descending": biggest account first within each group. */
 export const ReportSortContext = createContext(false);
 export const ReportRowNotesContext = createContext<ReadonlyMap<string, string>>(new Map());
