@@ -12,6 +12,7 @@ const days = (text: string, fallback: number) => (text.trim() !== "" && Number.i
 
 type CommonProps = { open: boolean; onClose: () => void; rows: RecEntry[]; cleared: Set<string>; onApply: (transactionIds: string[]) => void };
 
+// RIGHTTOOL #185 Check Matching Payments And Deposits
 /** RightTool "Check Matching Payments And Deposits": ticks a payment and a deposit of the same amount that fall inside the time frame you choose. */
 export function MatchingPairsModal({ open, onClose, rows, cleared, onApply }: CommonProps) {
   const [back, setBack] = useState("5");
@@ -33,6 +34,7 @@ export function MatchingPairsModal({ open, onClose, rows, cleared, onApply }: Co
   );
 }
 
+// RIGHTTOOL #191 Match Transactions from Ref Numbers
 /** RightTool "Match Transactions from Ref Numbers": paste reference numbers, the rows carrying them are ticked. */
 export function ReferenceMatchModal({ open, onClose, rows, onApply }: Omit<CommonProps, "cleared">) {
   const [text, setText] = useState("");
@@ -54,6 +56,7 @@ export function ReferenceMatchModal({ open, onClose, rows, onApply }: Omit<Commo
   );
 }
 
+// RIGHTTOOL #202 Reconciliation Helper
 /**
  * RightTool "Reconciliation Helper", bank statement side: load the statement as a CSV (Date and Amount, or Debit and Credit
  * columns), see which lines match an open transaction, which don't, and tick the matches.

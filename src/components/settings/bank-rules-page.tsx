@@ -126,6 +126,7 @@ function summarizeCondition(condition: BankRuleCondition): string {
   return `${FIELD_LABELS[condition.field]} ${OPERATOR_LABELS[condition.operator]} "${value}"`;
 }
 
+// RIGHTTOOL #298 Bank Rules Manager (covered by this page)
 export function BankRulesPage() {
   const services = useMemo(() => getServiceContainer(), []);
   const { toast } = useToast();
@@ -144,6 +145,7 @@ export function BankRulesPage() {
 
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  // RIGHTTOOL #263 Batch Edit Rules
   // RightTool "Batch Edit Rules" and its list filters.
   const [ruleFilter, setRuleFilter] = useState<"all" | "auto" | "disabled" | "enabled">("all");
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -293,6 +295,7 @@ export function BankRulesPage() {
     }
   }
 
+  // RIGHTTOOL #88 Improved Rule Creation Workflow
   function handleDuplicate(rule: BankRule) {
     setName(`${rule.name} (copy)`);
     setTargetAccountId(rule.targetAccountId);
@@ -434,6 +437,7 @@ export function BankRulesPage() {
 
           <Checkbox
             id="bank-rule-auto-post"
+            // RIGHTTOOL #85 Bank Rule Page Enhancements
             label="Auto-post matched transactions during CSV import"
             checked={autoPost}
             onChange={(e) => setAutoPost(e.target.checked)}

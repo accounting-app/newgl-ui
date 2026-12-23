@@ -41,6 +41,7 @@ const AMOUNT_OPS = [
 const AMOUNT_TEXT = { eq: "equals", gt: "over", lt: "under" } as const;
 
 /** QuickBooks' Advanced transactions search: every transaction, narrowed by date, type, reference, contact and amount. */
+// RIGHTTOOL #238 Transaction Browser (covered by this page and Find and replace)
 export function TransactionSearchPage() {
   const router = useRouter();
   const params = useSearchParams();
@@ -74,6 +75,7 @@ export function TransactionSearchPage() {
     setTransactions(await services.transactionService.listTransactions());
   }
 
+  // RIGHTTOOL #159 Batch Delete In Search
   // RightTool "Batch Delete In Search": delete every ticked transaction in one go (reconciled ones are refused by the service).
   async function deletePicked() {
     const ids = [...picked];

@@ -59,6 +59,7 @@ const TONE: Record<Match["kind"], string> = {
   none: "bg-[#f8a69b] text-[#4a1710]"
 };
 
+// RIGHTTOOL #2 Copy Excel To Transactions
 // RightTool's "Paste Into Category Details": paste (or drop) rows from a
 // spreadsheet, see how each category lines up with the chart of accounts
 // (green = exact, yellow = close match, red = no match), fix cells in place,

@@ -380,6 +380,7 @@ export function ProductsServicesPage() {
       </Modal>
       {showNewCategory ? <CategoryFormPanel categories={categories} onClose={() => setShowNewCategory(false)} onSave={async (name) => { const created = await addCategory(name); setAssignCategory(created.name); setShowNewCategory(false); }} /> : null}
       {showCustomize ? <ItemsCustomizePanel view={view} onChange={(next) => { setView(next); setPage(1); }} onClose={() => setShowCustomize(false)} /> : null}
+      {/* RIGHTTOOL #184 Batch Change Products/Service Accounts */}
       {showBatch ? <BatchAccountsPanel count={selectedItems.length} incomeOptions={incomeOptions} expenseOptions={expenseOptions} onClose={() => setShowBatch(false)} onRun={batchChangeAccounts} /> : null}
 
       <div className="relative">
@@ -388,6 +389,7 @@ export function ProductsServicesPage() {
           <span className="text-base">{selectedItems.length} item{selectedItems.length === 1 ? "" : "s"} selected</span>
           {[
             { label: selectedItems.every((i) => i.status === "ARCHIVED") ? "Make active" : "Make inactive", run: () => void setStatus_(selectedItems.map((i) => i.id), selectedItems.every((i) => i.status === "ARCHIVED") ? "ACTIVE" : "ARCHIVED") },
+            // RIGHTTOOL #265 Batch Edit Items/Categories/Cost Groups
             { label: "Assign category", run: () => setShowAssign(true) },
             ...(selectedItems.some((i) => i.type === "INVENTORY") ? [{ label: "Make non-inventory", run: () => void makeNonInventory() }] : []),
             { label: "Add to sales order", run: () => undefined, disabled: true },

@@ -45,6 +45,7 @@ const KINDS = {
   paydown: { title: "Pay Down Credit Card", type: "TRANSFER", contact: "none", payeeLabel: "Payee", lineLabel: "", doneLabel: "Credit card payment saved" }
 } as const satisfies Record<CreditKind, unknown>;
 
+// RIGHTTOOL (no number) RightTool-style extra buttons on this form
 const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const LINK_BUTTON = "font-medium text-[var(--color-ui-primary)] hover:underline disabled:opacity-50";
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });

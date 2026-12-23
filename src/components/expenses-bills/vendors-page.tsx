@@ -267,6 +267,7 @@ export function VendorsPage() {
   const [batchTerms, setBatchTerms] = useState("");
   const [mergeOpen, setMergeOpen] = useState(false);
   const [batchSaving, setBatchSaving] = useState(false);
+  // RIGHTTOOL #213 Batch Edit Customer/Vendors
   async function applyBatchEdit() {
     const patch: { is1099Contractor?: boolean; defaultExpenseAccountId?: string; terms?: "RECEIPT" | "NET_15" | "NET_30" | "NET_60" } = {};
     if (batchTerms) patch.terms = batchTerms as "RECEIPT" | "NET_15" | "NET_30" | "NET_60";

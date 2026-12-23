@@ -138,6 +138,7 @@ export async function request<T>(baseUrl: string, path: string, init?: RequestIn
       // Changing a reconciled transaction is a warning, not a lock (same as
       // QBO): ask once, and on "OK" repeat the same request confirmed.
       if (response.status === 409 && payload.code === "RECONCILED_TRANSACTION" && !confirmedReconciled && typeof window !== "undefined") {
+        // RIGHTTOOL #187 Skip Confirmation when Saving Transactions
         if (loadOptions().skipReconciledWarning || await requestConfirmation({
             title: "This transaction has been reconciled",
             message: typeof payload.error === "string" ? payload.error : "Changing it can make your reconciliation reports out of balance. Continue?",
@@ -251,6 +252,7 @@ export class HttpTransactionService implements TransactionService {
   }
 
   voidTransaction(id: string): Promise<Transaction> {
+    // RIGHTTOOL #116 Custom Void Memo Automation Name
     // RightTool custom void memo name (Options page).
     const label = typeof window === "undefined" ? "" : loadOptions().voidLabel.trim();
     return request(this.baseUrl, `/transactions/${id}/void${label ? `?label=${encodeURIComponent(label)}` : ""}`, { method: "POST" });

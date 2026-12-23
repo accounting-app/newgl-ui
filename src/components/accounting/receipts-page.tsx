@@ -290,6 +290,7 @@ export function ReceiptsPage() {
     }
   }
 
+  // RIGHTTOOL #304 Create Vendor Credit from Receipts
   // RightTool "Create Vendor Credit from Receipts": the credit form opens filled with this receipt's vendor, amount and category.
   function createVendorCredit(receipt: { vendorId?: string | null; amount?: number | null; categoryAccountId?: string | null; fileName: string }) {
     try {

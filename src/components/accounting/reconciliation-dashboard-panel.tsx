@@ -92,6 +92,7 @@ const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(-
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const LINK = "text-[var(--color-link-action)] hover:underline";
 
+// RIGHTTOOL #189 Reconciliation Dashboard
 // RightTool's Reconciliation Dashboard: every register account with its last
 // reconciliation, discrepancy, balances and how many entries are still
 // unreconciled, in one sortable table. Opens as a wide right-hand panel (the

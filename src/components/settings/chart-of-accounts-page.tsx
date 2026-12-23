@@ -53,6 +53,7 @@ const subtypeLike = (pattern: RegExp) => (account: Account) => pattern.test(acco
 const ALL_ACCOUNTS = () => true;
 const NO_ACCOUNTS = () => false;
 
+// RIGHTTOOL #83 COA Filter Enhancement
 // RightTool's "Default Account Filter" presets, in QBO's order. Ones QBO splits
 // by detail type (Revenue, COGS, Payroll...) match on the account's detail
 // type; ones our chart has no account type for (Other Assets) match nothing.
@@ -114,6 +115,7 @@ function formatMoney(value: number): string {
 
 const CHART_PAGE_SIZE = 50;
 
+// RIGHTTOOL #239 COA Account Manager (covered by this page)
 export function ChartOfAccountsPage() {
   const view = useSearchParams().get("view");
   return view === "cleanup-history" ? <ChartCleanupHistory /> : <ChartOfAccountsMain />;
@@ -171,6 +173,7 @@ function ChartOfAccountsMain() {
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
   const [collapsedNames, setCollapsedNames] = useState<Set<string>>(new Set());
 
+  // RIGHTTOOL #198 Batch Edit COA
   const [batchEditOpen, setBatchEditOpen] = useState(false);
   const [batchDrafts, setBatchDrafts] = useState<Record<string, string>>({});
   const [batchSaving, setBatchSaving] = useState(false);
@@ -320,6 +323,7 @@ function ChartOfAccountsMain() {
     };
   }
 
+  // RIGHTTOOL #36 Jump to Location Buttons
   // "Jump to Last" (RightTool): back to the account row you last opened or edited.
   function rememberLast(accountId: string) {
     try {
@@ -364,6 +368,7 @@ function ChartOfAccountsMain() {
     setIsAccountModalOpen(true);
   }
 
+  // RIGHTTOOL #175 Change Parent/Sub-Accounts & Merge Accounts (parent / sub-account change; merging accounts was not built)
   function startSubaccount(parent: Account) {
     setEditingAccount(null);
     setInitialParentAccount(parent);
@@ -405,6 +410,7 @@ function ChartOfAccountsMain() {
   async function handleArchive(account: Account) {
     setBusyAccountId(account.id);
     try {
+      // RIGHTTOOL #147 Find Product For Inactivating Accounts (inactivating an account)
       await services.accountService.updateAccount(account.id, { status: "ARCHIVED" });
       await loadAccounts();
       toast({ variant: "success", title: "Account made inactive", description: `"${account.name}" is no longer active.` });
@@ -571,6 +577,7 @@ function ChartOfAccountsMain() {
             {editMode ? null : (
             <div className="relative inline-flex" ref={newAccountMenuRef}>
               <button type="button" onClick={startAdd} className={QBO_SPLIT_MAIN_BUTTON}>
+                {/* RIGHTTOOL #126 Chart of Accounts Header with New Button */}
                 New account
               </button>
               <button
@@ -719,6 +726,7 @@ function ChartOfAccountsMain() {
         </button>
       </div>
 
+      {/* RIGHTTOOL #260 Chart of Accounts Frozen Header Row */}
       {/* RightTool "frozen header row": the table scrolls inside this box so the column headings stay in view. */}
       <div className="max-h-[calc(100vh-14rem)] overflow-auto">
         <table className={`w-full min-w-[1000px] table-fixed border-collapse text-sm ${hiddenColumns.map((id) => CHART_COLUMN_HIDE[id]).join(" ")}`}>

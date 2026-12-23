@@ -17,14 +17,17 @@ type Props = {
   onToggleAll: (items: UndepositedItem[], on: boolean) => void;
 };
 
+// RIGHTTOOL #9 Show/Hide Undeposited Funds
 /** The payments waiting in Undeposited Funds: tick the ones in this deposit. Hide or show it, filter by start date and method, export the list. */
 export function UndepositedPanel({ items, methods, selectedIds, onToggle, onToggleAll }: Props) {
   const [visible, setVisible] = useState(true);
   const lastTicked = useRef<string | null>(null);
+  // RIGHTTOOL #87 Filter Payments By Start Date
   const [from, setFrom] = useState("");
   const [method, setMethod] = useState("");
   const shown = useMemo(() => filterUndeposited(items, { from, method }), [items, from, method]);
   const picked = items.filter((i) => selectedIds.has(i.id));
+  // RIGHTTOOL #166 Bank Deposit Selected Totals on Sticky Header
   const pickedTotal = picked.reduce((sum, i) => sum + Math.round(i.amount * 100), 0) / 100;
   const allOn = shown.length > 0 && shown.every((i) => selectedIds.has(i.id));
 
@@ -37,6 +40,7 @@ export function UndepositedPanel({ items, methods, selectedIds, onToggle, onTogg
         </button>
         {visible && items.length > 0 ? (
           <button type="button" onClick={() => downloadCsv(undepositedList(shown), "undeposited-payments")} className="text-sm font-medium text-[var(--color-link-action)] hover:underline">
+            {/* RIGHTTOOL #167 Export Undeposited Payments */}
             Export to CSV
           </button>
         ) : null}
@@ -75,6 +79,7 @@ export function UndepositedPanel({ items, methods, selectedIds, onToggle, onTogg
                   {shown.map((i) => (
                     <tr key={i.id} className="cursor-pointer border-b border-[var(--color-divider-tertiary)] hover:bg-[var(--color-table-row-hover)]" onClick={() => onToggle(i)}>
                       <td className="px-2 py-2"><input type="checkbox" aria-label={`Include ${i.payee || "payment"} ${show(i.date)}`} checked={selectedIds.has(i.id)} onMouseDown={keepShiftClick} onChange={(e) => {
+                        // RIGHTTOOL #81 Shift-Click In All Lists
                         // RightTool shift-click: hold Shift to tick every payment from the last ticked one to this one.
                         const ids = shown.map((x) => x.id);
                         const a = (e.nativeEvent as MouseEvent).shiftKey && lastTicked.current ? ids.indexOf(lastTicked.current) : -1;

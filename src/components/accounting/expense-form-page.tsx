@@ -54,6 +54,7 @@ const METHODS_KEY = "newgl:payment-methods:v1";
 // Accounts you can pay an expense from: bank, card, and other current asset/liability accounts.
 const PAYMENT_CATEGORIES = new Set<Account["category"]>(["BANK", "CREDIT_CARD", "OTHER_CURRENT_ASSET", "OTHER_CURRENT_LIABILITY"]);
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
+// RIGHTTOOL (no number) RightTool-style extra buttons and links on this form
 const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const PLAIN_BUTTON = "rounded-md border border-[var(--color-button-border)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 // Transaction types the "Copy options" panel can copy this expense into (QBO's list).
@@ -390,12 +391,14 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
 
   // RightTool helpers on the lines and memo.
   const clearZeroLines = () => setLines((current) => { const kept = current.filter((l) => cents(l.amount) > 0 || l.categoryAccountId || l.description); return kept.length >= 2 ? kept : [...kept, ...Array.from({ length: 2 - kept.length }, blankLine)]; });
+  // RIGHTTOOL #99 Copy Down & Copy Rows
   // RightTool "Copy Down": copy the highlighted line's value to every line below it.
   const copyDown = (field: "categoryAccountId" | "description" | "className") => setLines((current) => {
     const at = current.findIndex((l) => l.id === activeLineId);
     if (at < 0) return current;
     return current.map((l, i) => (i > at ? { ...l, [field]: current[at]![field] } : l));
   });
+  // RIGHTTOOL #197 Cost Allocation Tools
   // RightTool "Cost Allocation": add an extra cost (freight, fees) to the lines in proportion to their amounts.
   const allocateExtraCost = () => {
     const text = window.prompt("Extra cost to spread over the lines by amount (for example freight)", "");
@@ -454,6 +457,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
     }
   }
   // Sales Receipt: the payee becomes the customer; each line keeps its description and amount (the service is chosen there).
+  // RIGHTTOOL #125 Copy To Different Transaction Types
   function copyToSalesReceipt(refund = false) {
     const filled = lines.filter((l) => l.description || Number(l.amount) > 0);
     try {
@@ -683,6 +687,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
       <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
       <div className="ml-6 flex items-center gap-4">
+        {/* RIGHTTOOL #113 Enable Save Button in All Transactions */}
         <button type="button" disabled={saving || Boolean(txnId && !loaded)} onClick={() => void save("stay")} className={`${OUTLINE_BUTTON} disabled:opacity-50`}>Save</button>
         <div ref={saveMenuRef} className="relative inline-flex">
           <Button variant="primary" className="!rounded-l-md !rounded-r-none" disabled={saving || Boolean(txnId && !loaded)} onClick={() => void save("close")}>{saving ? "Saving..." : "Save and close"}</Button>
@@ -730,6 +735,7 @@ export function ExpenseFormPage({ kind = "expense" }: { kind?: "expense" | "chec
               <Select value={payee} onChange={setPayee} options={payeeOptions} placeholder="Who did you pay?" allowCustomValue={false} onAddNew={() => setPayeeModalOpen(true)} addNewLabel="+ Add new" />
               {payeeRecord ? (
                 <button type="button" onClick={() => window.open(`/${"is1099Contractor" in payeeRecord ? "vendor" : "customer"}detail?nameId=${encodeURIComponent(payeeRecord.id)}`, "_blank")} className="mt-1 block text-sm font-medium text-[var(--color-negative)] hover:underline">
+                  {/* RIGHTTOOL #107 Transaction Payee Detail Link */}
                   Payee Details
                 </button>
               ) : null}

@@ -43,6 +43,7 @@ const startingLines = () => [blankLine(), blankLine()];
 const DEPOSIT_CATEGORIES = new Set<Account["category"]>(["BANK", "OTHER_CURRENT_ASSET"]);
 const LABEL = "mb-1 block text-sm text-[var(--color-text-primary)]";
 const PLAIN_BUTTON = "rounded-md border border-[var(--color-button-border)] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
+// RIGHTTOOL (no number) RightTool-style extra buttons and links on this form
 const RT_BUTTON = "rounded-md border border-[var(--color-divider-secondary,var(--color-divider-tertiary))] px-3 py-1.5 text-sm text-[var(--color-text-global)] hover:bg-[var(--color-action-passive-subtle-hover)]";
 const RT_LINK = "text-left text-base font-medium text-[var(--color-link-action)] hover:underline disabled:cursor-not-allowed disabled:opacity-50";
 const CELL = "border-l border-dotted border-[var(--color-divider-tertiary)] px-2 py-2";
@@ -338,6 +339,7 @@ export function DepositFormPage() {
     }
   }
 
+  // RIGHTTOOL #114 Clear Zero Lines Button
   const clearZeroLines = () => setLines((current) => { const kept = current.filter((l) => cents(l.amount) > 0 || l.accountId || l.description); return kept.length >= 2 ? kept : [...kept, ...Array.from({ length: 2 - kept.length }, blankLine)]; });
   function exportCsv() {
     const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
@@ -399,6 +401,7 @@ export function DepositFormPage() {
       {txnId ? null : <button type="button" onClick={resetForm} className={FOOTER_LINK}>Clear</button>}
       <button type="button" onClick={() => void printSaved(loaded)} className={FOOTER_LINK}>Print</button>
       <button type="button" onClick={() => tpl.start(date)} className={FOOTER_LINK}>Make recurring</button>
+      {/* RIGHTTOOL #105 Copy Deposit Button */}
       <button type="button" disabled={!loaded} title={loaded ? "Open a copy of this deposit" : "Save the deposit first, then copy it"} onClick={() => loaded && router.push(`/deposit?copyFrom=${encodeURIComponent(loaded.id)}`)} className={`${FOOTER_LINK} disabled:cursor-not-allowed disabled:opacity-50`}>Copy</button>
       <MoreMenu transaction={loaded} onRemoved={closePage} className={FOOTER_LINK} />
       <div ref={menuRef} className="relative ml-6 inline-flex">

@@ -12,9 +12,11 @@ const SHORTCUTS: [string, string][] = [
   ["V", "Reconcile: void the highlighted row"],
   ["Shift + click", "Select a range of rows in lists, reconcile and the register"],
   ["Enter in the amount search", "Reconcile: jump to the next row with that amount"],
+  // RIGHTTOOL #24 Keyboard Shortcuts
   ["Ctrl + Left / Right", "Reports: previous / next period"]
 ];
 
+// RIGHTTOOL (no number) the Options page: RightTool-style settings that work in a web app
 /** One place for the RightTool-style options that work in the web app: how it looks and a few behaviour switches. Saved in this browser. */
 export function OptionsPage() {
   const [o, setO] = useState<DisplayOptions>(DEFAULT_OPTIONS);

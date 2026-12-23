@@ -208,6 +208,8 @@ export function RegisterTable({
   const router = useRouter();
   const topRef = useRef<HTMLDivElement>(null);
 
+  // RIGHTTOOL #100 Batch Edit In Register
+  // RIGHTTOOL #42 Batch Delete In Register
   // Batch mode: BATCH -> tick rows -> EDIT (pick fields, fill the pink row,
   // Confirm Batch) or DELETE. Selection is by id so it survives paging and
   // refreshes; rows that stop being selectable (cleared meanwhile) drop out
@@ -643,6 +645,7 @@ export function RegisterTable({
     router.push(`${path}?txnId=${encodeURIComponent(entry.transactionId)}`);
   }
 
+  // RIGHTTOOL #133 Copy Transactions In Register
   function openCopy(entry: RegisterEntry) {
     const href = copyFormHref(entry.transactionType, entry.transactionId);
     if (href) router.push(href);
@@ -658,6 +661,7 @@ export function RegisterTable({
     return vendor ? `/vendordetail?nameId=${encodeURIComponent(vendor.id)}` : undefined;
   }, [editor.payee, customers, vendors]);
 
+  // RIGHTTOOL #41 Delete & Unreconcile Shortcuts
   // Ctrl/Cmd+Shift+U unreconciles and Ctrl/Cmd+Shift+\ deletes the open row, with no questions asked (RightTool's shortcuts).
   const shortcutRef = useRef<(key: "u" | "delete") => void>(() => undefined);
   shortcutRef.current = async (key) => {

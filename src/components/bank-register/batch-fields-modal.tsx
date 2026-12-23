@@ -41,6 +41,7 @@ function SubOption({ label, checked, onToggle }: { label: string; checked: boole
   );
 }
 
+// RIGHTTOOL (no number) the register batch-edit field picker
 // "Edit" in the Batch menu: pick which fields the batch will overwrite. Ticks
 // apply at once -- the matching fields in the pink row behind light up -- so
 // "Close" is all there is to do. The values themselves are typed in that row.

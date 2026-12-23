@@ -15,6 +15,7 @@ const FIELD_LABEL = { memo: "Memo", description: "Line description", payee: "Pay
 const show = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
 const key = (c: Change) => `${c.transactionId}:${c.field}:${c.lineIndex ?? ""}`;
 
+// RIGHTTOOL #104 Find And Replace in Transactions
 /** RightTool's Find and Replace and memo tool, for posted transactions: look at every change first, untick any, then apply. Amounts and accounts never change. */
 export function FindReplacePage() {
   const { toast } = useToast();

@@ -1,6 +1,7 @@
 import { tokenizeCsvText } from "@/modules/accounting/domain/parse-csv";
 import type { ImportTransactionRowInput } from "@/modules/accounting/domain/models";
 
+// RIGHTTOOL #146 Bulk Create In Register
 // RightTool's "Bulk Create In Register": single-line transactions from a CSV, with a template to start from.
 
 export const BULK_TEMPLATE = "Date,Ref No.,Payee,Memo,Payment,Deposit,Category\r\n12/20/2026,1001,Office Depot,Printer paper,45.20,,Office Supplies\r\n12/21/2026,,Acme Co,Invoice paid,,500.00,Sales\r\n";

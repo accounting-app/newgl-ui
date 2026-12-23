@@ -211,6 +211,7 @@ export function BillPaymentFormPage() {
     setMailing(addressFor(name));
     allocation.clear();
   }
+  // RIGHTTOOL #177 Copy Bill Number To Memo
   // RightTool "Copy Bill Number To Memo": the number and the amount paid on each ticked bill.
   const copyBillNumbers = () => {
     const parts = selected.map((b) => {
@@ -446,6 +447,7 @@ export function BillPaymentFormPage() {
         <section>
           <h2 className={SECTION_TITLE}>Outstanding Transactions</h2>
           <ListTools placeholder="Find Bill No." value={billSearch} onChange={setBillSearch} view={{ filter: docFilter, onFilter: setDocFilter, sort: docSort, onSort: setDocSort }}>
+            {/* RIGHTTOOL #141 Copy Bill Memo to Bill Payments */}
             <button type="button" onClick={copyBillMemos} disabled={selected.length === 0} className={RT_BUTTON}>Copy Memos from Bills</button>
             <button type="button" onClick={copyBillNumbers} disabled={selected.length === 0} className={RT_BUTTON}>Copy Bill Numbers to Memo</button>
             <button type="button" aria-pressed={copyRef} disabled={!refNo.trim()} title={refNo.trim() ? "Keep this Ref no. on the bills the payment is applied to" : "Enter a Ref no. first"} onClick={() => setCopyRef((v) => !v)} className={`${RT_BUTTON} ${copyRef ? "bg-[var(--color-action-passive-subtle-hover)]" : ""}`}>{copyRef ? "✓ " : ""}Copy Payment Ref# to Bills</button>

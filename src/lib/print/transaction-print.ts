@@ -209,6 +209,7 @@ export function printHtml(html: string): void {
     view.focus();
     view.print();
   };
+  // RIGHTTOOL #44 RightTool Custom Prints
   const { printHeader, printFooter } = loadOptions();
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const withText = html

@@ -135,6 +135,7 @@ export function DocumentsPage({ kind }: { kind: DocumentKind }) {
   const setStatus = (document: NonPostingDocument, status: "OPEN" | "CLOSED") =>
     updateDocument(document.id, { status }).then(load).catch(fail("Could not change the status"));
 
+  // RIGHTTOOL #225 PO Status Manager
   // RightTool "PO Status Manager": filter by status and change many at once.
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
   const [ticked, setTicked] = useState<Set<string>>(new Set());

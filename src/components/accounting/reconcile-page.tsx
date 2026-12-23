@@ -55,6 +55,7 @@ type ReconcileView = "reconcile" | "summary" | "history";
 const VIEW_TITLE: Record<ReconcileView, string> = {
   reconcile: "Reconcile",
   summary: "Reconciliation summary",
+  // RIGHTTOOL #65 Register/Reconcile Useful Links
   history: "History by account"
 };
 
@@ -293,6 +294,7 @@ export function ReconcilePage() {
       .finally(() => setSummaryHydrated(true));
   }, [view]);
 
+  // RIGHTTOOL #206 Re-Reconcile
   // RightTool's Re-Reconcile: fills the ending date and balance (the last statement's when the books no longer match it,
   // otherwise today's balance) and starts the reconciliation.
   const [reReconciling, setReReconciling] = useState(false);

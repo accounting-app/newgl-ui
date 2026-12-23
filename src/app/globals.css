@@ -59,6 +59,7 @@ svg.lucide {
   stroke-linejoin: round;
 }
 
+/* RIGHTTOOL #90 Larger Drawers */
 /* RightTool 90: larger side panels. The panels are a full-screen layer with the panel as its tall child. */
 html[data-large-drawers] .fixed.inset-0.justify-end > .h-full:not(.absolute) {
   width: min(1100px, 96vw) !important;

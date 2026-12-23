@@ -61,6 +61,7 @@ export function ItemAuditLogModal({ item, show, onClose }: { item: ProductOrServ
   );
 }
 
+// RIGHTTOOL #97 Inventory Quantity Adjustment Enhancements
 /** RightTool "Inventory Quantity Adjustment Enhancements": every inventory item in one list, with Zero all, then save the counts that changed. */
 export function BulkAdjustQuantitiesModal({ items, open, onClose, onSave }: { items: ProductOrService[]; open: boolean; onClose: () => void; onSave: (changes: { id: string; quantity: number }[]) => Promise<void> }) {
   const inventory = items.filter((i) => i.type === "INVENTORY" && i.status === "ACTIVE");

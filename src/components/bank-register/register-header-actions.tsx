@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
+// RIGHTTOOL (no number) "+ Expense" split button with quick-add links
 // RightTool's "+ Expense" split button. The links are placeholders until
 // each destination is decided -- an empty href renders the item inert, so
 // wiring one up later is a one-line change here.

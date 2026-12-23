@@ -24,6 +24,8 @@ function download(csv: string, name: string) {
   document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }
 
+// RIGHTTOOL #168 Balance Sheet Adjustment Tool
+// RIGHTTOOL #169 Reallocate from Reports via Journal Entry
 /** Journal-entry tools from RightTool: Reallocate and the Balance Sheet adjustment. Both preview a NEW journal entry; nothing already posted is rewritten. */
 export function AdjustmentToolsPage() {
   const [tab, setTab] = useState<"reallocate" | "balance" | "account">("reallocate");
@@ -35,6 +37,9 @@ export function AdjustmentToolsPage() {
   return (
     <div className="px-8 py-6">
       <h1 className={`${PAGE_TITLE_CLASS} mb-4`}>Adjustment tools</h1>
+      {/* RIGHTTOOL #176 Reallocate in Expense Pages */}
+      {/* RIGHTTOOL #215 Move To/From Categories and Items (moving amounts between categories is done through Reallocate) */}
+      {/* RIGHTTOOL #223 Reallocate Location in Expense Pages */}
       <div className="mb-5 flex gap-2">{tabButton("reallocate", "Reallocate")}{tabButton("balance", "Balance Sheet adjustment")}{tabButton("account", "Allocate an account")}</div>
       {tab === "reallocate" ? <Reallocate accounts={accounts} /> : tab === "balance" ? <BalanceAdjust accounts={accounts} /> : <AllocateAccount accounts={accounts} />}
     </div>
@@ -229,6 +234,7 @@ function BalanceAdjust({ accounts }: { accounts: Account[] }) {
   );
 }
 
+// RIGHTTOOL #242 Report Allocation Journal
 /** RightTool's Report Allocation Journal: take what an account came to over a period and spread it by percent over other accounts, classes or locations. */
 function AllocateAccount({ accounts }: { accounts: Account[] }) {
   const { toast } = useToast();

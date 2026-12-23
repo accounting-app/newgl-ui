@@ -168,6 +168,7 @@ function AllAppsSidebar({ onCollapse, activePath }: { onCollapse: () => void; ac
                         key={`${item.href}-${item.label}`}
                         href={item.href}
                         aria-current={active ? "page" : undefined}
+                        // RIGHTTOOL #4 Auto-Close Left Nav
                         onClick={() => { if (loadOptions().autoCloseNav) onCollapse(); }}
                         className={`flex items-center gap-2.5 rounded-lg py-2 pl-8 pr-2 text-sm font-medium transition-colors ${
                           active

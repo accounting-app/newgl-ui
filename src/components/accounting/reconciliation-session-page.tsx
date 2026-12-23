@@ -151,6 +151,9 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pendingCleared, setPendingCleared] = useState<Set<string>>(new Set());
+  // RIGHTTOOL #101 Highlight Edited Transactions
+  // RIGHTTOOL #124 Search For Amount
+  // RIGHTTOOL #135 Reconcile Progress Button
   // RightTool's reconcile tools: search for an amount, progress, edited rows, the active row, shift-click ranges, helper windows.
   const [amountText, setAmountText] = useState("");
   const [amountIndex, setAmountIndex] = useState(0);
@@ -404,6 +407,9 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
     );
   }
 
+  // RIGHTTOOL #71 Delete From Reconcile Button
+  // RIGHTTOOL #72 Delete & Void From Reconcile Shortcuts
+  // RIGHTTOOL #73 Void From Reconcile Button
   // Delete or void the row you last clicked, straight from the reconcile list (RightTool's buttons and shortcuts).
   async function reloadAfterChange() {
     const fresh = await loadEntries();
@@ -678,6 +684,7 @@ export function ReconciliationSessionPage({ accountId }: { accountId: string }) 
               { label: "Void the selected row (Ctrl+Shift+V)", onSelect: () => void removeActive("void", true), disabled: !activeId }
             ]}
           />
+          {/* RIGHTTOOL #69 Export to Reconcile Table CSV */}
           <IconButton icon={Download} label="Export this list to CSV" variant="outline" onClick={exportList} />
           <IconButton icon={Printer} label="Print this list" variant="outline" onClick={() => window.print()} />
           <div className="relative">
