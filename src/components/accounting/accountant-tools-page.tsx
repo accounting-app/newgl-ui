@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,12 @@ export function AccountantToolsPage() {
   const [tab, setTab] = useState<Tab>("debt");
   return (
     <div className="px-8 py-6">
-      <h1 className={`${PAGE_TITLE_CLASS} mb-4`}>Accountant tools</h1>
+      <h1 className={`${PAGE_TITLE_CLASS} mb-2`}>Accountant tools</h1>
+      <nav aria-label="More tools" className="mb-4 flex flex-wrap gap-4 text-sm">
+        {[["/find-replace", "Find and replace"], ["/adjustments", "Adjustment tools"], ["/coi", "Vendor certificates"], ["/backup", "Backup"]].map(([href, label]) => (
+          <Link key={href} href={href} className="text-[var(--color-link-action)] hover:underline">{label}</Link>
+        ))}
+      </nav>
       <div className="mb-5 flex flex-wrap gap-2">
         {TABS.map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)} className={`rounded-full border px-4 py-1.5 text-sm ${tab === v ? "border-[var(--color-qbo-green)] bg-[var(--color-container-background-secondary)] font-medium text-[var(--color-text-global)]" : "border-[var(--color-divider-tertiary)] text-[var(--color-text-primary)]"}`}>{l}</button>)}
       </div>

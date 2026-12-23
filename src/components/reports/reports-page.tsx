@@ -1235,6 +1235,9 @@ function ReportsPageInner({ reportType }: ReportsPageProps) {
           // RIGHTTOOL #30 Hide Sub-Columns Button (Summary Reports)
           { label: settings.visual.totalColumn ? "Hide Total column" : "Show Total column", onSelect: () => setSettings({ ...settings, visual: { ...settings.visual, totalColumn: !settings.visual.totalColumn } }) },
           // RIGHTTOOL #209 Open accompanying P&L or Balance Sheet
+          { label: "Reports side by side", onSelect: () => router.push("/split-reports") },
+          { label: "Saved reports", onSelect: () => router.push("/saved-reports") },
+          ...(reportType === "balance_sheet" ? [{ label: "Adjustment tools", onSelect: () => router.push("/adjustments") }] : []),
           { label: isPl ? "Open Balance Sheet (same dates)" : "Open Profit and Loss (same dates)", onSelect: () => router.push(`${isPl ? "/reports/balance-sheet" : "/reports/profit-loss"}${reportQueryString ? `?${reportQueryString}` : ""}`) }
         ]}
         onCustomize={() => setCustomizing(true)}

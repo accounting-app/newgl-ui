@@ -124,6 +124,9 @@ export function RegisterHeaderActions({ accountId }: { accountId: string }) {
   return (
     <div className="flex items-center justify-end gap-2.5">
       <QuickAddMenu accountId={accountId} variant="primary" />
+      <Link href="/find-replace" className="mr-2 text-sm font-semibold text-[var(--color-link-action)] hover:underline">
+        Find and replace
+      </Link>
       <Link
         href="/all-apps/bank-transactions"
         className={`${pill} border border-[var(--color-qbo-green-border)] bg-transparent text-[var(--color-qbo-green-text)] hover:bg-[var(--color-action-standard-subtle-hover)]`}

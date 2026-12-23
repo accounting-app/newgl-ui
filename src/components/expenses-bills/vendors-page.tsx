@@ -332,6 +332,7 @@ export function VendorsPage() {
             <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             Give feedback
           </FeedbackButton>
+          <Link href="/coi" className="text-sm font-medium text-[var(--color-link-action)] hover:underline">Certificates</Link>
           <div className="relative" ref={payVendorsMenuRef}>
             <div className="flex overflow-hidden rounded-md">
               <Button variant="secondary" className="rounded-r-none" disabled title="No bill-pay integration yet">

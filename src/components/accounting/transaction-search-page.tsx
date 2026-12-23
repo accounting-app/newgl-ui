@@ -150,6 +150,7 @@ export function TransactionSearchPage() {
         <h1 className="text-[32px] font-semibold text-[var(--color-text-global)]">Advanced transactions search</h1>
         <p className="text-base text-[var(--color-text-global)]">
           <button type="button" onClick={() => router.push("/all-apps/sales-get-paid/sales-transactions")} className="text-[var(--color-link-action)] hover:underline">Go to all transactions</button> or{" "}
+          <button type="button" onClick={() => router.push("/find-replace")} className="mr-4 text-[var(--color-link-action)] hover:underline">Find and replace</button>
           <FeedbackButton className="text-[var(--color-link-action)] hover:underline">Send us feedback</FeedbackButton>
         </p>
       </div>

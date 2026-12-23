@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { OPTIONS_EVENT, loadOptions } from "@/lib/display-options";
-import { ALL_APPS_CATEGORIES } from "@/constants/apps";
+import { ALL_PAGES } from "@/constants/apps";
 
-const LABEL = new Map(ALL_APPS_CATEGORIES.flatMap((c) => c.items.map((i) => [i.href, i.label] as const)));
+const LABEL = new Map(ALL_PAGES.map((i) => [i.href, i.label] as const));
 
 // RIGHTTOOL #255 Show Favorites in Right Click Menu
 /** RightTool "Favorites in the right-click menu": right-click on empty space to jump to a favourite page. */

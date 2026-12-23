@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PAGE_TITLE_CLASS } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { ALL_APPS_CATEGORIES } from "@/constants/apps";
+import { ALL_PAGES } from "@/constants/apps";
 import { DEFAULT_OPTIONS, loadOptions, saveOptions, type DisplayOptions, type ReportPreset } from "@/lib/display-options";
 
 const SHORTCUTS: [string, string][] = [
@@ -100,7 +100,7 @@ export function OptionsPage() {
       <h2 className="mb-2 mt-6 text-base font-semibold text-[var(--color-text-global)]">Favourite pages</h2>
       <p className="mb-2 text-sm text-[var(--color-text-primary)]">Right-click on empty space in any page to jump to these. Tick the pages you want.</p>
       <div className="mb-6 grid max-h-72 grid-cols-2 gap-x-6 overflow-auto rounded border border-[var(--color-divider-tertiary)] p-3 text-sm">
-        {ALL_APPS_CATEGORIES.flatMap((c) => c.items).filter((i) => !i.locked).map((i) => (
+        {ALL_PAGES.filter((i) => !i.locked).map((i) => (
           <label key={i.href} className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={o.favorites.includes(i.href)} onChange={(e) => set({ favorites: e.target.checked ? [...o.favorites, i.href] : o.favorites.filter((h) => h !== i.href) })} />{i.label}</label>
         ))}
       </div>

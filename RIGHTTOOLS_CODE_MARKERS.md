@@ -81,7 +81,7 @@ Features marked in this repo: **157**.
 | 116 | Custom Void Memo Automation Name | `src/lib/display-options.ts:32`<br>`src/lib/services/http-service-container.ts:255` |
 | 124 | Search For Amount | `src/components/accounting/reconciliation-session-page.tsx:155` |
 | 125 | Copy To Different Transaction Types | `src/components/accounting/expense-form-page.tsx:460` |
-| 126 | Chart of Accounts Header with New Button | `src/components/settings/chart-of-accounts-page.tsx:580` |
+| 126 | Chart of Accounts Header with New Button | `src/components/settings/chart-of-accounts-page.tsx:582` |
 | 127 | Google Memo link in Bank Feeds | `src/components/accounting/bank-transactions-page.tsx:1775` |
 | 129 | Batch Delete Recurring Transactions | `src/components/accounting/recurring-transactions-page.tsx:31` |
 | 130 | Rolling Months | `src/lib/display-options.ts:63` |
@@ -90,7 +90,7 @@ Features marked in this repo: **157**.
 | 133 | Copy Transactions In Register | `src/components/bank-register/register-table.tsx:648` |
 | 134 | Preset Filter In Register | `src/components/bank-register/bank-register-layout.tsx:76` |
 | 135 | Reconcile Progress Button | `src/components/accounting/reconciliation-session-page.tsx:156` |
-| 137 | Audit Log Transaction Date Filter | `src/components/accounting/accountant-tools-page.tsx:346` |
+| 137 | Audit Log Transaction Date Filter | `src/components/accounting/accountant-tools-page.tsx:352` |
 | 141 | Copy Bill Memo to Bill Payments | `src/components/accounting/bill-payment-form-page.tsx:450` |
 | 146 | Bulk Create In Register | `src/components/bank-register/bulk-create-modal.tsx:29`<br>`src/lib/accounting/register-bulk.ts:4` |
 | 147 | Find Product For Inactivating Accounts | `src/components/settings/chart-of-accounts-page.tsx:413` |
@@ -128,7 +128,7 @@ Features marked in this repo: **157**.
 | 214 | See Reconcile Dates in Balance Sheet | `src/components/reports/reports-page.tsx:1061` |
 | 215 | Move To/From Categories and Items | `src/components/accounting/adjustment-tools-page.tsx:41` |
 | 216 | Batch Edit/Import Classes & Locations | `src/components/accounting/tracking-list-page.tsx:23` |
-| 217 | Trial Balance Injector | `src/components/accounting/accountant-tools-page.tsx:301`<br>`src/lib/accounting/adjustments.ts:102` |
+| 217 | Trial Balance Injector | `src/components/accounting/accountant-tools-page.tsx:307`<br>`src/lib/accounting/adjustments.ts:102` |
 | 219 | Pay Bills Screen Enhancements | `src/components/accounting/pay-bills-form-page.tsx:78` |
 | 221 | Receive Payment Screen Enhancements | `src/components/accounting/payment-form-parts.tsx:207` |
 | 223 | Reallocate Location in Expense Pages | `src/components/accounting/adjustment-tools-page.tsx:42` |
@@ -136,27 +136,27 @@ Features marked in this repo: **157**.
 | 225 | PO Status Manager | `src/components/documents/documents-page.tsx:138` |
 | 227 | Show Last Reconciled Date in Banking | `src/components/accounting/bank-transactions-page.tsx:216` |
 | 228 | Fetch Class, Location & Customer/Project in Categorization History | `src/components/accounting/bank-transactions-page.tsx:1756` |
-| 229 | Accruals Manager | `src/components/accounting/accountant-tools-page.tsx:29` |
+| 229 | Accruals Manager | `src/components/accounting/accountant-tools-page.tsx:30` |
 | 231 | COI Manager | `src/components/accounting/coi-page.tsx:19` |
-| 232 | Business Debt Schedule Manager | `src/components/accounting/accountant-tools-page.tsx:30`<br>`src/lib/accounting/debt-schedule.ts:19` |
-| 233 | Collections Manager | `src/components/accounting/accountant-tools-page.tsx:31` |
+| 232 | Business Debt Schedule Manager | `src/components/accounting/accountant-tools-page.tsx:31`<br>`src/lib/accounting/debt-schedule.ts:19` |
+| 233 | Collections Manager | `src/components/accounting/accountant-tools-page.tsx:32` |
 | 234 | Customer Manager | `src/components/customer-hub/customers-page.tsx:62` |
-| 236 | SuperBatch Transactions | `src/components/accounting/accountant-tools-page.tsx:229` |
+| 236 | SuperBatch Transactions | `src/components/accounting/accountant-tools-page.tsx:235` |
 | 237 | Backup & Restore (Early Alpha) | `src/components/accounting/backup-page.tsx:13` |
 | 238 | Transaction Browser | `src/components/accounting/transaction-search-page.tsx:44` |
 | 239 | COA Account Manager | `src/components/settings/chart-of-accounts-page.tsx:118` |
-| 240 | JE Num Editor | `src/components/accounting/accountant-tools-page.tsx:32` |
+| 240 | JE Num Editor | `src/components/accounting/accountant-tools-page.tsx:33` |
 | 242 | Report Allocation Journal | `src/components/accounting/adjustment-tools-page.tsx:237` |
-| 243 | Edit Vendors Status | `src/components/accounting/accountant-tools-page.tsx:192` |
-| 244 | Edit Customers Status | `src/components/accounting/accountant-tools-page.tsx:193` |
+| 243 | Edit Vendors Status | `src/components/accounting/accountant-tools-page.tsx:198` |
+| 244 | Edit Customers Status | `src/components/accounting/accountant-tools-page.tsx:199` |
 | 245 | Custom Color for RT Features | `src/lib/display-options.ts:22` |
 | 246 | Pick Your RT Color | `src/lib/display-options.ts:118` |
 | 247 | Right Click Menu in Modern Reports | `src/components/reports/report-account-rows.tsx:15`<br>`src/components/reports/reports-page.tsx:816` |
 | 255 | Show Favorites in Right Click Menu | `src/components/layout/favorites-menu.tsx:10`<br>`src/lib/display-options.ts:42` |
 | 258 | Manage Custom/Saved Reports (Modern Only) | `src/components/reports/manage-saved-reports-page.tsx:14` |
-| 260 | Chart of Accounts Frozen Header Row | `src/components/settings/chart-of-accounts-page.tsx:729` |
+| 260 | Chart of Accounts Frozen Header Row | `src/components/settings/chart-of-accounts-page.tsx:731` |
 | 261 | Customer Credits & Notes Link | `src/components/sales/invoice-form-page.tsx:629` |
-| 262 | Transaction Line Batcher | `src/components/accounting/accountant-tools-page.tsx:230`<br>`src/lib/accounting/line-batch.ts:3` |
+| 262 | Transaction Line Batcher | `src/components/accounting/accountant-tools-page.tsx:236`<br>`src/lib/accounting/line-batch.ts:3` |
 | 263 | Batch Edit Rules | `src/components/settings/bank-rules-page.tsx:148` |
 | 264 | Period Stepper (\xAB \xBB Previous / Next Period) | `src/components/reports/reports-page.tsx:736`<br>`src/lib/accounting/report-period.ts:1` |
 | 265 | Batch Edit Items/Categories/Cost Groups | `src/components/sales/products-services-page.tsx:392` |
@@ -191,18 +191,18 @@ Features marked in this repo: **157**.
 | 32 | Auto-Close Popups | Not applicable | Chrome-extension feature; cannot exist in a web app. |
 | 58 | Enable Speech-To-Text Dictation | Outside service | Switched off (needs an outside service), no code written for it yet. Speech to text sends audio to an outside service. |
 | 60 | Enable GROUP FAVORITES | Not applicable | Chrome-extension feature; cannot exist in a web app. |
-| 64 | Reconciled Transaction Indicator | Built | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
+| 64 | Reconciled Transaction Indicator | Built? (no code found 12/23) | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
 | 68 | Enable the Right Toolbar | Not applicable | Chrome-extension feature; cannot exist in a web app. |
 | 78 | Books Review 'Mark Done' Button | Not built | Not built. No Books Review screen exists in the app. |
 | 95 | Enable SCRIPTS | Not applicable | Chrome-extension feature; cannot exist in a web app. |
-| 98 | Auto-Print Reconciliation Reports | Built | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
-| 106 | Customer P&L Link | Built | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
+| 98 | Auto-Print Reconciliation Reports | Built? (no code found 12/23) | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
+| 106 | Customer P&L Link | Built? (no code found 12/23) | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
 | 112 | Transaction Journal New Tab | Not applicable | Chrome-extension feature; cannot exist in a web app. |
 | 122 | Reclassify Page Extra Filters | Not built | Not built. The app has no Reclassify page. Find and replace and the Line batcher cover similar ground. |
 | 139 | Close Sidebar After Clicking A Favorite | Not applicable | Chrome-extension feature; cannot exist in a web app. |
 | 145 | Clickable Recurring Transaction Names | Not applicable | Chrome-extension feature; cannot exist in a web app. |
 | 156 | 1099 Account Mapping Enhancements | Not built | Not built. The 1099 page has no account-to-box mapping. |
-| 158 | Enhanced Visibility in Bank Feeds | Built | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
+| 158 | Enhanced Visibility in Bank Feeds | Built? (no code found 12/23) | Listed as built earlier, but no matching code was found when the markers were added; treat as not built until checked. |
 | 170 | Batch Edit Projects | Not built | Not built. No Projects screen exists in the app. |
 | 174 | Short-term QBO Enhancements | Not applicable | Chrome-extension feature; cannot exist in a web app. |
 | 178 | Hide transactions w/ attachments | Not built | Not built. Depends on the Reclassify page, which does not exist. |

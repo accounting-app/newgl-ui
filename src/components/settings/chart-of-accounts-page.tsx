@@ -572,6 +572,8 @@ function ChartOfAccountsMain() {
                 <button type="button" onClick={() => router.push("/reports/trial-balance")} className={OUTLINE_BUTTON} title="Opens the Trial balance, which lists every account with its balance">
                   Run report
                 </button>
+                <button type="button" onClick={() => router.push("/class")} className={OUTLINE_BUTTON}>Classes</button>
+                <button type="button" onClick={() => router.push("/location")} className={OUTLINE_BUTTON}>Locations</button>
               </>
             )}
             {editMode ? null : (

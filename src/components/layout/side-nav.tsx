@@ -7,7 +7,7 @@ import { BookOpen, Ellipsis, Home, Settings2 } from "lucide-react";
 import type { ComponentType, FocusEvent, KeyboardEvent, ReactNode } from "react";
 import { AppsFlyout, CategoryFlyout } from "@/components/layout/apps-flyout";
 import { FlyIn } from "@/components/layout/fly-in";
-import { ALL_APPS_CATEGORIES, MORE_APPS_CATEGORIES, PRIMARY_NAV_CATEGORIES, getActiveAppCategoryId } from "@/constants/apps";
+import { ALL_APPS_CATEGORIES, GEAR_MENU, MORE_APPS_CATEGORIES, PRIMARY_NAV_CATEGORIES, getActiveAppCategoryId } from "@/constants/apps";
 
 // Hover-intent delay before the flyout opens -- long enough that just
 // passing over the icon on the way to something else doesn't pop it open.
@@ -60,12 +60,15 @@ function FlyoutNavItem({
   icon,
   href,
   active,
+  alignBottom = false,
   children
 }: {
   label: string;
   icon: ComponentType<{ className?: string }>;
   href: string;
   active: boolean;
+  /** For the icon at the foot of the rail: the flyout grows upward. */
+  alignBottom?: boolean;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -106,7 +109,7 @@ function FlyoutNavItem({
       }}
     >
       <NavSquareItem ref={trigger} label={label} icon={icon} href={href} active={active || open} />
-      {open ? <div className="absolute left-[90%] top-0 z-50"><FlyIn>{children(close)}</FlyIn></div> : null}
+      {open ? <div className={`absolute left-[90%] z-50 ${alignBottom ? "bottom-0" : "top-0"}`}><FlyIn>{children(close)}</FlyIn></div> : null}
     </div>
   );
 }
@@ -137,7 +140,7 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
   const allAppsWrapperRef = useRef<HTMLDivElement>(null);
 
   const isHomeSelected = pathname === "/";
-  const isReportsSelected = pathname.startsWith("/reports");
+  const isReportsSelected = pathname.startsWith("/reports") || getActiveAppCategoryId(pathname, searchParams) === "reports";
   // The register isn't a rail item of its own (QBO has none) -- it's reached
   // from Bank transactions / Chart of accounts, both under Accounting, so
   // Accounting stays highlighted while on it.
@@ -146,7 +149,7 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
     ? MORE_APPS_CATEGORIES.some((category) => category.id === activeCategoryId)
     : pathname.startsWith("/all-apps");
   const moreAppsHref = MORE_APPS_CATEGORIES[0]?.items[0]?.href ?? "/all-apps";
-  const isSettingsSelected = pathname.startsWith("/settings");
+  const isSettingsSelected = pathname.startsWith("/settings") || activeCategoryId === "settings";
 
   function scheduleOpen() {
     if (openTimerRef.current) clearTimeout(openTimerRef.current);
@@ -249,7 +252,9 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
       </div>
 
       <div className="mx-[4px] pb-2">
-        <NavSquareItem label="Settings" icon={Settings2} href="/settings/ai" active={isSettingsSelected} />
+        <FlyoutNavItem label="Settings" icon={Settings2} href="/settings/ai" active={isSettingsSelected} alignBottom>
+          {(close) => <CategoryFlyout category={GEAR_MENU} title={GEAR_MENU.label} onNavigate={close} />}
+        </FlyoutNavItem>
       </div>
     </aside>
   );
