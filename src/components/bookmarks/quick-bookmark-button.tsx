@@ -62,7 +62,7 @@ function QuickBookmark() {
         <Bookmark className={`h-4 w-4 ${saved ? "fill-[var(--color-action-standard)] text-[var(--color-action-standard)]" : ""}`} aria-hidden="true" />
       </button>
       {draft ? (
-        <div role="dialog" aria-label={label} className="absolute right-0 top-full mt-2 w-72 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-2 shadow-lg">
+        <div role="dialog" aria-label={label} className="absolute right-0 top-full mt-2 w-80 rounded-lg border border-[var(--color-divider-tertiary)] bg-[var(--color-container-background-primary)] py-2 shadow-lg">
           <BookmarkForm initial={draft} onDone={() => setDraft(null)} />
         </div>
       ) : null}

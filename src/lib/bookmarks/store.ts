@@ -49,6 +49,18 @@ export async function removeBookmark(id: string) {
   set({ bookmarks: state.bookmarks.filter((bookmark) => bookmark.id !== id) });
 }
 
+/** Puts a removed bookmark back where it was. */
+export async function restoreBookmark(input: BookmarkInput, index: number) {
+  await addBookmark(input);
+  const list = state.bookmarks.filter((bookmark) => bookmark.path !== input.path);
+  list.splice(index, 0, state.bookmarks.find((bookmark) => bookmark.path === input.path)!);
+  set({ bookmarks: await service.replaceBookmarks(list.map(({ label, path }) => ({ label, path }))) });
+}
+
+export function bookmarkIndex(id: string): number {
+  return state.bookmarks.findIndex((bookmark) => bookmark.id === id);
+}
+
 export async function savePreferences(items: BookmarkInput[], prefs: NavPreferences) {
   const bookmarks = await service.replaceBookmarks(items.map(({ label, path }) => ({ label, path })));
   set({ bookmarks });

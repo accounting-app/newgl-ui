@@ -5,7 +5,9 @@ import { GripVertical } from "lucide-react";
 
 import { Modal } from "@/components/ui/modal";
 import { navApps } from "@/lib/bookmarks/nav";
-import { KNOWN_PAGES, pageName } from "@/lib/bookmarks/pages";
+import { filterSummary } from "@/components/bookmarks/bookmark-form";
+import { KNOWN_PAGES, pageTitle } from "@/lib/bookmarks/pages";
+import { useAccountNames } from "@/lib/bookmarks/use-account-names";
 import { toAppPath } from "@/lib/bookmarks/paths";
 import { savePreferences, useBookmarkState } from "@/lib/bookmarks/store";
 
@@ -73,10 +75,11 @@ export function PreferencesModal({ onClose }: { onClose: () => void }) {
   const [showLabels, setShowLabels] = useState(prefs.showLabels);
   const [apps, setApps] = useState<Item[]>(() => navApps(prefs).map((app) => ({ id: app.category.id, label: app.category.label, checked: app.visible })));
   const [pages, setPages] = useState<Item[]>(() => [
-    ...bookmarks.map((bookmark) => ({ id: bookmark.path, label: bookmark.label, detail: bookmark.path, checked: true })),
+    ...bookmarks.map((bookmark) => ({ id: bookmark.path, label: bookmark.label, checked: true })),
     ...KNOWN_PAGES.filter((page) => !bookmarks.some((bookmark) => bookmark.path === page.path)).map((page) => ({ id: page.path, label: page.label, checked: false }))
   ]);
   const [search, setSearch] = useState("");
+  const nameOf = useAccountNames(pages.map((page) => page.id));
   const [link, setLink] = useState({ label: "", path: "" });
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -87,8 +90,8 @@ export function PreferencesModal({ onClose }: { onClose: () => void }) {
   function addLink() {
     const path = toAppPath(link.path, window.location.origin);
     if (!path) return setProblem("Enter a page of this app, such as /reports/profit-loss.");
-    const label = link.label.trim() || pageName(path);
-    setPages([{ id: path, label, detail: path, checked: true }, ...pages.filter((page) => page.id !== path)]);
+    const label = link.label.trim() || pageTitle(path);
+    setPages([{ id: path, label, checked: true }, ...pages.filter((page) => page.id !== path)]);
     setLink({ label: "", path: "" });
     setProblem(null);
   }
@@ -143,7 +146,7 @@ export function PreferencesModal({ onClose }: { onClose: () => void }) {
                 <button type="button" onClick={addLink} className="rounded border border-[var(--color-divider-secondary)] px-3 text-sm font-semibold text-[var(--color-text-global)]">Add</button>
               </div>
               <p className="mb-1 mt-4 text-sm text-[var(--color-text-primary)]">Select pages to bookmark, and drag and reorder them to fit the way you work:</p>
-              <SortableChecks items={pages} onChange={setPages} visible={matches} />
+              <SortableChecks items={pages.map((page) => ({ ...page, detail: page.id.includes("?") ? [pageTitle(page.id), filterSummary(page.id, nameOf)].filter(Boolean).join(" · ") : undefined }))} onChange={setPages} visible={matches} />
             </>
           )}
         </div>

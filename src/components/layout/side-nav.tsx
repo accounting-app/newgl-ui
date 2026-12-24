@@ -132,7 +132,7 @@ function FlyoutNavItem({
       }}
     >
       <NavSquareItem ref={trigger} label={label} icon={icon} href={href} active={active || open} showLabel={showLabel} onClick={href ? undefined : () => setOpen(true)} />
-      {open ? <div className={`absolute left-[90%] z-50 ${alignBottom ? "bottom-0" : "top-0"}`}><FlyIn>{children(close, (next) => { held.current = next; })}</FlyIn></div> : null}
+      {open ? <div className={`absolute left-full z-50 pl-1.5 ${alignBottom ? "bottom-0" : "top-0"}`}><FlyIn>{children(close, (next) => { held.current = next; })}</FlyIn></div> : null}
     </div>
   );
 }
