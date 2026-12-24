@@ -30,6 +30,7 @@ import { useCompany } from "@/lib/company/company-provider";
 import { AdjustQuantityModal, BulkAdjustQuantitiesModal, ItemAuditLogModal } from "@/components/sales/item-dialogs";
 import { ItemFormPanel, type ItemKind } from "@/components/sales/item-form-panel";
 import { useSalesData } from "@/components/sales/use-sales-data";
+import { useUrlState } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -54,10 +55,10 @@ export function ProductsServicesPage() {
   useEffect(() => { void getServiceContainer().accountService.listAccounts().then(setAccounts).catch(() => setAccounts([])); }, []);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<ProductOrService | null>(null);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [status, setStatus] = useState("active");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [search, setSearch] = useUrlState("q", "");
+  const [typeFilter, setTypeFilter] = useUrlState("type", "all");
+  const [status, setStatus] = useUrlState("status", "active");
+  const [categoryFilter, setCategoryFilter] = useUrlState("category", "all");
   const [rawView, setView] = usePersistedJSON<ItemsView>(activeCompany ? companyScopedKey(activeCompany.name, "items-list-view") : "newgl:phase1:pending:items-list-view", DEFAULT_ITEMS_VIEW);
   const view = normalizeView(rawView);
   const [showCustomize, setShowCustomize] = useState(false);

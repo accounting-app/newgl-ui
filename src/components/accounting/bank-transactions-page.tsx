@@ -49,6 +49,7 @@ import { ACCOUNT_CATEGORY_LABELS } from "@/constants/ui";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import { isRegisterAccountCategory } from "@/modules/accounting/presentation/transaction-type-policy";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 // YYYY-MM-DD -> MM/DD/YYYY (the date format QBO shows), without a timezone round trip.
 function formatDisplayDate(isoDate: string): string {
@@ -205,7 +206,7 @@ export function BankTransactionsPage() {
     [ids[from], ids[to]] = [ids[to], ids[from]];
     setAccountOrder(ids);
   }
-  const [selectedAccountId, setSelectedAccountId] = useState("");
+  const [selectedAccountId, setSelectedAccountId] = useUrlState("accountId", "");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountSearch, setAccountSearch] = useState("");
   // "Hide account cards" (in the selector) hides the balance card under the header, not the selector's own list.
@@ -236,7 +237,8 @@ export function BankTransactionsPage() {
     };
   }, [accountMenuOpen]);
   useEffect(() => {
-    if (!selectedAccountId && bankAccounts.length > 0) setSelectedAccountId(bankAccounts[0].id);
+    // An account named in the address may be gone (or be another company's): fall back to the first one.
+    if (bankAccounts.length > 0 && !bankAccounts.some((a) => a.id === selectedAccountId)) setSelectedAccountId((current) => (bankAccounts.some((a) => a.id === current) ? current : bankAccounts[0].id));
   }, [bankAccounts, selectedAccountId]);
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
   useEffect(() => {
@@ -339,8 +341,8 @@ export function BankTransactionsPage() {
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [postedTransactions, selectedAccountId, accountById]);
 
-  const [tab, setTab] = useState<PendingTxnStatus>("PENDING");
-  const [search, setSearch] = useState("");
+  const [tab, setTab] = useUrlState<PendingTxnStatus>("tab", "PENDING", ["PENDING", "POSTED", "EXCLUDED"]);
+  const [search, setSearch] = useUrlState("q", "");
   const stagingRowsForTab = useMemo<DisplayRow[]>(
     () => accountTxns.filter((t) => t.status === tab).map((t) => ({ ...t, categoryLabel: t.splitLineCount ? "Split" : t.categoryAccountId ? accountById.get(t.categoryAccountId)?.name : undefined, isLocal: true })),
     [accountTxns, tab, accountById]
@@ -370,8 +372,8 @@ export function BankTransactionsPage() {
   );
   // QBO's two filter dropdowns and page size. Filters apply on top of the
   // tab + search above; the page resets whenever any of them change.
-  const [datePreset, setDatePreset] = useState<DatePreset>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [datePreset, setDatePreset] = useUrlState<DatePreset>("date", "all", ["all", "30d", "month", "year"]);
+  const [statusFilter, setStatusFilter] = useUrlState<StatusFilter>("status", "all", ["all", "categorized", "uncategorized"]);
   const [page, setPage] = useState(1);
   const dateFilteredTxns = useMemo(() => {
     const from = presetStartDate(datePreset);

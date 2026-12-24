@@ -24,6 +24,7 @@ import { presetRange } from "@/lib/reports/date-presets";
 import type { Invoice } from "@/lib/services/invoices-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
+import { useUrlState } from "@/lib/url-state";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -63,8 +64,8 @@ export function InvoiceList() {
   const [saved, setSaved] = usePersistedJSON<View>(viewKey, DEFAULT_VIEW);
   const [view, setView] = useState<View>({ ...DEFAULT_VIEW, ...saved });
   useEffect(() => setView({ ...DEFAULT_VIEW, ...saved }), [saved]);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [datePreset, setDatePreset] = useState("last_3_months");
+  const [statusFilter, setStatusFilter] = useUrlState("status", "all");
+  const [datePreset, setDatePreset] = useUrlState("date", "last_3_months");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "status", dir: "asc" });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());

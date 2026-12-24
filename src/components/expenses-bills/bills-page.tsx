@@ -30,6 +30,7 @@ import type { Account } from "@/modules/accounting/domain/models";
 import { BILL_COPY_KEY, type BillDraft, TransactionFormModal } from "@/components/expenses-bills/transaction-form-modal";
 import { updateDocument } from "@/lib/services/documents-service";
 import { PayBillsModal } from "@/components/expenses-bills/pay-bills-modal";
+import { useUrlState, withParams } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -124,15 +125,15 @@ export function BillsPage() {
   const vendorOptions = useMemo(() => vendors.filter((v) => v.status === "ACTIVE").map((v) => ({ value: v.id, label: v.name })), [vendors]);
   const vendorNameById = useMemo(() => new Map(vendors.map((v) => [v.id, v.name])), [vendors]);
 
-  const [tab, setTab] = useState<BillStatus>("DRAFT");
+  const [tab, setTab] = useUrlState<BillStatus>("tab", "DRAFT", ["DRAFT", "OPEN", "PAID"]);
   const tabCounts = useMemo(() => Object.fromEntries(TABS.map((s) => [s, bills.filter((b) => b.status === s).length])), [bills]);
   const openBills = useMemo(() => bills.filter((b) => b.status === "OPEN"), [bills]);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
   const [vendorFilter, setVendorFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [datePreset, setDatePreset] = useState<DatePreset>("this-year");
+  const [categoryFilter, setCategoryFilter] = useUrlState("category", "");
+  const [datePreset, setDatePreset] = useUrlState<DatePreset>("date", "this-year", ["all", "this-month", "this-quarter", "this-year", "last-month", "last-quarter", "last-year", "custom"]);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   // QuickBooks opens on the current year's bills; the chip under the filters clears it.
@@ -295,7 +296,11 @@ export function BillsPage() {
     // The overview's funnel cards open their own tab.
     const linkedTab = ({ "for-review": "DRAFT", unpaid: "OPEN", paid: "PAID" } as const)[params.get("tab") ?? ""];
     if (linkedTab) setTab(linkedTab);
-    if (params.has("new") || params.has("pay") || params.has("tab")) window.history.replaceState(null, "", window.location.pathname);
+    // Those one-off requests leave the address; the tab and filters stay in it, so it can be bookmarked.
+    if (params.has("new") || params.has("pay")) {
+      const rest = withParams(`${window.location.pathname}${window.location.search}`, ["new", "pay", "copy", "vendor"].map((name) => ({ name, value: null })));
+      window.history.replaceState(null, "", rest);
+    }
   }, []);
   // The copied bill opens once the vendors are loaded, so its vendor can be picked by name.
   useEffect(() => {

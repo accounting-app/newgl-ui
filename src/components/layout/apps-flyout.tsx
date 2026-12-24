@@ -8,6 +8,8 @@ import type { AppCategory } from "@/constants/apps";
 
 type AppsFlyoutProps = {
   onNavigate: () => void;
+  /** The apps not shown on the rail. */
+  categories?: AppCategory[];
 };
 
 // Two-level hover flyout modeled directly after QuickBooks Online's "More
@@ -18,8 +20,8 @@ type AppsFlyoutProps = {
 // so a category/item marked `locked` (a QBO feature we haven't built, or
 // that's paid-tier there) renders the same grayed-out, non-navigating
 // treatment in both places instead of drifting apart.
-export function AppsFlyout({ onNavigate }: AppsFlyoutProps) {
-  const [hoveredId, setHoveredId] = useState<string | null>(MORE_APPS_CATEGORIES[0]?.id ?? null);
+export function AppsFlyout({ onNavigate, categories = MORE_APPS_CATEGORIES }: AppsFlyoutProps) {
+  const [hoveredId, setHoveredId] = useState<string | null>(categories[0]?.id ?? null);
 
   return (
     <div role="menu" className="flex items-start">
@@ -27,7 +29,7 @@ export function AppsFlyout({ onNavigate }: AppsFlyoutProps) {
         <p className="px-4 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-icon-secondary)]">
           More apps
         </p>
-        {MORE_APPS_CATEGORIES.map((category) => {
+        {categories.map((category) => {
           const Icon = category.icon;
           const hasItems = category.items.length > 0;
           const isHovered = hoveredId === category.id;

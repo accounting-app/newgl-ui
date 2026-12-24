@@ -18,6 +18,7 @@ import { primaryVehicle, useMileageSettings } from "@/lib/mileage/mileage-settin
 import { tripsToList } from "@/lib/mileage/trips-csv";
 import { useMileageEntries } from "@/lib/hooks/use-mileage-entries";
 import type { CreateMileageEntryInput, MileageEntry, MileageTripType } from "@/lib/services/mileage-service";
+import { useUrlState } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -223,8 +224,8 @@ export function MileagePage() {
   const showOnboarding = hydrated && entries.length === 0 && !onboardingSkipped;
 
   const [taxYear, setTaxYear] = useState(String(new Date().getFullYear()));
-  const [tab, setTab] = useState<TabValue>("unreviewed");
-  const [search, setSearch] = useState("");
+  const [tab, setTab] = useUrlState<TabValue>("tab", "unreviewed");
+  const [search, setSearch] = useUrlState("q", "");
   const [addTripMenuOpen, setAddTripMenuOpen] = useState(false);
   const addTripMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {

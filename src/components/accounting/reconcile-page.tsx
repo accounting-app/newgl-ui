@@ -41,6 +41,7 @@ import {
   isRegisterAccountCategory
 } from "@/modules/accounting/presentation/transaction-type-policy";
 import type { Account } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -133,14 +134,11 @@ export function ReconcilePage() {
 
   // Lets other pages deep-link into a specific tab (e.g. the printable
   // report's "Summary"/"Reconcile" nav buttons) via /all-apps/reconcile?view=...
-  const initialView = searchParams.get("view");
-  const [view, setView] = useState<ReconcileView>(
-    initialView === "summary" || initialView === "history" ? initialView : "reconcile"
-  );
+  const [view, setView] = useUrlState<ReconcileView>("view", "reconcile", ["reconcile", "summary", "history"]);
 
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useUrlState("accountId", "");
   useEffect(() => {
-    if (accountId || reconcilableAccounts.length === 0) return;
+    if (reconcilableAccounts.length === 0 || reconcilableAccounts.some((a) => a.id === accountId)) return;
     // Chart of accounts' per-account "Reconcile" deep-links here with
     // ?accountId=...; anything unknown/non-reconcilable falls back to the first.
     const requestedId = searchParams.get("accountId");

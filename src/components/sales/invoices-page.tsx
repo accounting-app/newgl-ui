@@ -20,6 +20,7 @@ import { InvoiceList } from "@/components/sales/invoice-list";
 import { useSalesData } from "@/components/sales/use-sales-data";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -54,7 +55,7 @@ export function InvoicesPage() {
     const customer = params.get("customer");
     router.replace(`/invoice?${[customer ? `customer=${encodeURIComponent(customer)}` : "", params.get("copy") === "1" ? "copy=1" : ""].filter(Boolean).join("&")}`);
   }, []);
-  const [tab, setTab] = useState<InvoiceStatus>("OPEN");
+  const [tab, setTab] = useUrlState<InvoiceStatus>("tab", "OPEN", ["DRAFT", "OPEN", "PAID", "VOID"]);
 
   const services = useMemo(() => getServiceContainer(), []);
   const [accounts, setAccounts] = useState<Account[]>([]);

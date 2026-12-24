@@ -36,6 +36,7 @@ import type { Invoice } from "@/lib/services/invoices-service";
 import { CustomerEditDrawer } from "@/components/accounting/customer-edit-drawer";
 import type { CustomerForm } from "@/lib/customers/customer-form";
 import type { CreateCustomerInput, Customer, CustomerTerms, UpdateCustomerInput } from "@/lib/services/customers-service";
+import { useUrlState } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -71,7 +72,7 @@ export function CustomersPage() {
   const [lastClickId, setLastClickId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   useEffect(() => { setLastClickId(window.sessionStorage.getItem(LAST_CLICK_KEY)); }, []);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlState("q", "");
   // The Add / Edit customer panel: a customer to edit, "new" to add one, or null when closed.
   const [panel, setPanel] = useState<Customer | "new" | null>(null);
   // Fields carried over from a vendor ("Copy Info To Customer") for the New customer panel.

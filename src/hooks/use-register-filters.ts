@@ -7,6 +7,7 @@ import {
   REGISTER_FILTER_INITIAL_STATE,
   REGISTER_RECONCILE_FILTER_OPTIONS
 } from "@/constants/ui";
+import { useUrlObjectState } from "@/lib/url-state";
 
 type ReconcileFilterValue = "ALL" | "RECONCILED" | "CLEAR" | "NO_STATUS" | "NO_RECONCILED";
 type DateFilterValue =
@@ -130,7 +131,9 @@ type UseRegisterFiltersParams = {
 export function useRegisterFilters({ entries, payeeOptions, formatTransactionTypeLabel }: UseRegisterFiltersParams) {
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
   const [filterDraft, setFilterDraft] = useState<RegisterFilterState>(INITIAL_FILTER_STATE);
-  const [appliedFilter, setAppliedFilter] = useState<RegisterFilterState>(INITIAL_FILTER_STATE);
+  const [appliedFilter, setAppliedFilter] = useUrlObjectState<RegisterFilterState>("filter", INITIAL_FILTER_STATE);
+  // The popover shows what is applied, including a filter that came from the address or a bookmark.
+  useEffect(() => setFilterDraft(appliedFilter), [appliedFilter]);
   const [isFromDateActive, setIsFromDateActive] = useState(false);
   const [isToDateActive, setIsToDateActive] = useState(false);
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);

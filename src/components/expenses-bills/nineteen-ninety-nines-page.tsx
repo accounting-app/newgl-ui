@@ -18,6 +18,7 @@ import { useVendors } from "@/lib/hooks/use-vendors";
 import type { UpdateVendorInput, Vendor } from "@/lib/services/vendors-service";
 import { useBills } from "@/lib/hooks/use-bills";
 import type { Bill } from "@/lib/services/bills-service";
+import { useUrlState } from "@/lib/url-state";
 
 // The IRS 1099-NEC/MISC reporting threshold -- a contractor paid less than
 // this in the tax year doesn't need one filed, though tracking them here
@@ -201,8 +202,8 @@ function RecipientsTab({
 }) {
   const { toast } = useToast();
   const w9Input = useRef<HTMLInputElement>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useUrlState("q", "");
+  const [statusFilter, setStatusFilter] = useUrlState("status", "");
   const [taxYear, setTaxYear] = useState(String(new Date().getFullYear()));
   const contractors = useMemo(() => vendors.filter((v) => v.is1099Contractor), [vendors]);
   const filtered = useMemo(() => {

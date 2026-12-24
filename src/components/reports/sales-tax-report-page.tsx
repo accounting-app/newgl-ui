@@ -15,6 +15,7 @@ import { salesTaxSummary } from "@/lib/reports/sales-tax-report";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import type { Account, LedgerPosting } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -25,8 +26,8 @@ export function SalesTaxReportPage() {
   const { toast } = useToast();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [postings, setPostings] = useState<LedgerPosting[]>([]);
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [fromDate, setFromDate] = useUrlState("from", "");
+  const [toDate, setToDate] = useUrlState("to", "");
   const [paying, setPaying] = useState(false);
   const [bankId, setBankId] = useState("");
   const [amount, setAmount] = useState("");
