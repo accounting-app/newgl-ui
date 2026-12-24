@@ -13,6 +13,7 @@ import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { formatUsDate } from "@/shared/utils/date";
 import { DEBIT_NORMAL_CATEGORIES } from "@/modules/accounting/domain/accounting-reports";
 import type { Account, LedgerPosting } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -26,8 +27,8 @@ function AccountQuickReport() {
   const { activeCompany } = useCompany();
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [postings, setPostings] = useState<LedgerPosting[]>([]);
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [fromDate, setFromDate] = useUrlState("from", "");
+  const [toDate, setToDate] = useUrlState("to", "");
 
   useEffect(() => {
     void services.accountService.listAccounts().then((all) => setAccount(all.find((a) => a.id === accountId) ?? null)).catch(() => setAccount(null));

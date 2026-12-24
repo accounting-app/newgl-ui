@@ -18,6 +18,7 @@ import { createInvoice } from "@/lib/services/invoices-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
+import { useUrlState } from "@/lib/url-state";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const TH = "px-2 pb-[5px] pt-2 text-left align-middle";
@@ -137,7 +138,7 @@ export function DocumentsPage({ kind }: { kind: DocumentKind }) {
 
   // RIGHTTOOL #225 PO Status Manager
   // RightTool "PO Status Manager": filter by status and change many at once.
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
+  const [statusFilter, setStatusFilter] = useUrlState<"ALL" | "OPEN" | "CLOSED">("status", "ALL", ["ALL", "OPEN", "CLOSED"]);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const tickDoc = useRangeSelect(() => shown.map((d) => d.id), setTicked);
   const shown = (documents ?? []).filter((d) => statusFilter === "ALL" || d.status === statusFilter);

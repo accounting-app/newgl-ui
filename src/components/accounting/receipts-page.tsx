@@ -26,6 +26,7 @@ import { fetchReceiptFileUrl } from "@/lib/services/receipts-service";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { isRegisterAccountCategory } from "@/modules/accounting/presentation/transaction-type-policy";
 import type { Account } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 const PAGE_SIZE = 25;
 
@@ -84,7 +85,7 @@ export function ReceiptsPage() {
   const { items: receipts, hydrated, add, update, remove } = useReceipts();
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [tab, setTab] = useState<"review" | "reviewed">("review");
+  const [tab, setTab] = useUrlState<"review" | "reviewed">("tab", "review", ["review", "reviewed"]);
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
   const [showEmailSettings, setShowEmailSettings] = useState(false);
   const uploadMenuRef = useRef<HTMLDivElement>(null);
@@ -121,7 +122,7 @@ export function ReceiptsPage() {
   }, [customizeOpen]);
   const [vendorFilter, setVendorFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useUrlState("category", "");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [minAmount, setMinAmount] = useState("");

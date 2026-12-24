@@ -23,6 +23,7 @@ import type { Transaction } from "@/modules/accounting/domain/models";
 import { localTodayIso } from "@/shared/utils/date";
 import { InvoiceFormDrawer } from "@/components/sales/invoice-form-drawer";
 import { useSalesData } from "@/components/sales/use-sales-data";
+import { useUrlState, withParams } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -67,7 +68,7 @@ export function SalesTransactionsPage() {
   const [status, setStatus] = useState<SaleStatus>(["open", "overdue", "paid"].includes(params.get("status") ?? "") ? (params.get("status") as SaleStatus) : "all");
   const [dateCode, setDateCode] = useState(params.get("date") ?? "d-30");
   const [customer, setCustomer] = useState("");
-  const [delivery, setDelivery] = useState("");
+  const [delivery, setDelivery] = useUrlState("delivery", "");
   const [errorsOnly, setErrorsOnly] = useState(false);
   const [newestFirst, setNewestFirst] = useState(true);
   const [showMemo, setShowMemo] = useState(true);
@@ -84,8 +85,8 @@ export function SalesTransactionsPage() {
   }, [services, activeCompany?.name]);
   // Keep the filters in the address, so the page can be shared or reloaded as it is.
   useEffect(() => {
-    const next = new URLSearchParams({ saleType: paramForType(type), status, date: dateCode });
-    window.history.replaceState(null, "", `${window.location.pathname}?${next.toString()}`);
+    const path = withParams(`${window.location.pathname}${window.location.search}`, [{ name: "saleType", value: paramForType(type) }, { name: "status", value: status }, { name: "date", value: dateCode }]);
+    window.history.replaceState(null, "", path);
     setPage(0);
   }, [type, status, dateCode]);
 

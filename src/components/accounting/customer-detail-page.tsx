@@ -44,6 +44,7 @@ import { RECURRING_CHANGED_EVENT, describeSchedule, listRecurring, type Recurrin
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import type { Transaction } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const RECURRING_KIND_LABEL: Record<RecurringTemplate["kind"], string> = { EXPENSE: "Expense", CHECK: "Check", DEPOSIT: "Deposit", SALES_RECEIPT: "Sales Receipt", JOURNAL_ENTRY: "Journal Entry", BILL: "Bill", CREDIT_MEMO: "Credit Memo", VENDOR_CREDIT: "Vendor Credit", CREDIT_CARD_CREDIT: "Credit Card Credit" };
@@ -97,7 +98,7 @@ export function CustomerDetailPage() {
   const [txns, setTxns] = useState<Transaction[]>([]);
   const customer = customers.items.find((c) => c.id === nameId);
 
-  const [tab, setTab] = useState<Tab>("Transaction List");
+  const [tab, setTab] = useUrlState<Tab>("tab", "Transaction List", ["Transaction List", "Activity Feed", "Statements", "Recurring Transactions", "Customer Details", "Late Fees", "Notes", "Tasks"]);
   const [statementOpen, setStatementOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [recent, setRecent] = useState(false);
@@ -115,9 +116,9 @@ export function CustomerDetailPage() {
   }, [sortMenuOpen]);
   const [directoryOpen, setDirectoryOpen] = useState(true);
 
-  const [type, setType] = useState("");
-  const [status, setStatus] = useState("");
-  const [dateRange, setDateRange] = useState("");
+  const [type, setType] = useUrlState("type", "");
+  const [status, setStatus] = useUrlState("status", "");
+  const [dateRange, setDateRange] = useUrlState("date", "");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 

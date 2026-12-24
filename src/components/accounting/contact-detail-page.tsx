@@ -17,6 +17,7 @@ import { useCustomers } from "@/lib/hooks/use-customers";
 import { useVendors } from "@/lib/hooks/use-vendors";
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Transaction } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 type Kind = "customer" | "vendor";
 type Contact = { id: string; name: string; companyName?: string; email?: string; phone?: string; address?: string };
@@ -87,13 +88,13 @@ export function ContactDetailPage({ kind }: { kind: Kind }) {
 
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"recent" | "name">("recent");
-  const [tab, setTab] = useState("Transaction List");
+  const [tab, setTab] = useUrlState<string>("tab", "Transaction List", ["Activity Feed", "Customer Details", "Late Fees", "Notes", "Recurring Transactions", "Statements", "Tasks", "Transaction List", "Vendor Details"]);
   const [txns, setTxns] = useState<Transaction[]>([]);
-  const [type, setType] = useState("");
-  const [status, setStatus] = useState("");
+  const [type, setType] = useUrlState("type", "");
+  const [status, setStatus] = useUrlState("status", "");
   const [newMenu, setNewMenu] = useState(false);
   const [editMenu, setEditMenu] = useState(false);
-  const [dateRange, setDateRange] = useState("");
+  const [dateRange, setDateRange] = useUrlState("date", "");
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: "", companyName: "", email: "", phone: "", address: "", shipping: "", notes: "" });

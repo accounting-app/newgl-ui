@@ -37,6 +37,7 @@ import type { HierarchyRow } from "@/lib/accounting/account-hierarchy";
 import { nextAccountCode } from "@/lib/accounting/next-account-code";
 import type { Account } from "@/modules/accounting/domain/models";
 import { accountHasRegister } from "@/modules/accounting/presentation/transaction-type-policy";
+import { useUrlState } from "@/lib/url-state";
 
 const CATEGORY_OPTIONS = ACCOUNT_ROOT_GROUPS.flatMap((group) =>
   [...group.categories].map((category) => ({ value: category, label: ACCOUNT_CATEGORY_LABELS[category] }))
@@ -140,8 +141,8 @@ function ChartOfAccountsMain() {
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [initialParentAccount, setInitialParentAccount] = useState<Account | null>(null);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
+  const [search, setSearch] = useUrlState("q", "");
+  const [typeFilter, setTypeFilter] = useUrlState("type", "");
   const [dashboardOpen, setDashboardOpen] = useState(false);
   // Clean up: "Start cleanup session" asks first, then opens the review; "Open chart of accounts in edit mode" opens it directly.
   const [editMode, setEditMode] = useState<CleanupJob | null>(null);

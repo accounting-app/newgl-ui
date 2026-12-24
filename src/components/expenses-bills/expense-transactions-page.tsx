@@ -29,6 +29,7 @@ import { TransactionFormModal } from "@/components/expenses-bills/transaction-fo
 import type { TxnFormType } from "@/components/expenses-bills/transaction-form-modal";
 import { PayBillsModal } from "@/components/expenses-bills/pay-bills-modal";
 import { PrintChecksSetupModal } from "@/components/expenses-bills/print-checks-setup-modal";
+import { useUrlState } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -151,9 +152,9 @@ export function ExpenseTransactionsPage() {
   const vendorNameById = useMemo(() => new Map(vendors.map((v) => [v.id, v.name])), [vendors]);
 
   // -- Toolbar: transaction-type filter, date range, real Filter panel --
-  const [typeFilter, setTypeFilter] = useState("");
-  const [dateRange, setDateRange] = useState<DateRange>("12m");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useUrlState("type", "");
+  const [dateRange, setDateRange] = useUrlState<DateRange>("date", "12m", ["12m", "ytd", "all"]);
+  const [categoryFilter, setCategoryFilter] = useUrlState("category", "");
   const [vendorFilter, setVendorFilter] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);

@@ -54,6 +54,18 @@ export function ToastViewport({ toasts, onDismiss }: ToastViewportProps) {
                 <p className="mt-0.5 text-xs text-[var(--color-text-primary)]">{item.description}</p>
               ) : null}
             </div>
+            {item.action ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onDismiss(item.id);
+                  item.action?.onClick();
+                }}
+                className="shrink-0 text-xs font-semibold text-[var(--color-link-action)] hover:underline"
+              >
+                {item.action.label}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => onDismiss(item.id)}

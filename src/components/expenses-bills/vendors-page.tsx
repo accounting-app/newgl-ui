@@ -43,6 +43,7 @@ import { getServiceContainer } from "@/lib/services/service-container-v2";
 import type { Account } from "@/modules/accounting/domain/models";
 import { MoneyTile } from "@/components/shared/money-tile";
 import { ImportVendorsModal } from "@/components/expenses-bills/import-vendors-modal";
+import { useUrlState } from "@/lib/url-state";
 
 function formatMoney(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -107,7 +108,7 @@ export function VendorsPage() {
       summary: `Request for payment info from ${vendor.name}`
     });
   }
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlState("q", "");
   // The Add / Edit vendor panel: a vendor to edit, "new" to add one, or null when closed.
   const [panel, setPanel] = useState<Vendor | "new" | null>(null);
   // Fields carried over from a customer ("Copy Info To Vendor") for the New vendor panel.

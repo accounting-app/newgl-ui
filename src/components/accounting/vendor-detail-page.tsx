@@ -39,6 +39,7 @@ import type { CreateVendorInput, UpdateVendorInput } from "@/lib/services/vendor
 import { getServiceContainer } from "@/lib/services/service-container-v2";
 import { formatUsDate, localTodayIso } from "@/shared/utils/date";
 import type { Account, Transaction } from "@/modules/accounting/domain/models";
+import { useUrlState } from "@/lib/url-state";
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const titleCase = (id: string) => id.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
@@ -118,10 +119,10 @@ export function VendorDetailPage() {
     }
     setSortMenuOpen(false);
   }
-  const [tab, setTab] = useState<(typeof VENDOR_TABS)[number]>("Transaction List");
-  const [type, setType] = useState("");
-  const [status, setStatus] = useState("");
-  const [dateRange, setDateRange] = useState("12m");
+  const [tab, setTab] = useUrlState<(typeof VENDOR_TABS)[number]>("tab", "Transaction List", ["Transaction List", "Vendor Details", "Notes"]);
+  const [type, setType] = useUrlState("type", "");
+  const [status, setStatus] = useUrlState("status", "");
+  const [dateRange, setDateRange] = useUrlState("date", "12m");
   // RIGHTTOOL #416 Vendor Detail Column Presets
   // The gear above the table: which optional columns to show (kept in this browser).
   const [hiddenCols, setHiddenCols] = useState<string[]>(() => { try { return JSON.parse(window.localStorage.getItem("newgl:vendor-txn-hidden-cols") ?? "[]") as string[]; } catch { return []; } });

@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, forwardRef, useEffect, useRef, useState } from "react";
-import { BookOpen, Ellipsis, Home, Settings2 } from "lucide-react";
-import type { ComponentType, FocusEvent, KeyboardEvent, ReactNode } from "react";
+import { BookOpen, Bookmark, Ellipsis, Home, Settings2 } from "lucide-react";
+import type { ComponentType, FocusEvent, KeyboardEvent, ReactNode, Ref } from "react";
+import { BookmarksFlyout } from "@/components/bookmarks/bookmarks-flyout";
+import { PreferencesModal } from "@/components/bookmarks/preferences-modal";
 import { AppsFlyout, CategoryFlyout } from "@/components/layout/apps-flyout";
 import { FlyIn } from "@/components/layout/fly-in";
-import { ALL_APPS_CATEGORIES, GEAR_MENU, MORE_APPS_CATEGORIES, PRIMARY_NAV_CATEGORIES, getActiveAppCategoryId } from "@/constants/apps";
+import { GEAR_MENU, getActiveAppCategoryId } from "@/constants/apps";
+import { navApps } from "@/lib/bookmarks/nav";
+import { loadBookmarks, useBookmarkState } from "@/lib/bookmarks/store";
 
 // Hover-intent delay before the flyout opens -- long enough that just
 // passing over the icon on the way to something else doesn't pop it open.
@@ -16,8 +20,11 @@ const HOVER_OPEN_DELAY_MS = 350;
 type NavSquareItemProps = {
   label: string;
   icon: ComponentType<{ className?: string }>;
-  href: string;
+  /** Without one, the item is a button that only opens its flyout. */
+  href?: string;
   active?: boolean;
+  showLabel?: boolean;
+  onClick?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 };
@@ -27,28 +34,27 @@ type NavSquareItemProps = {
 // trigger itself is handled by the wrapping div's capture handlers in
 // SideNav (focus/blur bubble up as focusin/focusout), so no dedicated
 // prop is needed here.
-const NavSquareItem = forwardRef<HTMLAnchorElement, NavSquareItemProps>(function NavSquareItem(
-  { label, icon: Icon, href, active = false, onMouseEnter, onMouseLeave },
+const NavSquareItem = forwardRef<HTMLElement, NavSquareItemProps>(function NavSquareItem(
+  { label, icon: Icon, href, active = false, showLabel = true, onClick, onMouseEnter, onMouseLeave },
   ref
 ) {
-  return (
-    <Link
-      ref={ref}
-      href={href}
-      aria-label={label}
-      className="group block h-16 w-full"
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-    >
-      <div className="flex h-full flex-col items-center justify-center gap-1 text-xs text-[var(--gbsg-nav-bar-icon-color)]">
-        <div className={`side-nav-icon-shell ${active ? "side-nav-icon-shell-active" : ""}`}>
-          <Icon className="h-5 w-5" />
-        </div>
+  const content = (
+    <div className="flex h-full flex-col items-center justify-center gap-1 text-xs text-[var(--gbsg-nav-bar-icon-color)]">
+      <div className={`side-nav-icon-shell ${active ? "side-nav-icon-shell-active" : ""}`}>
+        <Icon className="h-5 w-5" />
+      </div>
+      {showLabel ? (
         <span className={`text-[11px] leading-none text-[var(--gbsg-nav-bar-text-color)] ${active ? "font-bold" : "font-normal"}`}>
           {label}
         </span>
-      </div>
-    </Link>
+      ) : null}
+    </div>
+  );
+  const shared = { "aria-label": label, title: showLabel ? undefined : label, className: `group block w-full ${showLabel ? "h-16" : "h-12"}`, onClick, onMouseEnter, onMouseLeave };
+  return href ? (
+    <Link ref={ref as Ref<HTMLAnchorElement>} href={href} {...shared}>{content}</Link>
+  ) : (
+    <button ref={ref as Ref<HTMLButtonElement>} type="button" {...shared}>{content}</button>
   );
 });
 
@@ -61,19 +67,23 @@ function FlyoutNavItem({
   href,
   active,
   alignBottom = false,
+  showLabel,
   children
 }: {
   label: string;
   icon: ComponentType<{ className?: string }>;
-  href: string;
+  href?: string;
   active: boolean;
+  showLabel?: boolean;
   /** For the icon at the foot of the rail: the flyout grows upward. */
   alignBottom?: boolean;
-  children: (close: () => void) => ReactNode;
+  /** `hold(true)` keeps the flyout open while something in it is being typed. */
+  children: (close: () => void, hold: (held: boolean) => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const trigger = useRef<HTMLAnchorElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const held = useRef(false);
   const wrapper = useRef<HTMLDivElement>(null);
 
   const clear = () => {
@@ -82,9 +92,22 @@ function FlyoutNavItem({
   };
   const close = () => {
     clear();
+    held.current = false;
     setOpen(false);
   };
+  const leave = () => {
+    if (!held.current) close();
+  };
   useEffect(() => clear, []);
+  // A held flyout closes on a click anywhere else.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!wrapper.current?.contains(event.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
 
   return (
     <div
@@ -94,13 +117,13 @@ function FlyoutNavItem({
         clear();
         timer.current = setTimeout(() => setOpen(true), HOVER_OPEN_DELAY_MS);
       }}
-      onMouseLeave={close}
+      onMouseLeave={leave}
       onFocusCapture={() => {
         clear();
         setOpen(true);
       }}
       onBlurCapture={(event: FocusEvent) => {
-        if (!wrapper.current?.contains(event.relatedTarget as Node)) close();
+        if (!wrapper.current?.contains(event.relatedTarget as Node)) leave();
       }}
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key !== "Escape") return;
@@ -108,8 +131,8 @@ function FlyoutNavItem({
         trigger.current?.focus();
       }}
     >
-      <NavSquareItem ref={trigger} label={label} icon={icon} href={href} active={active || open} />
-      {open ? <div className={`absolute left-[90%] z-50 ${alignBottom ? "bottom-0" : "top-0"}`}><FlyIn>{children(close)}</FlyIn></div> : null}
+      <NavSquareItem ref={trigger} label={label} icon={icon} href={href} active={active || open} showLabel={showLabel} onClick={href ? undefined : () => setOpen(true)} />
+      {open ? <div className={`absolute left-full z-50 pl-1.5 ${alignBottom ? "bottom-0" : "top-0"}`}><FlyIn>{children(close, (next) => { held.current = next; })}</FlyIn></div> : null}
     </div>
   );
 }
@@ -136,8 +159,16 @@ function SideNavWithSearchParams({ pathname }: { pathname: string }) {
 function SideNavView({ pathname, searchParams }: { pathname: string; searchParams: URLSearchParams | null }) {
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
   const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const allAppsTriggerRef = useRef<HTMLAnchorElement>(null);
+  const allAppsTriggerRef = useRef<HTMLElement>(null);
   const allAppsWrapperRef = useRef<HTMLDivElement>(null);
+
+  const { prefs } = useBookmarkState();
+  const [customizing, setCustomizing] = useState(false);
+  useEffect(() => void loadBookmarks(), []);
+  const apps = navApps(prefs);
+  const railApps = apps.filter((app) => app.visible);
+  const moreApps = apps.filter((app) => !app.visible).map((app) => app.category);
+  const showLabel = prefs.showLabels;
 
   const isHomeSelected = pathname === "/";
   const isReportsSelected = pathname.startsWith("/reports") || getActiveAppCategoryId(pathname, searchParams) === "reports";
@@ -146,9 +177,9 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
   // Accounting stays highlighted while on it.
   const activeCategoryId = pathname.startsWith("/register") ? "accounting" : getActiveAppCategoryId(pathname, searchParams);
   const isMoreAppsSelected = activeCategoryId
-    ? MORE_APPS_CATEGORIES.some((category) => category.id === activeCategoryId)
+    ? moreApps.some((category) => category.id === activeCategoryId)
     : pathname.startsWith("/all-apps");
-  const moreAppsHref = MORE_APPS_CATEGORIES[0]?.items[0]?.href ?? "/all-apps";
+  const moreAppsHref = moreApps[0]?.items[0]?.href ?? "/all-apps";
   const isSettingsSelected = pathname.startsWith("/settings") || activeCategoryId === "settings";
 
   function scheduleOpen() {
@@ -201,18 +232,29 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
     <aside className="side-nav relative flex h-full w-[var(--rail-width,72px)] shrink-0 flex-col justify-between border-r border-[var(--color-divider-tertiary)] bg-[var(--color-sidebar-background)]">
       <div className="flex flex-col">
         <div className="mx-[4px] flex flex-col pt-1">
-          <NavSquareItem label="Home" icon={Home} href="/" active={isHomeSelected} />
-          <NavSquareItem label="Reports" icon={BookOpen} href="/reports" active={isReportsSelected} />
+          <FlyoutNavItem label="Bookmarks" icon={Bookmark} active={false} showLabel={showLabel}>
+            {(close, hold) => (
+              <BookmarksFlyout
+                onNavigate={close}
+                onEditing={hold}
+                onCustomize={() => {
+                  close();
+                  setCustomizing(true);
+                }}
+              />
+            )}
+          </FlyoutNavItem>
+          <NavSquareItem label="Home" icon={Home} href="/" active={isHomeSelected} showLabel={showLabel} />
+          <NavSquareItem label="Reports" icon={BookOpen} href="/reports" active={isReportsSelected} showLabel={showLabel} />
 
           {/* Accounting / Expenses / Sales sit directly on the rail, as in QBO.
               Clicking lands on the category's first item; hovering (or focusing)
               opens a flyout listing every page in it, as in QBO. */}
-          {PRIMARY_NAV_CATEGORIES.map(({ id, railLabel }) => {
-            const category = ALL_APPS_CATEGORIES.find((candidate) => candidate.id === id);
-            const landingHref = category?.items[0]?.href;
-            if (!category || !landingHref) return null;
+          {railApps.map(({ category, railLabel }) => {
+            const landingHref = category.items[0]?.href;
+            if (!landingHref) return null;
             return (
-              <FlyoutNavItem key={id} label={railLabel} icon={category.icon} href={landingHref} active={activeCategoryId === id}>
+              <FlyoutNavItem key={category.id} label={railLabel} icon={category.icon} href={landingHref} active={activeCategoryId === category.id} showLabel={showLabel}>
                 {(close) => <CategoryFlyout category={category} title={category.label} onNavigate={close} />}
               </FlyoutNavItem>
             );
@@ -239,11 +281,12 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
               icon={Ellipsis}
               href={moreAppsHref}
               active={isMoreAppsSelected || isFlyoutOpen}
+              showLabel={showLabel}
             />
             {isFlyoutOpen ? (
               <div className="absolute left-[90%] top-0 z-50">
                 <FlyIn>
-                  <AppsFlyout onNavigate={cancelOpenAndClose} />
+                  <AppsFlyout categories={moreApps} onNavigate={cancelOpenAndClose} />
                 </FlyIn>
               </div>
             ) : null}
@@ -252,10 +295,11 @@ function SideNavView({ pathname, searchParams }: { pathname: string; searchParam
       </div>
 
       <div className="mx-[4px] pb-2">
-        <FlyoutNavItem label="Settings" icon={Settings2} href="/settings/ai" active={isSettingsSelected} alignBottom>
+        <FlyoutNavItem label="Settings" icon={Settings2} href="/settings/ai" active={isSettingsSelected} alignBottom showLabel={showLabel}>
           {(close) => <CategoryFlyout category={GEAR_MENU} title={GEAR_MENU.label} onNavigate={close} />}
         </FlyoutNavItem>
       </div>
+      {customizing ? <PreferencesModal onClose={() => setCustomizing(false)} /> : null}
     </aside>
   );
 }

@@ -10,6 +10,8 @@ export type ToastInput = {
   description?: string;
   /** ms before auto-dismiss. Defaults differ by variant (errors stay longer) -- see toast-provider.tsx. */
   duration?: number;
+  /** One thing to do about it, such as Undo. */
+  action?: { label: string; onClick: () => void };
 };
 
 export type ToastItem = ToastInput & { id: string; variant: ToastVariant };

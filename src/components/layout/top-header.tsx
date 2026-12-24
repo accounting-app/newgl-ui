@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LogOut } from "lucide-react";
+import { QuickBookmarkButton } from "@/components/bookmarks/quick-bookmark-button";
 import { CompanyPicker } from "@/components/layout/company-picker";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -72,6 +73,7 @@ export function TopHeader() {
         <CompanyPicker />
       </div>
       <div className="flex items-center gap-3">
+      <QuickBookmarkButton />
       <ThemeToggle />
       <div className="relative" ref={menuRef}>
         {isUserLoading ? (
