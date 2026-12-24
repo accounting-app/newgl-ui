@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 
 import { pageName } from "@/lib/bookmarks/pages";
-import { toAppPath } from "@/lib/bookmarks/paths";
+import { samePage, toAppPath } from "@/lib/bookmarks/paths";
 import { addBookmark, removeBookmark, updateBookmark } from "@/lib/bookmarks/store";
 import type { Bookmark } from "@/lib/services/bookmarks-service";
 import { currentAppPath } from "@/lib/url-state";
@@ -13,7 +13,7 @@ export type BookmarkDraft = { id: string | null; label: string; path: string };
 /** The bookmark for the screen as it is now: the saved one if there is one, else a new one to name. */
 export function draftForCurrentPage(bookmarks: Bookmark[]): BookmarkDraft {
   const path = currentAppPath();
-  return bookmarks.find((bookmark) => bookmark.path === path) ?? { id: null, label: pageName(path), path };
+  return bookmarks.find((bookmark) => samePage(bookmark.path, path)) ?? { id: null, label: pageName(path), path };
 }
 
 export function BookmarkForm({ initial, onDone }: { initial: BookmarkDraft; onDone: () => void }) {

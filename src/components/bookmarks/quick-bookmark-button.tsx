@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Bookmark } from "lucide-react";
 
 import { BookmarkForm, draftForCurrentPage, type BookmarkDraft } from "@/components/bookmarks/bookmark-form";
+import { samePage } from "@/lib/bookmarks/paths";
 import { useBookmarkState } from "@/lib/bookmarks/store";
 
 /** Top-bar shortcut for "Add current page". The icon is filled when the screen is already saved. */
@@ -24,7 +25,7 @@ function QuickBookmark() {
   const [draft, setDraft] = useState<BookmarkDraft | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const saved = bookmarks.some((bookmark) => bookmark.path === address);
+  const saved = bookmarks.some((bookmark) => samePage(bookmark.path, address));
   const label = saved ? "Edit bookmark for this page" : "Bookmark this page";
 
   // Moving to another screen leaves nothing to save here.

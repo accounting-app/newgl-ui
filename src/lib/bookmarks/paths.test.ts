@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { isAppPath, toAppPath } from "./paths";
+import { isAppPath, samePage, toAppPath } from "./paths";
 import { withParams } from "../url-state";
 
 describe("bookmark addresses", () => {
@@ -16,6 +16,14 @@ describe("bookmark addresses", () => {
     expect(toAppPath("https://other.com/register", origin)).toBeNull();
     expect(toAppPath(`${origin}.evil.com/x`, origin)).toBeNull();
     expect(toAppPath(`${origin}//evil.com`, origin)).toBeNull();
+  });
+
+  test("the same view counts as saved however its address is written", () => {
+    expect(samePage("/reports/profit-loss?accountingMethod=cash", "/reports/profit-loss")).toBe(true);
+    expect(samePage("/reports/profit-loss?accountingMethod=accrual", "/reports/profit-loss")).toBe(false);
+    expect(samePage("/a?tab=1&q=rent", "/a?q=rent&tab=1")).toBe(true);
+    expect(samePage("/a?q=rent", "/a")).toBe(false);
+    expect(samePage("/all-apps/sales-get-paid/sales-transactions", "/all-apps/sales-get-paid/sales-transactions?saleType=all&status=all&date=d-30")).toBe(true);
   });
 
   test("filters are added to and removed from an address", () => {

@@ -57,7 +57,8 @@ export function useCodecUrlState<T>(name: string, fallback: T, codec: Codec<T>):
       latest.current = next;
       setValue(next);
       const path = withParams(`${window.location.pathname}${window.location.search}`, [{ name, value: toParam(next) }]);
-      window.history.replaceState(window.history.state, "", path);
+      // null, not history.state: Next.js then tells useSearchParams about the new address.
+      window.history.replaceState(null, "", path);
     },
     [name, toParam]
   );
